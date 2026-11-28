@@ -276,3 +276,15 @@ end
 fn pas_locase ( c :i -> :i )
   c 65 >= c 90 <= and if c 32 + else c then
 end
+
+var __pas_timer_t0 :i32
+
+fn pas_timer_reset ( )
+  sysmillis -> __pas_timer_t0
+end
+
+fn pas_timer_dsec ( -> :i )
+  sysmillis __pas_timer_t0 i32- -> var dt :i32
+  dt 0 i>i32 i32< if dt 86400000 i>i32 i32+ -> dt then
+  dt 50 i>i32 i32+ 100 i>i32 i32/ i32>i
+end

@@ -10,7 +10,7 @@ code agon __agon_pas_sv ( -> :a )
   0xD1 :i8                      \\   POP DE
   0xE5 :i8                      \\   PUSH HL
   0xD5 :i8                      \\   PUSH DE
-end \\ 6c85
+end \\ f605
 
 \ Read character at 0-based (x, y) from Agon VDP via VDU 23,0,&83
 fn pas_scrchar ( x :i y :i -> :i )
@@ -45,4 +45,4 @@ code agon pas_mos_oscli ( cmd :i -> :i )
   0xD1 :i8                             \\   POP DE
   0xE5 :i8                             \\   PUSH HL
   0xD5 :i8                             \\   PUSH DE
-end \\ 6992
+end \\ 592f

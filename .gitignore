@@ -1,5 +1,7 @@
 .vscode
 .DS_Store
+__pycache__/
+*.pyc
 /pasta80
 /pasta80.bin
 /pasta80.exe

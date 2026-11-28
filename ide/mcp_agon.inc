@@ -6,7 +6,7 @@
 const
   BinExt = '.bin';
   TestDir = '/pasta84/tests/';
-  HostRoute = '           Agon ---> Agon';
+  HostRoute = '                           Agon ---> Agon';
 
 var
   Dummy: Char;

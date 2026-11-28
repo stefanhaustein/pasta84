@@ -11,7 +11,39 @@ var
   SuiteExp: array[1..NumSuites] of Integer;
   SuitePassed: array[1..NumSuites] of Integer;
   SuiteFailed: array[1..NumSuites] of Integer;
+  SuitePastaDSec: array[1..NumSuites] of Integer;
+  SuiteIr4cDSec: array[1..NumSuites] of Integer;
+  SuiteRunDSec: array[1..NumSuites] of Integer;
   SuiteRan: array[1..NumSuites] of Boolean;
+{$ifndef SYS_IR4}
+  SuiteStartFrames: Real;
+{$endif}
+
+procedure StartSuiteTimer;
+begin
+{$ifdef SYS_IR4}
+  ResetTimer;
+{$else}
+  SuiteStartFrames := Frames;
+{$endif}
+end;
+
+function ReadSuiteDSec: Integer;
+begin
+{$ifdef SYS_IR4}
+  ReadSuiteDSec := ElapsedDSec;
+{$else}
+  ReadSuiteDSec := Round((Frames - SuiteStartFrames) / 6.0);
+{$endif}
+end;
+
+procedure WriteDSecCol(DSec: Integer);
+begin
+  if DSec < 0 then
+    Write('       ???')
+  else
+    Write((DSec div 10):7, '.', (DSec mod 10), 's');
+end;
 
 procedure InitSuites;
 begin
@@ -125,6 +157,9 @@ begin
   SuiteRan[Idx] := False;
   SuitePassed[Idx] := 0;
   SuiteFailed[Idx] := 0;
+  SuitePastaDSec[Idx] := -1;
+  SuiteIr4cDSec[Idx] := -1;
+  SuiteRunDSec[Idx] := -1;
 
   SrcFile := TestDir;
   AppendLit(SrcFile, SuiteNames[Idx]);
@@ -151,14 +186,19 @@ begin
   if BinExt <> '.bin' then
     DeleteIfExists(Sidecar);
 
+  StartSuiteTimer;
   WriteLn('Building ', SuiteNames[Idx], '...');
-  if not RunPasta(SrcFile) then
+  Ok := RunPasta(SrcFile);
+  SuitePastaDSec[Idx] := ReadSuiteDSec;
+  if not Ok then
   begin
     WriteLn('Pascal compile failed: ', SuiteNames[Idx]);
     Exit;
   end;
 
+  StartSuiteTimer;
   Ok := RunIr4c(Ir4File);
+  SuiteIr4cDSec[Idx] := ReadSuiteDSec;
   DeleteIfExists(Ir4File);
   if not Ok then
   begin
@@ -171,7 +211,9 @@ begin
     Params := 'TIC TAC     TOE'
   else
     SetLength(Params, 0);
+  StartSuiteTimer;
   RunBin(OutBin, '', Params);
+  SuiteRunDSec[Idx] := ReadSuiteDSec;
   DeleteIfExists(OutBin);
   if BinExt <> '.bin' then
     DeleteIfExists(Sidecar);
@@ -187,7 +229,7 @@ end;
 
 procedure RunSelfTest;
 var
-  I, TotalP, TotalF, TotalExp: Integer;
+  I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun: Integer;
   SingleOnly, AllOk, MissingAny: Boolean;
   Filter: String;
 begin
@@ -203,10 +245,14 @@ begin
     SuiteRan[I] := False;
     SuitePassed[I] := 0;
     SuiteFailed[I] := 0;
+    SuitePastaDSec[I] := -1;
+    SuiteIr4cDSec[I] := -1;
+    SuiteRunDSec[I] := -1;
     if (not SingleOnly) or (SuiteNames[I] = Filter) then
       RunOneSuite(I);
   end;
 
+  WriteLn;
   Write(#12);
   WriteLn('======================================');
   WriteLn('Results of PASTA/80 version 1.00 tests');
@@ -214,12 +260,15 @@ begin
   WriteLn;
   WriteLn(HostRoute);
   WriteLn;
-  WriteLn('   Tests    Passed    Failed     Total');
-  WriteLn('--------  --------  --------  --------');
+  WriteLn('   Tests    Passed    Failed     Total  PASTA/80      ir4c       Run');
+  WriteLn('--------  --------  --------  --------  --------  --------  --------');
 
   TotalP := 0;
   TotalF := 0;
   TotalExp := 0;
+  TotalPasta := 0;
+  TotalIr4c := 0;
+  TotalRun := 0;
   MissingAny := False;
 
   for I := 1 to NumSuites do
@@ -227,23 +276,41 @@ begin
     if (not SingleOnly) or (SuiteNames[I] = Filter) then
     begin
       TotalExp := TotalExp + SuiteExp[I];
+      if SuitePastaDSec[I] >= 0 then
+        TotalPasta := TotalPasta + SuitePastaDSec[I];
+      if SuiteIr4cDSec[I] >= 0 then
+        TotalIr4c := TotalIr4c + SuiteIr4cDSec[I];
+      if SuiteRunDSec[I] >= 0 then
+        TotalRun := TotalRun + SuiteRunDSec[I];
       if SuiteRan[I] then
       begin
-        WriteLn(SuiteNames[I]:8, SuitePassed[I]:10, SuiteFailed[I]:10,
-                (SuitePassed[I] + SuiteFailed[I]):10);
+        Write(SuiteNames[I]:8, SuitePassed[I]:10, SuiteFailed[I]:10,
+              (SuitePassed[I] + SuiteFailed[I]):10);
+        WriteDSecCol(SuitePastaDSec[I]);
+        WriteDSecCol(SuiteIr4cDSec[I]);
+        WriteDSecCol(SuiteRunDSec[I]);
+        WriteLn;
         TotalP := TotalP + SuitePassed[I];
         TotalF := TotalF + SuiteFailed[I];
       end
       else
       begin
-        WriteLn(SuiteNames[I]:8, '       ???       ???       ???');
+        Write(SuiteNames[I]:8, '       ???       ???       ???');
+        WriteDSecCol(SuitePastaDSec[I]);
+        WriteDSecCol(SuiteIr4cDSec[I]);
+        WriteDSecCol(SuiteRunDSec[I]);
+        WriteLn;
         MissingAny := True;
       end;
     end;
   end;
 
-  WriteLn('--------  --------  --------  --------');
-  WriteLn('Total':8, TotalP:10, TotalF:10, (TotalP + TotalF):10);
+  WriteLn('--------  --------  --------  --------  --------  --------  --------');
+  Write('Total':8, TotalP:10, TotalF:10, (TotalP + TotalF):10);
+  WriteDSecCol(TotalPasta);
+  WriteDSecCol(TotalIr4c);
+  WriteDSecCol(TotalRun);
+  WriteLn;
   WriteLn;
 
   if (not MissingAny) and ((TotalP + TotalF) <> TotalExp) then
@@ -254,8 +321,8 @@ begin
 
   AllOk := (not MissingAny) and (TotalF = 0) and ((TotalP + TotalF) = TotalExp);
   if AllOk then
-    WriteLn('              [  PASS  ]')
+    WriteLn('                             [  PASS  ]')
   else
-    WriteLn('              [  FAIL  ]');
+    WriteLn('                             [  FAIL  ]');
   WriteLn;
 end;

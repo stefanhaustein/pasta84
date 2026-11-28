@@ -64,6 +64,8 @@ procedure TextBackground(I: Integer); external 'pas_textbg';
 function ReadKey: Char; external 'pas_readkey';
 function KeyPressed: Boolean; external 'pas_keypressed';
 procedure Delay(Duration: Integer); external 'syssleep';
+procedure ResetTimer; external 'pas_timer_reset';
+function ElapsedDSec: Integer; external 'pas_timer_dsec';
 
 function ParamCount: Byte; external 'pas_paramcount';
 function ParamStr(I: Byte): String; external 'pas_paramstr';

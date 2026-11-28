@@ -129,15 +129,11 @@ end \\ 66da
 
 \ Write IR4A argument block at $00:0500 from Pascal strings (prog, space-separated params)
 fn pas_x16gs_setargs ( prog :a params :a )
+  prog drop
   0x0500 i>a -> var dst :a
   73 dst i8!  82 dst 1 a+ i8!  52 dst 2 a+ i8!  65 dst 3 a+ i8!
   dst 5 a+ -> var out :a
   1 -> var argc :i
-  prog u8@ -> var plen :i
-  plen 0 > if
-    out prog 1 a+ plen memcpy
-    out plen a+ -> out
-  then
   0 out i8!
   1 +-> out
   params u8@ -> var slen :i

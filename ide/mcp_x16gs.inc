@@ -6,7 +6,7 @@
 const
   BinExt = '.PRG';
   TestDir = 'pasta84/tests/';
-  HostRoute = '         X16GS ---> X16GS';
+  HostRoute = '                          X16GS ---> X16GS';
 
 var
   Dummy: Char;

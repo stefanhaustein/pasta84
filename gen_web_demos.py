@@ -41,7 +41,7 @@ def main():
             out_js = os.path.join(out_dir, f"{name}.js")
 
             shutil.copy2(src_pas, tmp_pas)
-            r1 = subprocess.run([pasta80, tmp_pas], capture_output=True, text=True)
+            r1 = subprocess.run([pasta80, "--release", tmp_pas], capture_output=True, text=True)
             if r1.returncode != 0:
                 print(f"pasta80 failed for {name}.pas:\n{r1.stdout}{r1.stderr}", file=sys.stderr)
                 return r1.returncode
