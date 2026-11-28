@@ -290,14 +290,23 @@ end;
  *)
 overlay procedure TestOddFileSize;
 var
+  {$ifndef SYS_IR4}
   FCB: FileControlBlock absolute RawFile;
   R: Registers;
-  Idx: Integer;
   Ignored: Byte;
+  {$endif}
+  Idx: Integer;
 begin
   WriteLn('--- TestOddFileSize ---');
 
   Assign(RawFile, 'ODD.TMP');
+  {$ifdef SYS_IR4}
+  Rewrite(RawFile, 1);
+  FillChar(Buffer, 128, 'A');
+  BlockWrite(RawFile, Buffer, 128, Actual);
+  FillChar(Buffer, 100, 'B');
+  BlockWrite(RawFile, Buffer, 100, Actual);
+  {$else}
   Rewrite(RawFile);
   FillChar(Buffer, 128, 'A');
   BlockWrite(RawFile, Buffer, 1, Actual);
@@ -313,6 +322,7 @@ begin
   R.C := FCB.Handle;
   R.DE := 100;
   Ignored := MOSAPI($1b, R);            { mos_fwrite }
+  {$endif}
   {$endif}
   Close(RawFile);
 

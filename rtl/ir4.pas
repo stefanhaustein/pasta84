@@ -90,6 +90,7 @@ procedure ShowSprite(Id: Integer; Visible: Boolean); external 'sprshow';
 
 procedure Sound(Freq: Integer); external 'pas_sound';
 procedure NoSound; external 'pas_nosound';
+procedure SoundMs(Freq, Ms: Integer); external 'pas_soundms';
 procedure SfxPlay(Ch, Freq, Vol, Wave, DurMs: Integer); external 'sfxplay';
 procedure SfxStop(Ch: Integer); external 'sfxstop';
 procedure SfxTick; external 'sfxtick';
@@ -100,7 +101,7 @@ function Pos(Sub, S: String): Integer; external 'pas_pos';
 
 (* Sets the length byte of a ShortString (clamped to 0..255).
    Caveats:
-   - PASTA/84 accepts String[N] arguments for `var S: String` without checking
+   - PASTA/80 accepts String[N] arguments for `var S: String` without checking
      capacity at compile time or runtime; growing Len beyond N is unsafe.
    - Only updates S[0] (ShortString semantics); bytes past the previous length
      are left uninitialized when growing. *)
@@ -159,8 +160,8 @@ procedure TextWriteEoln(var T: Text); external 'pas_text_writeeoln';
 procedure TextAppend(var T: Text); external 'pas_text_append';
 procedure TextFlush(var T: Text); external 'pas_block_flush';
 
-function TextSeekEof(var T: Text): Boolean; external 'pas_text_eof';
-function TextSeekEoln(var T: Text): Boolean; external 'pas_text_eoln';
+function TextSeekEof(var T: Text): Boolean; external 'pas_text_seekeof';
+function TextSeekEoln(var T: Text): Boolean; external 'pas_text_seekeoln';
 
 procedure FileAssign(var F: File; S: String; RecSize: Integer); external 'pas_file_assign';
 procedure FileReset(var F: File); external 'pas_file_reset';

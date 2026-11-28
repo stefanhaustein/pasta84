@@ -436,6 +436,7 @@ var
   Release: Boolean;
   IR4LineOpen: Boolean;
   IR4Buffering: Boolean;
+  IR4DeferredA2I: Boolean;
   IR4Head: PIR4Chunk;
   IR4Tail: PIR4Chunk;
   IR4FnSig: String;
@@ -658,7 +659,8 @@ begin
       end;
 
       ReadLn(Input, Buffer);
-      EmitC('[' + IntToStr(Line) + '] ' + Buffer); // TODO Make this configurable?
+      if not Release then
+        EmitC('[' + IntToStr(Line) + '] ' + Buffer);
       Buffer := Buffer + #13;
       Line := Line + 1;
       if (Line and 31) = 0 then
@@ -2181,6 +2183,7 @@ begin
   end;
   IR4Tail := nil;
   IR4Buffering := False;
+  IR4DeferredA2I := False;
 end;
 
 procedure FlushIR4Chunks;
@@ -2321,9 +2324,8 @@ begin
   AllocIR4Temp := AllocIR4TempTuple(Size, 0, 0, 0);
 end;
 
-procedure Emit;
+procedure EmitRaw(Tag, Instruction, Comment: String);
 begin
-  if Muted > 0 then Exit;
   if (Tag = '') and (Instruction = '') and (Comment <> '') then
   begin
     if IR4LineOpen then begin IR4OutLn(''); IR4LineOpen := False; end;
@@ -2370,6 +2372,31 @@ begin
     if IR4LineOpen then begin IR4OutLn(''); IR4LineOpen := False; end;
     IR4OutLn('');
   end;
+end;
+
+procedure Emit;
+begin
+  if Muted > 0 then Exit;
+  if (Tag = '') and (Comment = '') then
+  begin
+    if Instruction = 'a>i' then
+    begin
+      if IR4DeferredA2I then EmitRaw('', 'a>i', '');
+      IR4DeferredA2I := True;
+      Exit;
+    end;
+    if (Instruction = 'i>a') and IR4DeferredA2I then
+    begin
+      IR4DeferredA2I := False;
+      Exit;
+    end;
+  end;
+  if IR4DeferredA2I then
+  begin
+    IR4DeferredA2I := False;
+    EmitRaw('', 'a>i', '');
+  end;
+  EmitRaw(Tag, Instruction, Comment);
 end;
 
 procedure SetLibrary;
@@ -2870,7 +2897,7 @@ begin
     toOr:    EmitI('or');
     toXor:   EmitI('xor');
     toShl:   EmitI('<<');
-    toShr:   EmitI('>>');
+    toShr:   EmitI('u>>');
   end;
 end;
 
@@ -5676,6 +5703,45 @@ end;
 (**
  * Parses a record type definition including a potentially variant part.
  *)
+procedure MergeIR4VariantTuple(var VC, VI, VA, VF: Integer; RC, RI, RA, RF: Integer);
+const
+  SI: array[0..4] of Integer = (2, 2, 3, 4, 8);
+  SA: array[0..4] of Integer = (2, 3, 3, 4, 8);
+var
+  K, VVal, RVal, Need, Base, MaxPad: Integer;
+  RGeV, VGeR: Boolean;
+begin
+  RGeV := True;
+  VGeR := True;
+  for K := 0 to 4 do
+  begin
+    VVal := VC + SI[K] * VI + SA[K] * VA + 4 * VF;
+    RVal := RC + SI[K] * RI + SA[K] * RA + 4 * RF;
+    if RVal < VVal then RGeV := False;
+    if VVal < RVal then VGeR := False;
+  end;
+  if RGeV then
+  begin
+    VC := RC; VI := RI; VA := RA; VF := RF;
+  end
+  else if not VGeR then
+  begin
+    MaxPad := 0;
+    if RI > VI then VI := RI;
+    if RA > VA then VA := RA;
+    if RF > VF then VF := RF;
+    for K := 0 to 4 do
+    begin
+      VVal := VC + SI[K] * VI + SA[K] * VA + 4 * VF;
+      RVal := RC + SI[K] * RI + SA[K] * RA + 4 * RF;
+      if RVal > VVal then Need := RVal else Need := VVal;
+      Base := SI[K] * VI + SA[K] * VA + 4 * VF;
+      if Need - Base > MaxPad then MaxPad := Need - Base;
+    end;
+    VC := MaxPad;
+  end;
+end;
+
 procedure ParseRecord(RecSym: PSymbol);
 var
   Sym, CaseType: PSymbol;
@@ -5754,10 +5820,7 @@ begin
 
       ParseRecord(RecSym);
       if RecSym^.Value > VariantSize then VariantSize := RecSym^.Value;
-      if RecSym^.IrC > VarC then VarC := RecSym^.IrC;
-      if RecSym^.IrI > VarI then VarI := RecSym^.IrI;
-      if RecSym^.IrA > VarA then VarA := RecSym^.IrA;
-      if RecSym^.IrF > VarF then VarF := RecSym^.IrF;
+      MergeIR4VariantTuple(VarC, VarI, VarA, VarF, RecSym^.IrC, RecSym^.IrI, RecSym^.IrA, RecSym^.IrF);
       RecSym^.Value := FixedSize;
       RecSym^.IrC := FixC; RecSym^.IrI := FixI; RecSym^.IrA := FixA; RecSym^.IrF := FixF;
 
@@ -6298,6 +6361,38 @@ end;
 
 procedure ParseBlock(Sym: PSymbol); forward;
 
+procedure EmitIR4Fwd(ProcSym: PSymbol);
+var
+  S: String;
+  I: Integer;
+begin
+  S := 'fwd ' + ProcSym^.Tag + ' (';
+  for I := 0 to ProcSym^.Value - 1 do
+  begin
+    if ProcSym^.Params^.IsRef[I] then
+      S := S + ' p' + IntToStr(I) + ' :a'
+    else if ProcSym^.Params^.Types[I] = dtReal then
+      S := S + ' p' + IntToStr(I) + ' :f'
+    else if ProcSym^.Params^.Types[I]^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType] then
+      S := S + ' p' + IntToStr(I) + ' :a'
+    else
+      S := S + ' p' + IntToStr(I) + ' :i';
+  end;
+  if ProcSym^.Kind = scFunc then
+  begin
+    if ProcSym^.DataType^.Kind in [scStringType, scSetType, scArrayType, scRecordType] then
+      S := S + ' p_sret :a';
+    if ProcSym^.DataType = dtReal then
+      S := S + ' -> :f'
+    else if ProcSym^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType] then
+      S := S + ' -> :a'
+    else
+      S := S + ' -> :i';
+  end;
+  S := S + ' )';
+  EmitI(S);
+end;
+
 (**
  * Parses a procedure or function declaration. It can be either a forward
  * declaration or the actual implementation, in which case the corresponding
@@ -6308,7 +6403,6 @@ var
   NewSym, ResVar, FwdSym, P: PSymbol;
   Token: TToken;
   S: String;
-  I: Integer;
   IsRef: Boolean;
 begin
   Token := Scanner.Token;
@@ -6445,31 +6539,7 @@ begin
       begin
         NewSym^.IsForward := True;
         NextToken;
-        S := 'fwd ' + NewSym^.Tag + ' (';
-        for I := 0 to NewSym^.Value - 1 do
-        begin
-          if NewSym^.Params^.IsRef[I] then
-            S := S + ' p' + IntToStr(I) + ' :a'
-          else if NewSym^.Params^.Types[I] = dtReal then
-            S := S + ' p' + IntToStr(I) + ' :f'
-          else if NewSym^.Params^.Types[I]^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType] then
-            S := S + ' p' + IntToStr(I) + ' :a'
-          else
-            S := S + ' p' + IntToStr(I) + ' :i';
-        end;
-        if NewSym^.Kind = scFunc then
-        begin
-          if NewSym^.DataType^.Kind in [scStringType, scSetType, scArrayType, scRecordType] then
-            S := S + ' p_sret :a';
-          if NewSym^.DataType = dtReal then
-            S := S + ' -> :f'
-          else if NewSym^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType] then
-            S := S + ' -> :a'
-          else
-            S := S + ' -> :i';
-        end;
-        S := S + ' )';
-        EmitI(S);
+        EmitIR4Fwd(NewSym);
       end
       else
       begin
@@ -6510,6 +6580,8 @@ begin
       Error('Inline assembly not supported')
     else
     begin
+      if FwdSym = nil then
+        EmitIR4Fwd(NewSym);
       ParseBlock(NewSym);
       Expect(toSemicolon);
       NextToken;
@@ -6531,7 +6603,7 @@ var
   OldSyms, P, T: PSymbol;
   Name: String;
 begin
-  while Scanner.Token in [toConst, toType, toVar, toLabel, toProcedure, toFunction] do
+  while Scanner.Token in [toConst, toType, toVar, toLabel, toOverlay, toProcedure, toFunction] do
   begin
     if Scanner.Token = toConst then
     begin
@@ -6611,6 +6683,14 @@ begin
       end;
       Expect(toSemicolon);
       NextToken;
+    end
+
+    else if Scanner.Token = toOverlay then
+    begin
+      NextToken;
+      if (Scanner.Token <> toProcedure) and (Scanner.Token <> toFunction) then
+        Error('Procedure or function expected after "overlay"');
+      ParseProcFunc(Sym);
     end
 
     else if (Scanner.Token = toProcedure) or (Scanner.Token = toFunction) then
@@ -6869,7 +6949,7 @@ begin
     WriteLn('  pasta84 { <option> } <input>');
     WriteLn;
     WriteLn('Options:');
-    WriteLn('  --release      ignores assertions and breakpoints');
+    WriteLn('  --release      ignores assertions, breakpoints, and source comments');
     WriteLn('  --keep[int]    accepted for compatibility (no-op)');
     WriteLn('  --ir4          accepted for compatibility (no-op)');
     WriteLn('  --version      shows just the version number');
@@ -6913,6 +6993,7 @@ begin
   Release := False;
   IR4LineOpen := False;
   IR4Buffering := False;
+  IR4DeferredA2I := False;
   IR4Head := nil;
   IR4Tail := nil;
   IR4FnSig := '';

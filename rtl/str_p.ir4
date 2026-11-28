@@ -1,4 +1,4 @@
-\ str_p.ir4 - PASTA/84 ShortString, Str/Val, enum, and formatted console I/O
+\ str_p.ir4 - PASTA/80 ShortString, Str/Val, enum, and formatted console I/O
 
 require "stdio.ir4"
 require "memory.ir4"
@@ -251,7 +251,9 @@ fn pas_str_float_exp ( x :f w :i dst :a cap :i )
     x fnegate -> x
   then
   x 0.0 f<> if
+    begin x 100000000.0 f< 0 = while x 100000000.0 f/ -> x 8 +-> exp repeat
     begin x 10.0 f< 0 = while x 10.0 f/ -> x 1 +-> exp repeat
+    begin x 0.0000001 f< exp -38 > and while x 100000000.0 f* -> x -8 +-> exp repeat
     begin x 1.0 f< exp -45 > and while x 10.0 f* -> x -1 +-> exp repeat
   then
   w 6 - -> var nd :i
@@ -487,8 +489,12 @@ fn pas_val_float ( s :a dst :a err :a )
       begin
         exp 0 >
       while
-        eneg if val 10.0 f/ -> val else val 10.0 f* -> val then
-        -1 +-> exp
+        exp 10 > if 10 else exp then -> var chunk :i
+        1.0 -> var p10 :f
+        chunk -> var ci :i
+        begin ci 0 > while p10 10.0 f* -> p10 -1 +-> ci repeat
+        eneg if val p10 f/ -> val else val p10 f* -> val then
+        exp chunk - -> exp
       repeat
     then
   then

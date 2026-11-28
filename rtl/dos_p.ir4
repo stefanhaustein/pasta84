@@ -1,4 +1,4 @@
-\ dos_p.ir4 - PASTA/84 Dos unit runtime (GetEnv, FExpand)
+\ dos_p.ir4 - PASTA/80 Dos unit runtime (GetEnv, FExpand)
 
 require "system.ir4"
 require "memory.ir4"
@@ -16,16 +16,16 @@ end
 fn pas_fexpand ( path :a dst :a -> :a )
   path u8@ -> var plen :i
   0 -> var rlen :i
+  0 -> var has_root :i
   plen 0 > if path 1 a+ u8@ 47 = else 0 then if
+    1 -> has_root
     plen 255 > if 255 -> plen then
     plen 0 > if __dos_raw path 1 a+ plen memcpy then
     plen -> rlen
   else
     __dos_cwd 255 syscwd -> var clen :i
-    clen 0 < if
-      47 __dos_raw i8!
-      1 -> rlen
-    else
+    clen 0 >= if
+      1 -> has_root
       clen 0 > if __dos_raw __dos_cwd clen memcpy then
       clen -> rlen
       rlen 0 = if
@@ -64,9 +64,12 @@ fn pas_fexpand ( path :a dst :a -> :a )
           repeat
           olen 0 > if -1 +-> olen then
         else
-          olen 1 + slen + 255 <= if
-            1 +-> olen
-            47 dst olen a+ i8!
+          has_root 0 <> olen 0 > or -> var need_sep :i
+          olen need_sep + slen + 255 <= if
+            need_sep 0 <> if
+              1 +-> olen
+              47 dst olen a+ i8!
+            then
             dst olen 1 + a+ __dos_raw seg a+ slen memcpy
             olen slen + -> olen
           then
@@ -74,7 +77,7 @@ fn pas_fexpand ( path :a dst :a -> :a )
       then
     then
   repeat
-  olen 0 = if
+  olen 0 = has_root 0 <> and if
     1 -> olen
     47 dst 1 a+ i8!
   then

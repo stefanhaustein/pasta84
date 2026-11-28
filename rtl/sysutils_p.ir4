@@ -1,4 +1,4 @@
-\ sysutils_p.ir4 - PASTA/84 SysUtils timing and string helpers
+\ sysutils_p.ir4 - PASTA/80 SysUtils timing and string helpers
 
 require "system.ir4"
 

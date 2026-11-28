@@ -1,4 +1,4 @@
-\ crt_p.ir4 - PASTA/84 CRT text screen, color, cursor, and keyboard runtime
+\ crt_p.ir4 - PASTA/80 CRT text screen, color, cursor, and keyboard runtime
 
 require "stdio.ir4"
 require "terminal.ir4"

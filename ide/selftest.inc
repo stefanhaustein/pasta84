@@ -1,0 +1,261 @@
+{ selftest.inc - On-device PASTA/80 selftest runner for mcp }
+
+const
+  NumSuites = 7;
+
+type
+  TSuiteName = String[10];
+
+var
+  SuiteNames: array[1..NumSuites] of TSuiteName;
+  SuiteExp: array[1..NumSuites] of Integer;
+  SuitePassed: array[1..NumSuites] of Integer;
+  SuiteFailed: array[1..NumSuites] of Integer;
+  SuiteRan: array[1..NumSuites] of Boolean;
+
+procedure InitSuites;
+begin
+  SuiteNames[1] := 'core';     SuiteExp[1] := 1572;
+  SuiteNames[2] := 'heap';     SuiteExp[2] := 26;
+  SuiteNames[3] := 'files';    SuiteExp[3] := 194;
+  SuiteNames[4] := 'more';     SuiteExp[4] := 49;
+  SuiteNames[5] := 'params';   SuiteExp[5] := 6;
+  SuiteNames[6] := 'sound';    SuiteExp[6] := 4;
+  SuiteNames[7] := 'overlays'; SuiteExp[7] := 32;
+end;
+
+function StrStarts(var S: String; Prefix: TStr40): Boolean;
+var
+  I, LP: Integer;
+begin
+  LP := Length(Prefix);
+  if Length(S) < LP then
+  begin
+    StrStarts := False;
+    Exit;
+  end;
+  for I := 1 to LP do
+  begin
+    if S[I] <> Prefix[I] then
+    begin
+      StrStarts := False;
+      Exit;
+    end;
+  end;
+  StrStarts := True;
+end;
+
+function ParseTailInt(var S: String; StartIdx: Integer; var Val: Integer): Boolean;
+var
+  I, L, N: Integer;
+  Found: Boolean;
+begin
+  L := Length(S);
+  I := StartIdx;
+  while (I <= L) and ((S[I] < '0') or (S[I] > '9')) do
+    Inc(I);
+  N := 0;
+  Found := False;
+  while (I <= L) and (S[I] >= '0') and (S[I] <= '9') do
+  begin
+    N := N * 10 + (Ord(S[I]) - 48);
+    Found := True;
+    Inc(I);
+  end;
+  Val := N;
+  ParseTailInt := Found;
+end;
+
+procedure ScanScreenAssertions(var Passed, Failed: Integer; var Ok: Boolean);
+var
+  Row, V: Integer;
+  Line: String;
+  GotP, GotF: Boolean;
+begin
+  GotP := False;
+  GotF := False;
+  Passed := 0;
+  Failed := 0;
+  for Row := 0 to 59 do
+  begin
+    ReadScreenRow(Row, 80, Line);
+    if StrStarts(Line, 'Passed assertions:') then
+    begin
+      if ParseTailInt(Line, 19, V) then
+      begin
+        Passed := V;
+        GotP := True;
+      end;
+    end
+    else if StrStarts(Line, 'Failed assertions:') then
+    begin
+      if ParseTailInt(Line, 19, V) then
+      begin
+        Failed := V;
+        GotF := True;
+      end;
+    end;
+  end;
+  Ok := GotP and GotF and ((Passed + Failed) > 0);
+end;
+
+procedure MakeUpperSidecar(var Stem: TSuiteName; var OutName: String);
+var
+  K: Integer;
+  C: Char;
+begin
+  OutName := '';
+  for K := 1 to Length(Stem) do
+  begin
+    C := Stem[K];
+    if (C >= 'a') and (C <= 'z') then
+      C := Chr(Ord(C) - 32);
+    SetLength(OutName, K);
+    OutName[K] := C;
+  end;
+  AppendLit(OutName, '.BIN');
+end;
+
+procedure RunOneSuite(Idx: Integer);
+var
+  Ir4File, Sidecar, Params: String;
+  Ok: Boolean;
+  P, F: Integer;
+begin
+  SuiteRan[Idx] := False;
+  SuitePassed[Idx] := 0;
+  SuiteFailed[Idx] := 0;
+
+  SrcFile := TestDir;
+  AppendLit(SrcFile, SuiteNames[Idx]);
+  AppendLit(SrcFile, '.pas');
+  if not FileExists(SrcFile) then
+  begin
+    SrcFile := '';
+    AppendLit(SrcFile, SuiteNames[Idx]);
+    AppendLit(SrcFile, '.pas');
+  end;
+  if not FileExists(SrcFile) then
+  begin
+    WriteLn('Missing: ', SrcFile);
+    Exit;
+  end;
+
+  ReplaceExt(SrcFile, '.ir4', Ir4File);
+  OutBin := '';
+  AppendLit(OutBin, SuiteNames[Idx]);
+  AppendLit(OutBin, BinExt);
+  MakeUpperSidecar(SuiteNames[Idx], Sidecar);
+  DeleteIfExists(Ir4File);
+  DeleteIfExists(OutBin);
+  if BinExt <> '.bin' then
+    DeleteIfExists(Sidecar);
+
+  WriteLn('Building ', SuiteNames[Idx], '...');
+  if not RunPasta(SrcFile) then
+  begin
+    WriteLn('Pascal compile failed: ', SuiteNames[Idx]);
+    Exit;
+  end;
+
+  Ok := RunIr4c(Ir4File);
+  DeleteIfExists(Ir4File);
+  if not Ok then
+  begin
+    WriteLn('IR4 compile failed: ', SuiteNames[Idx]);
+    Exit;
+  end;
+
+  Write(#12);
+  if SuiteNames[Idx] = 'params' then
+    Params := 'TIC TAC     TOE'
+  else
+    SetLength(Params, 0);
+  RunBin(OutBin, '', Params);
+  DeleteIfExists(OutBin);
+  if BinExt <> '.bin' then
+    DeleteIfExists(Sidecar);
+
+  ScanScreenAssertions(P, F, Ok);
+  if Ok then
+  begin
+    SuiteRan[Idx] := True;
+    SuitePassed[Idx] := P;
+    SuiteFailed[Idx] := F;
+  end;
+end;
+
+procedure RunSelfTest;
+var
+  I, TotalP, TotalF, TotalExp: Integer;
+  SingleOnly, AllOk, MissingAny: Boolean;
+  Filter: String;
+begin
+  InitSuites;
+  SingleOnly := (ParamCount >= 2);
+  if SingleOnly then
+    Filter := ParamStr(2)
+  else
+    SetLength(Filter, 0);
+
+  for I := 1 to NumSuites do
+  begin
+    SuiteRan[I] := False;
+    SuitePassed[I] := 0;
+    SuiteFailed[I] := 0;
+    if (not SingleOnly) or (SuiteNames[I] = Filter) then
+      RunOneSuite(I);
+  end;
+
+  Write(#12);
+  WriteLn('======================================');
+  WriteLn('Results of PASTA/80 version 1.00 tests');
+  WriteLn('======================================');
+  WriteLn;
+  WriteLn(HostRoute);
+  WriteLn;
+  WriteLn('   Tests    Passed    Failed     Total');
+  WriteLn('--------  --------  --------  --------');
+
+  TotalP := 0;
+  TotalF := 0;
+  TotalExp := 0;
+  MissingAny := False;
+
+  for I := 1 to NumSuites do
+  begin
+    if (not SingleOnly) or (SuiteNames[I] = Filter) then
+    begin
+      TotalExp := TotalExp + SuiteExp[I];
+      if SuiteRan[I] then
+      begin
+        WriteLn(SuiteNames[I]:8, SuitePassed[I]:10, SuiteFailed[I]:10,
+                (SuitePassed[I] + SuiteFailed[I]):10);
+        TotalP := TotalP + SuitePassed[I];
+        TotalF := TotalF + SuiteFailed[I];
+      end
+      else
+      begin
+        WriteLn(SuiteNames[I]:8, '       ???       ???       ???');
+        MissingAny := True;
+      end;
+    end;
+  end;
+
+  WriteLn('--------  --------  --------  --------');
+  WriteLn('Total':8, TotalP:10, TotalF:10, (TotalP + TotalF):10);
+  WriteLn;
+
+  if (not MissingAny) and ((TotalP + TotalF) <> TotalExp) then
+  begin
+    WriteLn('Wrong number of tests (', TotalExp, ' expected)!');
+    WriteLn;
+  end;
+
+  AllOk := (not MissingAny) and (TotalF = 0) and ((TotalP + TotalF) = TotalExp);
+  if AllOk then
+    WriteLn('              [  PASS  ]')
+  else
+    WriteLn('              [  FAIL  ]');
+  WriteLn;
+end;

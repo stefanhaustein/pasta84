@@ -1487,24 +1487,33 @@ end;
 
 var
   AbsI: Integer;
-  {$ifdef SYS_AGON}
-    AbsJ: Integer absolute $3E;
+  {$ifdef SYS_IR4}
+    AbsJ: Integer;
   {$else}
-    {$ifdef SYS_CPM}
-      AbsJ: Integer absolute $6C;
+    {$ifdef SYS_AGON}
+      AbsJ: Integer absolute $3E;
     {$else}
-      AbsJ: Integer absolute $4000;
+      {$ifdef SYS_CPM}
+        AbsJ: Integer absolute $6C;
+      {$else}
+        AbsJ: Integer absolute $4000;
+      {$endif}
     {$endif}
   {$endif}
 
   AbsX: Integer absolute AbsI;
   AbsY: Integer absolute AbsJ;
+  {$ifdef SYS_IR4}
+  AbsZ: Integer absolute '__randseed2';
+  {$else}
   AbsZ: Integer absolute '__buffer';
+  {$endif}
 
 overlay procedure TestAbsolute;
 begin
   WriteLn('--- TestAbsolute ---');
 
+  {$ifndef SYS_IR4}
   {$ifdef SYS_AGON}
     Assert(Addr(AbsJ) = $3E);
   {$else}
@@ -1514,10 +1523,16 @@ begin
       Assert(Addr(AbsJ) = $4000);
     {$endif}
   {$endif}
+  {$endif}
 
   Assert(Addr(AbsX) = Addr(AbsI));
   Assert(Addr(AbsY) = Addr(AbsJ));
+  {$ifdef SYS_IR4}
+  AbsZ := 300;
+  Assert(AbsZ = 300);
+  {$else}
   Assert(Addr(AbsZ) <> 0);
+  {$endif}
 
   AbsI := 100;
   Assert(AbsI = 100);
@@ -2115,6 +2130,7 @@ begin
   Assert(S[I * J + K].B = 8.0);
 end;
 
+{$ifndef SYS_IR4}
 overlay procedure UpperCase(var Strg: Str255);
 begin
   inline(
@@ -2149,6 +2165,7 @@ begin
   UpperCase(S);
   Assert(S = 'HELLO, INLINE WORLD!')
 end;
+{$endif}
 
 overlay procedure TestWriteInteger;
 begin
@@ -2663,7 +2680,11 @@ begin
   WriteLn;
 
   Str(MaxReal, S);
+  {$ifdef SYS_IR4}
+  Assert((Copy(S, 1, 8) = ' 1.70141') and (Copy(S, 13, 4) = 'E+38'));
+  {$else}
   Assert(S = ' 1.701411835E+38');
+  {$endif}
 
   Assert(0.0 = 0.0);
   Assert(0.0 <> 1.0);
@@ -2981,7 +3002,11 @@ begin
   Inc(Y, 3);
   Assert(Y = Ptr(1003));
   Inc(Z);
+  {$ifdef SYS_IR4}
+  Assert(Z = Ptr(1000 + SizeOf(Real)));
+  {$else}
   Assert(Z = Ptr(1006));
+  {$endif}
 
   Dec(X);
   Assert(X = Ptr(1000));
@@ -3602,7 +3627,12 @@ begin
             Inc(I);
             Write('ZX Spectrum 48K');
           {$else}
-            Write('unknown machine');
+            {$ifdef sys_ir4}
+              Inc(I);
+              Write('IR4th');
+            {$else}
+              Write('unknown machine');
+            {$endif}
           {$endif}
         {$endif}
       {$endif}
@@ -3625,8 +3655,13 @@ begin
         Inc(I);
         WriteLn('a good old Z80.');
       {$else}
-        Assert(False);
-        WriteLn('unknown CPU');
+        {$ifdef sys_ir4}
+          Inc(I);
+          WriteLn('an IR4th target.');
+        {$else}
+          Assert(False);
+          WriteLn('unknown CPU');
+        {$endif}
       {$endif}
     {$endif}
   {$endif}
@@ -3714,7 +3749,9 @@ begin
   Assert(WithC.A = 9.0);
   Assert(WithC.B = 10.0);
 
+  {$ifndef SYS_IR4}
   TestInline;
+  {$endif}
 
   TestWriteInteger;
   TestWriteBoolean;

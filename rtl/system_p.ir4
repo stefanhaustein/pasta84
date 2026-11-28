@@ -1,4 +1,4 @@
-\ system_p.ir4 - PASTA/84 core runtime (System unit)
+\ system_p.ir4 - PASTA/80 core runtime (System unit)
 
 require "stdio.ir4"
 require "terminal.ir4"
@@ -18,6 +18,10 @@ var __dos_exitcode :bytes 1
 var __randseed1 :i
 var __randseed2 :i
 var __display :bytes 64
+
+init
+  charset_text setcharset
+end
 
 data __assert_msg1 "Assertion failed in " 0 :i8 end
 data __assert_msg2 " line " 0 :i8 end
@@ -144,11 +148,12 @@ fn pas_assert ( cond :i file :a line :i )
 end
 
 fn pas_getmem ( pvar :a sz :i )
+  sz 0 <= if return then
   sz heapalloc pvar a!
 end
 
 fn pas_freemem ( p :a sz :i )
-  sz drop
+  sz 0 <= if return then
   p heapfree
 end
 
@@ -157,11 +162,11 @@ fn pas_move ( src :a dst :a cnt :i )
 end
 
 fn pas_memavail ( -> :i )
-  32767
+  heapavail
 end
 
 fn pas_maxavail ( -> :i )
-  32767
+  heapmax
 end
 
 fn pas_sqr_f ( x :f -> :f )

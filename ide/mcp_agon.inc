@@ -3,6 +3,11 @@
 {$l agon_p.ir4}
 {$i err_asm.inc}
 
+const
+  BinExt = '.bin';
+  TestDir = '/pasta84/tests/';
+  HostRoute = '           Agon ---> Agon';
+
 var
   Dummy: Char;
 
@@ -96,6 +101,17 @@ begin
   Path := '/bin/';
   AppendLit(Path, Name);
   RunBin(Path, Name, Params);
+end;
+
+function RunPasta(var InFile: String): Boolean;
+var
+  Ir4File: String;
+begin
+  ReplaceExt(InFile, '.ir4', Ir4File);
+  RunTool('pasta84.bin', InFile);
+  if (DosExitCode <> 0) or (not FileExists(Ir4File)) then
+    RunTool('pasta80.bin', InFile);
+  RunPasta := (DosExitCode = 0) and FileExists(Ir4File);
 end;
 
 function RunIr4c(var InFile: String): Boolean;

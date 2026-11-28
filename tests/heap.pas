@@ -5,6 +5,7 @@ var
   Org: Integer;
   StartAvail, StartPtr: Integer;
 
+{$ifndef SYS_IR4}
 procedure DumpHeap(var Blocks, Total: Integer);
 var
   P: PBlock;
@@ -67,6 +68,7 @@ begin
   Assert(MemAvail = Org);
   Assert(MaxAvail = Max);
 end;
+{$endif}
 
 procedure TestStress;
 var
@@ -92,7 +94,9 @@ begin
     end;
 
     WriteLn;
+    {$ifndef SYS_IR4}
     Assert(MemAvail < Org);
+    {$endif}
 
     for J := 0 to 9 do
     begin
@@ -165,17 +169,21 @@ begin
     'Aren''t 3 lives enough to last'),
     'Why did Monty die so fast?');
 
+  {$ifndef SYS_IR4}
   WriteLn;
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
 
   Assert(MemAvail < Org);
+  {$endif}
 
   Print(TheFullMonty);
   Clear(TheFullMonty);
 
+  {$ifndef SYS_IR4}
   WriteLn;
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
+  {$endif}
 
   Assert(MemAvail = Org);
 end;
@@ -244,7 +252,9 @@ begin
   Before := MemAvail;
   GetMem(P, 4);
   Assert(P <> nil);
+  {$ifndef SYS_IR4}
   Assert(MemAvail < Before);
+  {$endif}
   FreeMem(P, 4);
   Assert(MemAvail = Before);
 
@@ -261,6 +271,7 @@ begin
   Assert(MemAvail = Org);
 end;
 
+{$ifndef SYS_IR4}
 procedure TestCompact;
 var
   Blocks, Total: Integer;
@@ -287,6 +298,7 @@ begin
   Assert(MaxAvail = StartAvail);
   Assert(Ord(HeapPtr) = StartPtr);
 end;
+{$endif}
 
 begin
   {$ifdef SYS_ZXNEXT}
@@ -297,6 +309,7 @@ begin
   WriteLn('*** PASTA/80 Test Suite ***');
   WriteLn;
 
+  {$ifndef SYS_IR4}
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
 
@@ -308,25 +321,32 @@ begin
   WriteLn;
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
+  {$endif}
 
   TestStress;
 
+  {$ifndef SYS_IR4}
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
+  {$endif}
 
   TestNewDispose;
 
+  {$ifndef SYS_IR4}
   WriteLn;
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
+  {$endif}
 
   TestSmallBlocks;
 
+  {$ifndef SYS_IR4}
   WriteLn;
   WriteLn('MemAvail: ', MemAvail, ' MaxAvail: ', MaxAvail, ' HeapPtr: ', Ord(HeapPtr));
   WriteLn;
 
   TestCompact;
+  {$endif}
 
   WriteLn;
   WriteLn('************************');

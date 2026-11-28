@@ -46,7 +46,7 @@ begin
   FormatEz80AsmError := False;
   SetLength(OutErr, 0);
 
-  { PASTA/84 native format: *** Error at <file>(<line>,<col>): <msg> or *** Error: <msg> }
+  { PASTA/80 native format: *** Error at <file>(<line>,<col>): <msg> or *** Error: <msg> }
   if (Pos('*** Error at ', LineStr) = 1) or
      (Pos('*** Error: ', LineStr) = 1) then
   begin

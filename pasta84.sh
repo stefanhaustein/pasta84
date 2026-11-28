@@ -101,8 +101,8 @@ IR4="$STEM.ir4"
 
 if [ "$HAS_OUT" -eq 0 ]; then
   case "$TARGET" in
-    c64|x16)   EXT="prg" ;;
-    cpm)       EXT="com" ;;
+    c64|x16|x16gs) EXT="prg" ;;
+    cpm)           EXT="com" ;;
     zx81)      EXT="p" ;;
     virt|rv32) EXT="elf" ;;
     obj)       EXT="o" ;;

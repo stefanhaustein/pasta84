@@ -1,4 +1,4 @@
-\ graph_p.ir4 - PASTA/84 graphics runtime (Plot, Point, Draw, Circle, FloodFill, gfxtext hooks)
+\ graph_p.ir4 - PASTA/80 graphics runtime (Plot, Point, Draw, Circle, FloodFill, gfxtext hooks)
 
 require "graphics.ir4"
 require "sprite.ir4"
@@ -142,4 +142,10 @@ end
 
 fn pas_nosound ( )
   0 sfxstop
+end
+
+fn pas_soundms ( freq :i ms :i )
+  freq pas_sound
+  ms syssleep
+  pas_nosound
 end
