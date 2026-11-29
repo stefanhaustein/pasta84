@@ -677,7 +677,7 @@ begin
         EmitC('[' + IntToStr(Line) + '] ' + Buffer);
       Buffer := Buffer + #13;
       Line := Line + 1;
-      if (Line and 31) = 0 then
+      if (Line and 15) = 0 then
         ShowStatus(ShortFileName(Name) + ':' + IntToStr(Line));
       Column := 1;
     end;
