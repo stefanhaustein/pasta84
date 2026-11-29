@@ -188,7 +188,7 @@ begin
 
   StartSuiteTimer;
   WriteLn('Building ', SuiteNames[Idx], '...');
-  Ok := RunPasta(SrcFile);
+  Ok := RunPasta(SrcFile, False);
   SuitePastaDSec[Idx] := ReadSuiteDSec;
   if not Ok then
   begin
@@ -230,15 +230,29 @@ end;
 procedure RunSelfTest;
 var
   I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun: Integer;
-  SingleOnly, AllOk, MissingAny: Boolean;
+  SingleOnly, AllOk, MissingAny, WaitKey: Boolean;
   Filter: String;
+  Dummy: Char;
 begin
   InitSuites;
-  SingleOnly := (ParamCount >= 2);
-  if SingleOnly then
-    Filter := ParamStr(2)
-  else
-    SetLength(Filter, 0);
+  SingleOnly := False;
+  WaitKey := False;
+  SetLength(Filter, 0);
+  for I := 2 to ParamCount do
+  begin
+    if ParamStr(I) = '--wait' then
+      WaitKey := True
+    else
+    begin
+      SingleOnly := True;
+      Filter := ParamStr(I);
+    end;
+  end;
+  if WaitKey then
+  begin
+    WriteLn('Press any key to start selftest...');
+    Dummy := ReadKey;
+  end;
 
   for I := 1 to NumSuites do
   begin
@@ -325,4 +339,9 @@ begin
   else
     WriteLn('                             [  FAIL  ]');
   WriteLn;
+  if WaitKey then
+  begin
+    WriteLn('Press any key to exit...');
+    Dummy := ReadKey;
+  end;
 end;

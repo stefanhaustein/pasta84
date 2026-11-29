@@ -3,7 +3,6 @@
 require "stdio.ir4"
 require "memory.ir4"
 require "math.ir4"
-require "crt_p.ir4"
 
 var __io_tmp :bytes 256
 
@@ -25,6 +24,22 @@ end
 
 fn pas_prints ( s :a )
   __pas_gfx_active 0 = if s 1 a+ s u8@ type else s __pas_gfx_prints_fn ( :a ) then
+end
+
+data __assert_msg1 "Assertion failed in " 0 :i8 end
+data __assert_msg2 " line " 0 :i8 end
+
+fn pas_assert ( cond :i file :a line :i )
+  cond 0 <> if
+    __assertpassed 1 + -> __assertpassed
+    return
+  then
+  __assertfailed 1 + -> __assertfailed
+  __assert_msg1 type0
+  file pas_prints
+  __assert_msg2 type0
+  line typei
+  cr
 end
 
 fn pas_prints_w ( s :a w :i )

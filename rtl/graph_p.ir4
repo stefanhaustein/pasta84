@@ -2,7 +2,6 @@
 
 require "graphics.ir4"
 require "sprite.ir4"
-require "sound.ir4"
 require "crt_p.ir4"
 
 var __pas_gfx_bg_native :i
@@ -134,18 +133,4 @@ fn pas_spr_define ( img :i w :i h :i data :a pal :a ncolors :i -> :i )
     1 +-> i
   repeat
   img w h data __pas_spr_pal ncolors sprimg
-end
-
-fn pas_sound ( freq :i )
-  freq 0 <= if 0 sfxstop else 0 freq 12 0 0 sfxplay then
-end
-
-fn pas_nosound ( )
-  0 sfxstop
-end
-
-fn pas_soundms ( freq :i ms :i )
-  freq pas_sound
-  ms syssleep
-  pas_nosound
 end

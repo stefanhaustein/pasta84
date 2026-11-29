@@ -1,0 +1,15 @@
+\ math_p.ir4 - PASTA/80 math helpers (Log, Round, Tan)
+
+require "math.ir4"
+
+fn pas_log10 ( x :f -> :f )
+  x ln 2.302585092994046 f/
+end
+
+fn pas_round ( x :f -> :i )
+  x fround
+end
+
+fn pas_tan ( x :f -> :f )
+  x sin x cos f/
+end

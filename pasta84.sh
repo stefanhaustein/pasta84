@@ -32,7 +32,7 @@ while [ "$rem" -gt 0 ]; do
   fi
 
   case "$1" in
-    --release)
+    --release|--verbose)
       PASTA_OPTS="$PASTA_OPTS $1"
       shift
       rem=$((rem - 1))

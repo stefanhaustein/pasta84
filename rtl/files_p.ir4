@@ -3,9 +3,7 @@
 require "file.ir4"
 require "i32.ir4"
 require "str_p.ir4"
-require "crt_p.ir4"
 
-var __lasterror :bytes 1
 var __cur_file :a
 var __text_buf :bytes 256
 var __linebuf :bytes 256

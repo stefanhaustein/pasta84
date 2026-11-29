@@ -432,8 +432,20 @@ type
     Next: PIR4Chunk;
   end;
 
+const
+  IR4LibMath  = 1;
+  IR4LibHeap  = 2;
+  IR4LibSys   = 4;
+  IR4LibCrt   = 8;
+  IR4LibStr   = 16;
+  IR4LibFiles = 32;
+  IR4LibGraph = 64;
+  IR4LibSound = 128;
+  IR4LibStdio = 256;
+
 var
   Release: Boolean;
+  Verbose: Boolean;
   IR4LineOpen: Boolean;
   IR4Buffering: Boolean;
   IR4DeferredA2I: Boolean;
@@ -445,6 +457,8 @@ var
   IR4MaxFrame: TIR4Tuple;
   SavedIR4Frames: array[0..7] of TIR4Tuple;
   IR4CaseTemp: String;
+  IR4UsedLibs: Integer;
+  IR4EmittedLibs: Integer;
 
 var
   HomeDir: String;
@@ -659,7 +673,7 @@ begin
       end;
 
       ReadLn(Input, Buffer);
-      if not Release then
+      if Verbose then
         EmitC('[' + IntToStr(Line) + '] ' + Buffer);
       Buffer := Buffer + #13;
       Line := Line + 1;
@@ -801,6 +815,7 @@ type
     SavedParams: PSymbol;               // Original parameters, forward-case only
     IrC, IrI, IrA, IrF: Integer;
     WithC, WithI, WithA, WithF: Integer;
+    LibMask: Integer;
   end;
 
 var
@@ -2429,8 +2444,33 @@ begin
     Error('Assembly include not supported in IR4 mode: ' + S);
 end;
 
+procedure IR4NeedLib(Mask: Integer);
+begin
+  if Muted = 0 then
+    IR4UsedLibs := IR4UsedLibs or Mask;
+end;
+
+procedure EmitPendingIR4Libs;
+var
+  Pending: Integer;
+begin
+  Pending := IR4UsedLibs and not IR4EmittedLibs;
+  if Pending = 0 then Exit;
+  if (Pending and IR4LibStdio) <> 0 then IR4OutLn('require "stdio.ir4"');
+  if (Pending and IR4LibMath)  <> 0 then IR4OutLn('require "math_p.ir4"');
+  if (Pending and IR4LibHeap)  <> 0 then IR4OutLn('require "heap_p.ir4"');
+  if (Pending and IR4LibSys)   <> 0 then IR4OutLn('require "sys_p.ir4"');
+  if (Pending and IR4LibStr)   <> 0 then IR4OutLn('require "str_p.ir4"');
+  if (Pending and IR4LibCrt)   <> 0 then IR4OutLn('require "crt_p.ir4"');
+  if (Pending and IR4LibFiles) <> 0 then IR4OutLn('require "files_p.ir4"');
+  if (Pending and IR4LibGraph) <> 0 then IR4OutLn('require "graph_p.ir4"');
+  if (Pending and IR4LibSound) <> 0 then IR4OutLn('require "sound_p.ir4"');
+  IR4EmittedLibs := IR4EmittedLibs or Pending;
+end;
+
 procedure EmitCall(Sym: PSymbol);
 begin
+  if Sym^.LibMask <> 0 then IR4NeedLib(Sym^.LibMask);
   EmitI(Sym^.Tag);
 end;
 
@@ -2607,7 +2647,10 @@ begin
     if (Params[I]^.IrC <> 0) or (Params[I]^.IrI <> 0) or (Params[I]^.IrA <> 0) or (Params[I]^.IrF <> 0) then
       LAddr := '_locals ' + IR4TupleExprStr(Params[I]^.IrC, Params[I]^.IrI, Params[I]^.IrA, Params[I]^.IrF) + ' a+';
     if (Params[I]^.DataType^.Kind = scStringType) and not Params[I]^.IsRef then
-      EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IntToStr(Params[I]^.DataType^.Value - 1) + ' pas_strcopy_clamp drop')
+    begin
+      IR4NeedLib(IR4LibStr);
+      EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IntToStr(Params[I]^.DataType^.Value - 1) + ' pas_strcopy_clamp drop');
+    end
     else if (Params[I]^.DataType^.Kind = scSetType) and not Params[I]^.IsRef then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' 32 memcpy')
     else if (Params[I]^.DataType^.Kind in [scArrayType, scRecordType]) and not Params[I]^.IsRef then
@@ -2651,7 +2694,10 @@ begin
         if P^.DataType = dtReal then
           EmitI(RAddr + ' f@')
         else if P^.DataType^.Kind = scStringType then
-          EmitI('p_sret ' + RAddr + ' ' + IntToStr(P^.DataType^.Value - 1) + ' pas_strcopy_clamp drop p_sret')
+        begin
+          IR4NeedLib(IR4LibStr);
+          EmitI('p_sret ' + RAddr + ' ' + IntToStr(P^.DataType^.Value - 1) + ' pas_strcopy_clamp drop p_sret');
+        end
         else if P^.DataType^.Kind = scSetType then
           EmitI('p_sret ' + RAddr + ' 32 memcpy p_sret')
         else if P^.DataType^.Kind in [scArrayType, scRecordType] then
@@ -2670,6 +2716,7 @@ begin
   EmitI('end');
   IR4Buffering := False;
   EmitStrings(nil);
+  EmitPendingIR4Libs;
   IR4OutLn(IR4FnSig);
   if (IR4MaxFrame.C <> 0) or (IR4MaxFrame.I <> 0) or (IR4MaxFrame.A <> 0) or (IR4MaxFrame.F <> 0) then
   begin
@@ -2758,7 +2805,10 @@ begin
   else if DataType^.Kind = scPointerType then
     EmitI('swap a!')
   else if DataType^.Kind = scStringType then
-    EmitI(IntToStr(DataType^.Value - 1) + ' pas_strcopy_clamp drop')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI(IntToStr(DataType^.Value - 1) + ' pas_strcopy_clamp drop');
+  end
   else if DataType^.Kind = scSetType then
     EmitI('32 memcpy')
   else if DataType^.Kind in [scArrayType, scRecordType] then
@@ -2811,6 +2861,7 @@ procedure EmitUnOp(Op: TToken; DataType: PSymbol); forward;
  *)
 procedure EmitStrOp(Op: TToken);
 begin
+  IR4NeedLib(IR4LibStr);
   case Op of
     toEq:  EmitI('pas_streq 1 and');
     toNeq: EmitI('pas_streq 0 = 1 and');
@@ -2969,6 +3020,7 @@ end;
  *)
 procedure EmitStr(DataType, VarType: PSymbol);
 begin
+  IR4NeedLib(IR4LibStr);
   while DataType^.Kind = scSubrangeType do
     DataType := DataType^.DataType;
 
@@ -2991,6 +3043,7 @@ end;
  *)
 procedure EmitStr1(DataType, VarType: PSymbol);
 begin
+  IR4NeedLib(IR4LibStr);
   while DataType^.Kind = scSubrangeType do
     DataType := DataType^.DataType;
 
@@ -3013,6 +3066,7 @@ end;
  *)
 procedure EmitStr2(DataType, VarType: PSymbol);
 begin
+  IR4NeedLib(IR4LibStr);
   if DataType = dtReal then
     EmitI(IntToStr(VarType^.Value - 1) + ' pas_str_float_fix')
   else Error('Unprintable type: ' + TypeName(DataType));
@@ -3030,15 +3084,30 @@ begin
     DataType := DataType^.DataType;
 
   if (DataType = dtInteger) or (DataType = dtByte) then
-    EmitI('typei')
+  begin
+    IR4NeedLib(IR4LibStdio);
+    EmitI('typei');
+  end
   else if DataType = dtChar then
-    EmitI('xemit')
+  begin
+    IR4NeedLib(IR4LibStdio);
+    EmitI('xemit');
+  end
   else if DataType^.Kind = scStringType then
-    EmitI('pas_prints')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI('pas_prints');
+  end
   else if DataType = dtReal then
-    EmitI('16 pas_putf_exp')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI('16 pas_putf_exp');
+  end
   else if DataType^.Kind = scEnumType then
-    EmitI(DataType^.Tag + ' pas_print_enum')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI(DataType^.Tag + ' pas_print_enum');
+  end
   else
     Error('Unprintable IR4 type: ' + TypeName(DataType));
 end;
@@ -3055,15 +3124,30 @@ begin
     DataType := DataType^.DataType;
 
   if (DataType = dtInteger) or (DataType = dtByte) then
-    EmitI('typeiw')
+  begin
+    IR4NeedLib(IR4LibStdio);
+    EmitI('typeiw');
+  end
   else if DataType = dtChar then
-    EmitI('pas_printc_w')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI('pas_printc_w');
+  end
   else if DataType^.Kind = scStringType then
-    EmitI('pas_prints_w')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI('pas_prints_w');
+  end
   else if DataType = dtReal then
-    EmitI('pas_putf_exp')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI('pas_putf_exp');
+  end
   else if DataType^.Kind = scEnumType then
-    EmitI(DataType^.Tag + ' swap pas_print_enum_w')
+  begin
+    IR4NeedLib(IR4LibStr);
+    EmitI(DataType^.Tag + ' swap pas_print_enum_w');
+  end
   else
     Error('Unprintable IR4 type: ' + TypeName(DataType));
 end;
@@ -3078,6 +3162,7 @@ procedure EmitWrite2(DataType: PSymbol);
 begin
   if DataType <> dtReal then Error('Unprintable type for format 2: ' + TypeName(DataType));
 
+  IR4NeedLib(IR4LibStr);
   EmitI('pas_putf_fix');
 end;
 
@@ -3094,6 +3179,7 @@ end;
  *)
 procedure EmitCharToString;
 begin
+  IR4NeedLib(IR4LibStr);
   EmitI(AllocIR4Temp(256) + ' pas_char2str');
 end;
 
@@ -3214,7 +3300,10 @@ begin
          maximum length, so that value parameters and assignments to shorter
          string types never carry oversized data into the callee's frame. *)
       if Left^.Value < Right^.Value then
+      begin
+        IR4NeedLib(IR4LibStr);
         EmitI(AllocIR4Temp(Left^.Value) + ' swap ' + IntToStr(Left^.Value - 1) + ' pas_strcopy_clamp');
+      end;
       TypeCheck := Left;
       Exit;
     end;
@@ -3690,6 +3779,7 @@ begin
     begin
       NextToken;
       TypeCheck(dtString, ParseExpression, tcExact);
+      IR4NeedLib(IR4LibStr);
       EmitI(AllocIR4Temp(256) + ' pas_stradd');
     end;
 
@@ -3700,15 +3790,31 @@ begin
     T := ParseVariableRef;
     if T^.Kind <> scFileType then Error('File type expected');
 
-    if (T = dtFile) or (T^.DataType = dtFile) then
-      Sym := LookupBuiltInOrFail('Block' + Func^.Name)
-    else if T = dtText then
-      Sym := LookupBuiltInOrFail('Text' + Func^.Name)
+    IR4NeedLib(IR4LibFiles);
+    if Func = FilePosFunc then
+    begin
+      EmitI('pas_block_pos');
+      ParseBuiltInFunction := dtInteger;
+    end
+    else if Func = FileSizeFunc then
+    begin
+      EmitI('pas_block_size');
+      ParseBuiltInFunction := dtInteger;
+    end
     else
-      Sym := LookupBuiltInOrFail('File' + Func^.Name);
-
-    EmitCall(Sym);
-    ParseBuiltInFunction := Sym^.DataType;
+    begin
+      if (T = dtText) and (Func = EofFunc) then
+        EmitI('pas_text_eof')
+      else if Func = EofFunc then
+        EmitI('pas_block_eof')
+      else if Func = EolFunc then
+        EmitI('pas_text_eoln')
+      else if Func = SeekEofFunc then
+        EmitI('pas_text_seekeof')
+      else
+        EmitI('pas_text_seekeoln');
+      ParseBuiltInFunction := dtBoolean;
+    end;
   end
   else
     Error('Cannot handle: ' + Func^.Name);
@@ -3742,6 +3848,7 @@ end;
  *)
 procedure EmitReadConsole(T: PSymbol);
 begin
+  IR4NeedLib(IR4LibStr);
   while T^.Kind = scSubrangeType do
     T := T^.DataType;
 
@@ -3792,6 +3899,7 @@ begin
 
     TypeCheck(dtBoolean, ParseExpression, tcExact);
 
+    IR4NeedLib(IR4LibStr);
     EmitI(AddString(Source^.Name) + ' ' + IntToStr(Source^.Line) + ' pas_assert');
 
     Expect(toRParen); NextToken;
@@ -3850,6 +3958,7 @@ begin
   end
   else if Proc = HaltProc then
   begin
+    IR4NeedLib(IR4LibSys);
     NextToken;
     if Scanner.Token = toLParen then
     begin
@@ -3908,6 +4017,7 @@ begin
     Expect(toRParen);
     NextToken;
 
+    IR4NeedLib(IR4LibStr);
     EmitI(IntToStr(V^.Value - 1) + ' pas_str_insert');
   end
   else if Proc = DeleteProc then
@@ -3932,6 +4042,7 @@ begin
     Expect(toRParen);
     NextToken;
 
+    IR4NeedLib(IR4LibStr);
     EmitI('pas_str_delete');
   end
   else if (Proc = ReadProc) or (Proc = ReadLnProc) then
@@ -3954,21 +4065,22 @@ begin
 
           T := ParseVariableRef;
 
+          IR4NeedLib(IR4LibFiles);
           if T^.Kind = scStringType then
           begin
             EmitLiteral(T^.Value - 1);  (* Declared capacity of S *)
-            EmitCall(LookupBuiltInOrFail('TextReadStr'));
+            EmitI('pas_text_reads');
           end
           else if T = dtChar then
-            EmitCall(LookupBuiltInOrFail('TextReadChar'))
+            EmitI('pas_text_readc')
           else if T = dtInteger then
-            EmitCall(LookupBuiltInOrFail('TextReadInt'))
+            EmitI('pas_text_readi')
           else if T = dtReal then
-            EmitCall(LookupBuiltInOrFail('TextReadFloat'))
+            EmitI('pas_text_readf')
           else if T^.Kind = scEnumType then
           begin
             EmitI(T^.Tag);
-            EmitCall(LookupBuiltInOrFail('TextReadEnum'));
+            EmitI('pas_text_reade');
           end
           else
             Error('Unreadable type');
@@ -3982,12 +4094,14 @@ begin
 
         if (Proc = ReadLnProc) and (T^.Kind <> scStringType) then
         begin
+          IR4NeedLib(IR4LibFiles);
           EmitI('__cur_file');
-          EmitCall(LookupBuiltInOrFail('TextSkipToEoln'));
+          EmitI('pas_text_skipeoln');
         end;
       end
       else if T^.Kind = scFileType then
       begin
+        IR4NeedLib(IR4LibFiles);
         EmitI('-> __cur_file');
 
         while Scanner.Token = toComma do
@@ -3998,11 +4112,12 @@ begin
           TT := ParseVariableRef;
           if TT <> T^.DataType then Error('Type mismatch');
 
-          EmitCall(LookupBuiltInOrFail('FileRead'));
+          EmitI('pas_file_read');
         end;
       end
       else
       begin
+        IR4NeedLib(IR4LibFiles);
         EmitI('pas_getline');
         EmitReadConsole(T);
         if IOMode then EmitCall(LookupBuiltInOrFail('BDosThrow'));
@@ -4019,7 +4134,10 @@ begin
       NextToken;
     end
     else
+    begin
+      IR4NeedLib(IR4LibFiles);
       EmitI('pas_getline');
+    end;
   end
   else if (Proc = WriteProc) or (Proc = WriteLnProc) then
   begin
@@ -4033,6 +4151,7 @@ begin
 
       if T = dtText then
       begin
+        IR4NeedLib(IR4LibFiles);
         EmitI('-> __cur_file');
         IR4Frame := IR4BaseFrame;
 
@@ -4054,18 +4173,19 @@ begin
           end;
 
           EmitI('__cur_file __text_buf');
-          EmitCall(LookupBuiltInOrFail('TextWriteStr'));
+          EmitI('pas_text_writes');
           IR4Frame := IR4BaseFrame;
         end;
 
         if Proc = WriteLnProc then
         begin
           EmitI('__cur_file');
-          EmitCall(LookupBuiltInOrFail('TextWriteEoln'));
+          EmitI('pas_text_writeeoln');
         end;
       end
       else if T^.Kind = scFileType then
       begin
+        IR4NeedLib(IR4LibFiles);
         EmitI('-> __cur_file');
 
         while Scanner.Token = toComma do
@@ -4076,7 +4196,7 @@ begin
           TT := ParseVariableRef;
           if TT <> T^.DataType then Error('Type mismatch');
 
-          EmitCall(LookupBuiltInOrFail('FileWrite'));
+          EmitI('pas_file_write');
         end;
 
         if IOMode then EmitCall(LookupBuiltInOrFail('BDosThrow'));
@@ -4102,14 +4222,21 @@ begin
           IR4Frame := IR4BaseFrame;
         end;
 
-        if Proc = WriteLnProc then EmitI('cr');
+        if Proc = WriteLnProc then
+        begin
+          IR4NeedLib(IR4LibStdio);
+          EmitI('cr');
+        end;
       end;
 
       Expect(toRParen);
       NextToken;
     end
     else if Proc = WriteLnProc then
+    begin
+      IR4NeedLib(IR4LibStdio);
       EmitI('cr');
+    end;
   end
   else if Proc = IncProc then
   begin
@@ -4227,6 +4354,7 @@ begin
       U := nil;
     end;
 
+    IR4NeedLib(IR4LibStr);
     if T = dtInteger then
       EmitI('pas_val_int')
     else if T^.Kind = scEnumType then
@@ -4246,6 +4374,7 @@ begin
     NextToken;
     T := ParseVariableAccess(Sym);
 
+    IR4NeedLib(IR4LibHeap);
     EmitI(IR4TupleExprStr(T^.DataType^.IrC, T^.DataType^.IrI, T^.DataType^.IrA, T^.DataType^.IrF));
     EmitI('heapalloc swap a!');
 
@@ -4258,6 +4387,7 @@ begin
     T := ParseExpression;
     if T^.Kind <> scPointerType then Error('Pointer type needed');
 
+    IR4NeedLib(IR4LibHeap);
     EmitI('heapfree');
 
     Expect(toRParen); NextToken;
@@ -4300,14 +4430,15 @@ begin
     Expect(toRParen);
     NextToken;
 
+    IR4NeedLib(IR4LibFiles);
     if (T = dtFile) or (T^.DataType = dtFile) then
-      EmitCall(LookupBuiltInOrFail('BlockAssign'))
+      EmitI('pas_block_assign')
     else if T = dtText then
-      EmitCall(LookupBuiltInOrFail('TextAssign'))
+      EmitI('pas_text_assign')
     else
     begin
       EmitI(IR4TupleExprStr(T^.DataType^.IrC, T^.DataType^.IrI, T^.DataType^.IrA, T^.DataType^.IrF));
-      EmitCall(LookupBuiltInOrFail('FileAssign'));
+      EmitI('pas_file_assign');
     end;
   end
   else if  (Proc = EraseProc) or  (Proc = RenameProc) or (Proc = ResetProc) or (Proc = RewriteProc) or (Proc = AppendProc) or (Proc = CloseProc) or (Proc = FlushProc) then
@@ -4340,14 +4471,17 @@ begin
     Expect(toRParen);
     NextToken;
 
-    if (T = dtFile) or (T^.DataType = dtFile) or (Proc = EraseProc) or (Proc = RenameProc) then
-      Sym := LookupBuiltInOrFail('Block' + Proc^.Name)
+    IR4NeedLib(IR4LibFiles);
+    if Proc = CloseProc then
+      EmitI('pas_block_close')
+    else if Proc = FlushProc then
+      EmitI('pas_block_flush')
+    else if (T = dtFile) or (T^.DataType = dtFile) or (Proc = EraseProc) or (Proc = RenameProc) then
+      EmitI('pas_block_' + LowerStr(Proc^.Name))
     else if T = dtText then
-      Sym := LookupBuiltInOrFail('Text' + Proc^.Name)
+      EmitI('pas_text_' + LowerStr(Proc^.Name))
     else
-      Sym := LookupBuiltInOrFail('File' + Proc^.Name);
-
-    EmitCall(Sym);
+      EmitI('pas_file_' + LowerStr(Proc^.Name));
 
     if IOMode then EmitCall(LookupBuiltInOrFail('BDosThrow'));
   end
@@ -4367,10 +4501,9 @@ begin
     Expect(toRParen);
     NextToken;
 
-    if (T = dtFile) or (T^.DataType = dtFile) then
-      EmitCall(LookupBuiltInOrFail('BlockSeek'))
-    else if T <> dtText then
-      EmitCall(LookupBuiltInOrFail('FileSeek'))
+    IR4NeedLib(IR4LibFiles);
+    if (T = dtFile) or (T^.DataType = dtFile) or (T <> dtText) then
+      EmitI('pas_block_seek')
     else
       Error('Not allowed.');
 
@@ -4407,7 +4540,11 @@ begin
     Expect(toRParen);
     NextToken;
 
-    EmitCall(LookupBuiltInOrFail('Block' + Proc^.Name));
+    IR4NeedLib(IR4LibFiles);
+    if Proc = BlockReadProc then
+      EmitI('pas_block_read')
+    else
+      EmitI('pas_block_write');
     if IOMode then EmitCall(LookupBuiltInOrFail('BDosThrow'));
 
     // By Name umlenken auf Implementierung.
@@ -5490,6 +5627,7 @@ begin
   begin
     S := ParseStringLiteral;
     EmitIR4ConstAddr(BaseExpr, C, I, A, F);
+    IR4NeedLib(IR4LibStr);
     EmitI(AddString(S) + ' ' + IntToStr(DataType^.Value - 1) + ' pas_strcopy_clamp drop');
   end
   else if DataType^.Kind = scSetType then
@@ -5577,6 +5715,7 @@ begin
     EmitI('end');
     IR4Buffering := False;
     EmitStrings(nil);
+    EmitPendingIR4Libs;
     FlushIR4Chunks;
   end
   else
@@ -6782,6 +6921,49 @@ begin
 
   LastBuiltIn := SymbolTable;
 
+  Sym := LastBuiltIn;
+  while Sym <> nil do
+  begin
+    if Sym^.IsExternal then
+    begin
+      if (Sym^.Tag = 'sin') or (Sym^.Tag = 'cos') or (Sym^.Tag = 'arctan') or
+         (Sym^.Tag = 'sqrt') or (Sym^.Tag = 'ln') or (Sym^.Tag = 'exp') or
+         (Sym^.Tag = 'fint') or (Sym^.Tag = 'frac') or (Sym^.Tag = 'pas_log10') or
+         (Sym^.Tag = 'pas_round') or (Sym^.Tag = 'pas_tan') then
+        Sym^.LibMask := IR4LibMath
+      else if (Sym^.Tag = 'pas_getmem') or (Sym^.Tag = 'pas_freemem') or
+              (Sym^.Tag = 'pas_memavail') or (Sym^.Tag = 'pas_maxavail') then
+        Sym^.LibMask := IR4LibHeap
+      else if (Sym^.Tag = 'pas_halt') or (Sym^.Tag = 'pas_bdosthrow') or
+              (Sym^.Tag = 'pas_paramcount') or (Sym^.Tag = 'pas_paramstr') or
+              (Sym^.Tag = 'pas_timer_reset') or (Sym^.Tag = 'pas_timer_dsec') or
+              (Sym^.Tag = 'syssleep') then
+        Sym^.LibMask := IR4LibSys
+      else if (Sym^.Tag = 'termwidth') or (Sym^.Tag = 'termheight') or
+              (Sym^.Tag = 'pas_clrscr') or (Sym^.Tag = 'pas_clreol') or
+              (Sym^.Tag = 'pas_cursor_off') or (Sym^.Tag = 'pas_cursor_on') or
+              (Sym^.Tag = 'pas_gotoxy') or (Sym^.Tag = 'pas_wherex') or
+              (Sym^.Tag = 'pas_wherey') or (Sym^.Tag = 'pas_textfg') or
+              (Sym^.Tag = 'pas_textbg') or (Sym^.Tag = 'pas_readkey') or
+              (Sym^.Tag = 'pas_keypressed') then
+        Sym^.LibMask := IR4LibCrt
+      else if (Sym^.Tag = 'pas_strlen') or (Sym^.Tag = 'pas_copy') or (Sym^.Tag = 'pas_pos') then
+        Sym^.LibMask := IR4LibStr
+      else if (Sym^.Tag = 'pas_plot') or (Sym^.Tag = 'pas_point') or
+              (Sym^.Tag = 'pas_draw') or (Sym^.Tag = 'pas_circle') or
+              (Sym^.Tag = 'pas_floodfill') or (Sym^.Tag = 'pas_setcolor') or
+              (Sym^.Tag = 'pas_setgraphmode') or (Sym^.Tag = 'pas_border') or
+              (Sym^.Tag = 'gfxwidth') or (Sym^.Tag = 'gfxheight') or
+              (Sym^.Tag = 'gfxvsync') or (Copy(Sym^.Tag, 1, 8) = 'pas_spr_') or
+              (Copy(Sym^.Tag, 1, 3) = 'spr') then
+        Sym^.LibMask := IR4LibGraph
+      else if (Sym^.Tag = 'pas_sound') or (Sym^.Tag = 'pas_nosound') or
+              (Sym^.Tag = 'pas_soundms') or (Copy(Sym^.Tag, 1, 3) = 'sfx') then
+        Sym^.LibMask := IR4LibSound;
+    end;
+    Sym := Sym^.Prev;
+  end;
+
   Sym := Lookup('FileRec', LastBuiltIn, nil);
   if Sym <> nil then
   begin
@@ -6827,6 +7009,8 @@ begin
   IR4BaseFrame := IR4Frame;
   IR4MaxFrame := IR4Frame;
   IR4CaseTemp := '';
+  IR4UsedLibs := 0;
+  IR4EmittedLibs := 0;
   // Cannot use CloseScope because that might
   // trigger "unresolved forward" errors.
   while SymbolTable <> nil do
@@ -6949,7 +7133,8 @@ begin
     WriteLn('  pasta84 { <option> } <input>');
     WriteLn;
     WriteLn('Options:');
-    WriteLn('  --release      ignores assertions, breakpoints, and source comments');
+    WriteLn('  --release      ignores assertions and breakpoints');
+    WriteLn('  --verbose      emits source line comments into generated IR4');
     WriteLn('  --keep[int]    accepted for compatibility (no-op)');
     WriteLn('  --ir4          accepted for compatibility (no-op)');
     WriteLn('  --version      shows just the version number');
@@ -6963,6 +7148,8 @@ begin
   begin
     if SrcFile = '--release' then
       Release := True
+    else if SrcFile = '--verbose' then
+      Verbose := True
     else if (SrcFile = '--keepint') or (SrcFile = '--keep') or (SrcFile = '--ir4') then
       begin end
     else
@@ -6991,6 +7178,7 @@ end;
 
 begin
   Release := False;
+  Verbose := False;
   IR4LineOpen := False;
   IR4Buffering := False;
   IR4DeferredA2I := False;
@@ -6998,6 +7186,8 @@ begin
   IR4Tail := nil;
   IR4FnSig := '';
   IR4CaseTemp := '';
+  IR4UsedLibs := 0;
+  IR4EmittedLibs := 0;
   SymbolTable := nil;
   CurrentScope := nil;
   LastBuiltIn := nil;

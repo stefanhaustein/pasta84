@@ -30,7 +30,7 @@ code x16gs __x16gs_vera_text ( x :i y :i -> :i )
                                        \\   .a16
   0x29 :i8 0xFF :i8 0x00 :i8           \\   AND #$00FF
   0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 6ee9
+end \\ 2b29
 
 fn pas_scrchar ( x :i y :i -> :i )
   x y __x16gs_vera_text -> var c :i
@@ -125,7 +125,7 @@ code x16gs __x16gs_run080d ( -> :i )
   0xAA :i8                             \\   TAX
   0xA9 :i8 0x00 :i8 0x00 :i8           \\   LDA #$0000
   0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 66da
+end \\ 77bc
 
 \ Write IR4A argument block at $00:0500 from Pascal strings (prog, space-separated params)
 fn pas_x16gs_setargs ( prog :a params :a )

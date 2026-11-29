@@ -1,0 +1,18 @@
+\ sound_p.ir4 - PASTA/80 sound runtime (Sound, NoSound, SoundMs)
+
+require "sound.ir4"
+require "system.ir4"
+
+fn pas_sound ( freq :i )
+  freq 0 <= if 0 sfxstop else 0 freq 12 0 0 sfxplay then
+end
+
+fn pas_nosound ( )
+  0 sfxstop
+end
+
+fn pas_soundms ( freq :i ms :i )
+  freq pas_sound
+  ms syssleep
+  pas_nosound
+end

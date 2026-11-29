@@ -1,30 +1,21 @@
-\ system_p.ir4 - PASTA/80 core runtime (System unit)
+\ system_p.ir4 - PASTA/80 core runtime (always included)
 
-require "stdio.ir4"
-require "terminal.ir4"
 require "memory.ir4"
-require "heap.ir4"
-require "math.ir4"
-require "system.ir4"
-require "crt_p.ir4"
-require "str_p.ir4"
-require "files_p.ir4"
-require "graph_p.ir4"
 
 var __assertpassed :i
 var __assertfailed :i
 var __exitcode :i
 var __dos_exitcode :bytes 1
+var __lasterror :bytes 1
 var __randseed1 :i
 var __randseed2 :i
 var __display :bytes 64
 
-init
-  charset_text setcharset
-end
-
-data __assert_msg1 "Assertion failed in " 0 :i8 end
-data __assert_msg2 " line " 0 :i8 end
+var __pas_gfx_active :i
+var __pas_gfx_clrscr_fn :a
+var __pas_gfx_fg_fn :a
+var __pas_gfx_outc_fn :a
+var __pas_gfx_prints_fn :a
 
 fn pas_abs ( n :i -> :i )
   n 0 < if 0 n - return then
@@ -129,52 +120,12 @@ fn pas_set_geq ( a :a b :a -> :i )
   b a pas_set_leq
 end
 
-fn pas_halt ( code :i )
-  code -> __exitcode
-  code sysexit
-end
-
-fn pas_assert ( cond :i file :a line :i )
-  cond 0 <> if
-    __assertpassed 1 + -> __assertpassed
-    return
-  then
-  __assertfailed 1 + -> __assertfailed
-  __assert_msg1 type0
-  file pas_prints
-  __assert_msg2 type0
-  line typei
-  cr
-end
-
-fn pas_getmem ( pvar :a sz :i )
-  sz 0 <= if return then
-  sz heapalloc pvar a!
-end
-
-fn pas_freemem ( p :a sz :i )
-  sz 0 <= if return then
-  p heapfree
-end
-
 fn pas_move ( src :a dst :a cnt :i )
   dst src cnt memcpy
 end
 
-fn pas_memavail ( -> :i )
-  heapavail
-end
-
-fn pas_maxavail ( -> :i )
-  heapmax
-end
-
 fn pas_sqr_f ( x :f -> :f )
   x x f*
-end
-
-fn pas_log10 ( x :f -> :f )
-  x ln 2.302585092994046 f/
 end
 
 fn pas_pi ( -> :f )
@@ -187,10 +138,6 @@ end
 
 fn pas_minreal ( -> :f )
   -1.701411835e+38
-end
-
-fn pas_round ( x :f -> :i )
-  x fround
 end
 
 fn pas_trunc ( x :f -> :i )
@@ -207,36 +154,9 @@ fn pas_random_f ( -> :f )
   32767 pas_random i>f 32768.0 f/
 end
 
-fn pas_paramcount ( -> :i )
-  sysargc 1 > if sysargc 1 - else 0 then
-end
-
-fn pas_paramstr ( idx :i dst :a -> :a )
-  idx 0 < idx sysargc >= or if 0 dst i8! dst return then
-  idx dst 1 a+ 255 sysargv -> var len :i
-  len 0 < if 0 -> len then
-  len dst i8!
-  dst
-end
-
-data __ioerr_msg "I/O error " 0 :i8 end
-
 fn pas_ioresult ( -> :i )
   __lasterror u8@
   0 __lasterror i8!
-end
-
-fn pas_bdosthrow ( )
-  __lasterror u8@ 0 <> if
-    __ioerr_msg type0
-    __lasterror u8@ typei
-    cr
-    0 pas_halt
-  then
-end
-
-fn pas_tan ( x :f -> :f )
-  x sin x cos f/
 end
 
 fn pas_noop ( )
@@ -275,16 +195,4 @@ end
 
 fn pas_locase ( c :i -> :i )
   c 65 >= c 90 <= and if c 32 + else c then
-end
-
-var __pas_timer_t0 :i32
-
-fn pas_timer_reset ( )
-  sysmillis -> __pas_timer_t0
-end
-
-fn pas_timer_dsec ( -> :i )
-  sysmillis __pas_timer_t0 i32- -> var dt :i32
-  dt 0 i>i32 i32< if dt 86400000 i>i32 i32+ -> dt then
-  dt 50 i>i32 i32+ 100 i>i32 i32/ i32>i
 end
