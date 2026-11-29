@@ -1337,6 +1337,196 @@ begin
   RandomFunc := RegisterMagic(scFunc, 'Random');
 end;
 
+procedure NewAbsVar(Name: String; DataType: PSymbol; Tag: String);
+var
+  Sym: PSymbol;
+begin
+  Sym := CreateSymbol(scVar, Name);
+  Sym^.DataType := DataType;
+  Sym^.Tag := Tag;
+end;
+
+function NewExt(Kind: TSymbolClass; Name: String; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+var
+  Sym: PSymbol;
+begin
+  Sym := CreateSymbol(Kind, Name);
+  Sym^.DataType := RetType;
+  Sym^.IsExternal := True;
+  Sym^.Tag := Tag;
+  Sym^.LibMask := LibMask;
+  NewExt := Sym;
+end;
+
+procedure AddExtParam(Sym: PSymbol; DataType: PSymbol; IsRef: Boolean);
+begin
+  if Sym^.Params = nil then
+  begin
+    New(Sym^.Params);
+    Sym^.Value := 0;
+  end;
+  Sym^.Params^.Types[Sym^.Value] := DataType;
+  Sym^.Params^.IsRef[Sym^.Value] := IsRef;
+  Inc(Sym^.Value);
+end;
+
+function NewExt0(Kind: TSymbolClass; Name: String; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+begin
+  NewExt0 := NewExt(Kind, Name, RetType, Tag, LibMask);
+end;
+
+function NewExt1(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+var
+  Sym: PSymbol;
+begin
+  Sym := NewExt(Kind, Name, RetType, Tag, LibMask);
+  AddExtParam(Sym, P1, R1);
+  NewExt1 := Sym;
+end;
+
+function NewExt2(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+var
+  Sym: PSymbol;
+begin
+  Sym := NewExt(Kind, Name, RetType, Tag, LibMask);
+  AddExtParam(Sym, P1, R1);
+  AddExtParam(Sym, P2, R2);
+  NewExt2 := Sym;
+end;
+
+function NewExt3(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; P3: PSymbol; R3: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+var
+  Sym: PSymbol;
+begin
+  Sym := NewExt(Kind, Name, RetType, Tag, LibMask);
+  AddExtParam(Sym, P1, R1);
+  AddExtParam(Sym, P2, R2);
+  AddExtParam(Sym, P3, R3);
+  NewExt3 := Sym;
+end;
+
+procedure RegisterIr4Rtl;
+var
+  Sym: PSymbol;
+begin
+  NewConst('LineBreak', dtChar, 10);
+  NewConst('MaxInt', dtInteger, 32767);
+  NewConst('MinInt', dtInteger, -32768);
+  NewConst('Black', dtInteger, 0);
+  NewConst('Blue', dtInteger, 1);
+  NewConst('Red', dtInteger, 2);
+  NewConst('Magenta', dtInteger, 3);
+  NewConst('Green', dtInteger, 4);
+  NewConst('Cyan', dtInteger, 5);
+  NewConst('Yellow', dtInteger, 6);
+  NewConst('White', dtInteger, 7);
+
+  NewAbsVar('RandSeed1', dtInteger, '__randseed1');
+  NewAbsVar('RandSeed2', dtInteger, '__randseed2');
+  NewAbsVar('ExitCode', dtInteger, '__exitcode');
+  NewAbsVar('DosExitCode', dtByte, '__dos_exitcode');
+  NewAbsVar('LastError', dtByte, '__lasterror');
+  NewAbsVar('AssertPassed', dtInteger, '__assertpassed');
+  NewAbsVar('AssertFailed', dtInteger, '__assertfailed');
+
+  NewExt0(scFunc, 'IOResult', dtByte, 'pas_ioresult', 0);
+  NewExt0(scProc, 'BDosThrow', nil, 'pas_bdosthrow', IR4LibSys);
+
+  NewExt1(scFunc, 'Sin', dtReal, False, dtReal, 'sin', IR4LibMath);
+  NewExt1(scFunc, 'Cos', dtReal, False, dtReal, 'cos', IR4LibMath);
+  NewExt1(scFunc, 'ArcTan', dtReal, False, dtReal, 'arctan', IR4LibMath);
+  NewExt1(scFunc, 'Sqrt', dtReal, False, dtReal, 'sqrt', IR4LibMath);
+  NewExt1(scFunc, 'Ln', dtReal, False, dtReal, 'ln', IR4LibMath);
+  NewExt1(scFunc, 'Exp', dtReal, False, dtReal, 'exp', IR4LibMath);
+  NewExt1(scFunc, 'Int', dtReal, False, dtReal, 'fint', IR4LibMath);
+  NewExt1(scFunc, 'Frac', dtReal, False, dtReal, 'frac', IR4LibMath);
+  NewExt1(scFunc, 'Sqr', dtReal, False, dtReal, 'pas_sqr_f', 0);
+  NewExt1(scFunc, 'Log', dtReal, False, dtReal, 'pas_log10', IR4LibMath);
+  NewExt0(scFunc, 'Pi', dtReal, 'pas_pi', 0);
+  NewExt0(scFunc, 'MaxReal', dtReal, 'pas_maxreal', 0);
+  NewExt0(scFunc, 'MinReal', dtReal, 'pas_minreal', 0);
+  NewExt1(scFunc, 'Round', dtReal, False, dtInteger, 'pas_round', IR4LibMath);
+  NewExt1(scFunc, 'Trunc', dtReal, False, dtInteger, 'pas_trunc', 0);
+  NewExt1(scFunc, 'Tan', dtReal, False, dtReal, 'pas_tan', IR4LibMath);
+
+  NewExt0(scProc, 'CheckBreak', nil, 'pas_noop', 0);
+  NewExt0(scProc, 'CheckStack', nil, 'pas_noop', 0);
+
+  NewExt0(scFunc, 'ScreenWidth', dtInteger, 'termwidth', IR4LibCrt);
+  NewExt0(scFunc, 'ScreenHeight', dtInteger, 'termheight', IR4LibCrt);
+  NewExt0(scProc, 'ClrScr', nil, 'pas_clrscr', IR4LibCrt);
+  NewExt0(scProc, 'ClrEol', nil, 'pas_clreol', IR4LibCrt);
+  NewExt0(scProc, 'CursorOff', nil, 'pas_cursor_off', IR4LibCrt);
+  NewExt0(scProc, 'CursorOn', nil, 'pas_cursor_on', IR4LibCrt);
+  NewExt2(scProc, 'GotoXY', dtInteger, False, dtInteger, False, nil, 'pas_gotoxy', IR4LibCrt);
+  NewExt0(scFunc, 'WhereX', dtInteger, 'pas_wherex', IR4LibCrt);
+  NewExt0(scFunc, 'WhereY', dtInteger, 'pas_wherey', IR4LibCrt);
+  NewExt1(scProc, 'TextColor', dtInteger, False, nil, 'pas_textfg', IR4LibCrt);
+  NewExt1(scProc, 'TextBackground', dtInteger, False, nil, 'pas_textbg', IR4LibCrt);
+  NewExt0(scFunc, 'ReadKey', dtChar, 'pas_readkey', IR4LibCrt);
+  NewExt0(scFunc, 'KeyPressed', dtBoolean, 'pas_keypressed', IR4LibCrt);
+
+  NewExt1(scProc, 'Delay', dtInteger, False, nil, 'syssleep', IR4LibSys);
+  NewExt0(scProc, 'ResetTimer', nil, 'pas_timer_reset', IR4LibSys);
+  NewExt0(scFunc, 'ElapsedDSec', dtInteger, 'pas_timer_dsec', IR4LibSys);
+  NewExt0(scFunc, 'ParamCount', dtByte, 'pas_paramcount', IR4LibSys);
+  NewExt1(scFunc, 'ParamStr', dtByte, False, dtString, 'pas_paramstr', IR4LibSys);
+
+  NewExt2(scProc, 'Plot', dtInteger, False, dtInteger, False, nil, 'pas_plot', IR4LibGraph);
+  NewExt2(scFunc, 'Point', dtInteger, False, dtInteger, False, dtBoolean, 'pas_point', IR4LibGraph);
+  NewExt2(scProc, 'Draw', dtInteger, False, dtInteger, False, nil, 'pas_draw', IR4LibGraph);
+  NewExt3(scProc, 'Circle', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'pas_circle', IR4LibGraph);
+  NewExt2(scProc, 'FloodFill', dtInteger, False, dtInteger, False, nil, 'pas_floodfill', IR4LibGraph);
+  NewExt1(scProc, 'SetColor', dtInteger, False, nil, 'pas_setcolor', IR4LibGraph);
+  NewExt1(scProc, 'SetGraphMode', dtInteger, False, nil, 'pas_setgraphmode', IR4LibGraph);
+  NewExt1(scProc, 'Border', dtInteger, False, nil, 'pas_border', IR4LibGraph);
+  NewExt0(scFunc, 'GraphWidth', dtInteger, 'gfxwidth', IR4LibGraph);
+  NewExt0(scFunc, 'GraphHeight', dtInteger, 'gfxheight', IR4LibGraph);
+  NewExt0(scProc, 'WaitVSync', nil, 'gfxvsync', IR4LibGraph);
+
+  NewExt0(scFunc, 'SpriteCount', dtInteger, 'pas_spr_count', IR4LibGraph);
+  NewExt0(scFunc, 'SpriteMaxWidth', dtInteger, 'pas_spr_maxw', IR4LibGraph);
+  NewExt0(scFunc, 'SpriteMaxHeight', dtInteger, 'pas_spr_maxh', IR4LibGraph);
+  Sym := NewExt3(scFunc, 'DefineSprite', dtInteger, False, dtInteger, False, dtInteger, False, dtBoolean, 'pas_spr_define', IR4LibGraph);
+  AddExtParam(Sym, nil, True);
+  AddExtParam(Sym, nil, True);
+  AddExtParam(Sym, dtInteger, False);
+  NewExt2(scProc, 'SetSprite', dtInteger, False, dtInteger, False, nil, 'sprset', IR4LibGraph);
+  NewExt3(scProc, 'MoveSprite', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'sprpos', IR4LibGraph);
+  NewExt2(scProc, 'ShowSprite', dtInteger, False, dtBoolean, False, nil, 'sprshow', IR4LibGraph);
+
+  NewExt1(scProc, 'Sound', dtInteger, False, nil, 'pas_sound', IR4LibSound);
+  NewExt0(scProc, 'NoSound', nil, 'pas_nosound', IR4LibSound);
+  NewExt2(scProc, 'SoundMs', dtInteger, False, dtInteger, False, nil, 'pas_soundms', IR4LibSound);
+  Sym := NewExt3(scProc, 'SfxPlay', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'sfxplay', IR4LibSound);
+  AddExtParam(Sym, dtInteger, False);
+  AddExtParam(Sym, dtInteger, False);
+  NewExt1(scProc, 'SfxStop', dtInteger, False, nil, 'sfxstop', IR4LibSound);
+  NewExt0(scProc, 'SfxTick', nil, 'sfxtick', IR4LibSound);
+
+  NewExt1(scFunc, 'Length', dtString, False, dtInteger, 'pas_strlen', IR4LibStr);
+  NewExt3(scFunc, 'Copy', dtString, False, dtInteger, False, dtInteger, False, dtString, 'pas_copy', IR4LibStr);
+  NewExt2(scFunc, 'Pos', dtString, False, dtString, False, dtInteger, 'pas_pos', IR4LibStr);
+  NewExt2(scProc, 'SetLength', dtString, True, dtInteger, False, nil, 'pas_setlength', 0);
+
+  NewExt2(scProc, 'GetMem', dtPointer, True, dtInteger, False, nil, 'pas_getmem', IR4LibHeap);
+  NewExt2(scProc, 'FreeMem', dtPointer, False, dtInteger, False, nil, 'pas_freemem', IR4LibHeap);
+  NewExt0(scFunc, 'MemAvail', dtInteger, 'pas_memavail', IR4LibHeap);
+  NewExt0(scFunc, 'MaxAvail', dtInteger, 'pas_maxavail', IR4LibHeap);
+  NewExt0(scProc, 'DefragMem', nil, 'pas_noop', 0);
+  NewExt3(scProc, 'Move', nil, True, nil, True, dtInteger, False, nil, 'pas_move', 0);
+
+  NewExt1(scFunc, 'RandomInt', dtInteger, False, dtInteger, 'pas_random', 0);
+  NewExt0(scFunc, 'RandomReal', dtReal, 'pas_random_f', 0);
+  NewExt0(scProc, 'Randomize', nil, 'pas_randomize', 0);
+  NewExt1(scFunc, 'Chr', dtByte, False, dtChar, 'pas_chr', 0);
+  NewExt1(scFunc, 'Hi', dtInteger, False, dtByte, 'pas_hi', 0);
+  NewExt1(scFunc, 'Lo', dtInteger, False, dtByte, 'pas_lo', 0);
+  NewExt1(scFunc, 'Swap', dtInteger, False, dtInteger, 'pas_swap', 0);
+  NewExt1(scFunc, 'UpCase', dtChar, False, dtChar, 'pas_upcase', 0);
+  NewExt1(scFunc, 'LoCase', dtChar, False, dtChar, 'pas_locase', 0);
+end;
+
 (* --------------------------------------------------------------------- *)
 (* --- Preprocessor ---------------------------------------------------- *)
 (* --------------------------------------------------------------------- *)
@@ -6881,102 +7071,13 @@ end;
  * program code starts).
  *)
 procedure ParseProgram;
-var
-  Sym, BuiltInSym: PSymbol;
 begin
   ShowStatus('Initializing built-ins...');
   OpenScope(False);
   RegisterAllBuiltIns;
-
-  if FSize(HomeDir + '/rtl/ir4.pas') <> -1 then
-    OpenInput(HomeDir + '/rtl/ir4.pas')
-  else if FSize(HomeDir + '/../pasta84/rtl/ir4.pas') <> -1 then
-    OpenInput(HomeDir + '/../pasta84/rtl/ir4.pas')
-  else
-  begin
-    NewConst('ScreenWidth', dtInteger, 40);
-    NewConst('ScreenHeight', dtInteger, 25);
-    NextToken;
-    LastBuiltIn := SymbolTable;
-    Sym := nil;
-  end;
-  if FSize(HomeDir + '/rtl/ir4.pas') <> -1 then
-  begin
-    NextToken;
-    ParseDeclarations(nil);
-    Expect(toEnd);
-    NextToken;
-    Expect(toPeriod);
-    NextToken;
-  end
-  else if FSize(HomeDir + '/../pasta84/rtl/ir4.pas') <> -1 then
-  begin
-    NextToken;
-    ParseDeclarations(nil);
-    Expect(toEnd);
-    NextToken;
-    Expect(toPeriod);
-    NextToken;
-  end;
-
+  RegisterIr4Rtl;
   LastBuiltIn := SymbolTable;
-
-  Sym := LastBuiltIn;
-  while Sym <> nil do
-  begin
-    if Sym^.IsExternal then
-    begin
-      if (Sym^.Tag = 'sin') or (Sym^.Tag = 'cos') or (Sym^.Tag = 'arctan') or
-         (Sym^.Tag = 'sqrt') or (Sym^.Tag = 'ln') or (Sym^.Tag = 'exp') or
-         (Sym^.Tag = 'fint') or (Sym^.Tag = 'frac') or (Sym^.Tag = 'pas_log10') or
-         (Sym^.Tag = 'pas_round') or (Sym^.Tag = 'pas_tan') then
-        Sym^.LibMask := IR4LibMath
-      else if (Sym^.Tag = 'pas_getmem') or (Sym^.Tag = 'pas_freemem') or
-              (Sym^.Tag = 'pas_memavail') or (Sym^.Tag = 'pas_maxavail') then
-        Sym^.LibMask := IR4LibHeap
-      else if (Sym^.Tag = 'pas_halt') or (Sym^.Tag = 'pas_bdosthrow') or
-              (Sym^.Tag = 'pas_paramcount') or (Sym^.Tag = 'pas_paramstr') or
-              (Sym^.Tag = 'pas_timer_reset') or (Sym^.Tag = 'pas_timer_dsec') or
-              (Sym^.Tag = 'syssleep') then
-        Sym^.LibMask := IR4LibSys
-      else if (Sym^.Tag = 'termwidth') or (Sym^.Tag = 'termheight') or
-              (Sym^.Tag = 'pas_clrscr') or (Sym^.Tag = 'pas_clreol') or
-              (Sym^.Tag = 'pas_cursor_off') or (Sym^.Tag = 'pas_cursor_on') or
-              (Sym^.Tag = 'pas_gotoxy') or (Sym^.Tag = 'pas_wherex') or
-              (Sym^.Tag = 'pas_wherey') or (Sym^.Tag = 'pas_textfg') or
-              (Sym^.Tag = 'pas_textbg') or (Sym^.Tag = 'pas_readkey') or
-              (Sym^.Tag = 'pas_keypressed') then
-        Sym^.LibMask := IR4LibCrt
-      else if (Sym^.Tag = 'pas_strlen') or (Sym^.Tag = 'pas_copy') or (Sym^.Tag = 'pas_pos') then
-        Sym^.LibMask := IR4LibStr
-      else if (Sym^.Tag = 'pas_plot') or (Sym^.Tag = 'pas_point') or
-              (Sym^.Tag = 'pas_draw') or (Sym^.Tag = 'pas_circle') or
-              (Sym^.Tag = 'pas_floodfill') or (Sym^.Tag = 'pas_setcolor') or
-              (Sym^.Tag = 'pas_setgraphmode') or (Sym^.Tag = 'pas_border') or
-              (Sym^.Tag = 'gfxwidth') or (Sym^.Tag = 'gfxheight') or
-              (Sym^.Tag = 'gfxvsync') or (Copy(Sym^.Tag, 1, 8) = 'pas_spr_') or
-              (Copy(Sym^.Tag, 1, 3) = 'spr') then
-        Sym^.LibMask := IR4LibGraph
-      else if (Sym^.Tag = 'pas_sound') or (Sym^.Tag = 'pas_nosound') or
-              (Sym^.Tag = 'pas_soundms') or (Copy(Sym^.Tag, 1, 3) = 'sfx') then
-        Sym^.LibMask := IR4LibSound;
-    end;
-    Sym := Sym^.Prev;
-  end;
-
-  Sym := Lookup('FileRec', LastBuiltIn, nil);
-  if Sym <> nil then
-  begin
-    BuiltInSym := LookupBuiltInOrFail('File');
-    BuiltInSym^.Value := Sym^.Value;
-  end;
-
-  Sym := Lookup('TextRec', LastBuiltIn, nil);
-  if Sym <> nil then
-  begin
-    BuiltInSym := LookupBuiltInOrFail('Text');
-    BuiltInSym^.Value := Sym^.Value;
-  end;
+  NextToken;
 
   OpenScope(False);
   if Scanner.Token = toProgram then

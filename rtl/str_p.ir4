@@ -6,6 +6,10 @@ require "math.ir4"
 
 var __io_tmp :bytes 256
 
+init
+  charset_text setcharset
+end
+
 data __bool_false 5 :i8 "False" 0 :i8 end
 data __bool_true  4 :i8 "True"  0 :i8 end
 data __boolean_enum

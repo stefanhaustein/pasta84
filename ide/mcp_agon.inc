@@ -103,21 +103,14 @@ begin
   RunBin(Path, Name, Params);
 end;
 
-function RunPasta(var InFile: String; Release: Boolean): Boolean;
+function RunPasta(var InFile: String): Boolean;
 var
-  Ir4File, Params: String;
+  Ir4File: String;
 begin
   ReplaceExt(InFile, '.ir4', Ir4File);
-  if Release then
-  begin
-    Params := '--release ';
-    AppendVar(Params, InFile);
-  end
-  else
-    Params := InFile;
-  RunTool('pasta84.bin', Params);
+  RunTool('pasta84.bin', InFile);
   if (DosExitCode <> 0) or (not FileExists(Ir4File)) then
-    RunTool('pasta80.bin', Params);
+    RunTool('pasta80.bin', InFile);
   RunPasta := (DosExitCode = 0) and FileExists(Ir4File);
 end;
 
@@ -169,7 +162,7 @@ begin
     begin
       ReplaceExt(SrcFile, '.ir4', Ir4File);
       DeleteIfExists(Ir4File);
-      BinOk := RunPasta(SrcFile, True);
+      BinOk := RunPasta(SrcFile);
       if BinOk then
         BinOk := RunIr4c(Ir4File);
     end

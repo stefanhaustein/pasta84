@@ -10,10 +10,6 @@ var __pas_gfx_fg_c :i
 var __pas_gfx_bg_c :i
 var __pas_key_buf :i
 
-init
-  charset_text setcharset
-end
-
 fn __pas_ansi_col ( c :i -> :i )
   c 8 and
   c 4 and 1 u>> or

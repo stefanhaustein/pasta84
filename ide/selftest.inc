@@ -188,7 +188,7 @@ begin
 
   StartSuiteTimer;
   WriteLn('Building ', SuiteNames[Idx], '...');
-  Ok := RunPasta(SrcFile, False);
+  Ok := RunPasta(SrcFile);
   SuitePastaDSec[Idx] := ReadSuiteDSec;
   if not Ok then
   begin
