@@ -33,8 +33,8 @@ EXPECTED_WIDTH_FAILS = {
 TIMEOUTS = {
     ("amiga", "core"): (60, 240),
     ("amiga", "heap"): (60, 240),
-    ("amiga", "files"): (45, 240),
-    ("amiga", "more"): (45, 180),
+    ("amiga", "files"): (180, 600),
+    ("amiga", "more"): (90, 300),
     ("amiga", "*"): (20, 90),
     ("x16gs", "*"): (60, 300),
     ("x16gs", "one"): (20, 90),

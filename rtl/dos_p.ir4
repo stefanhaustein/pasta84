@@ -13,26 +13,38 @@ fn pas_getenv ( name :a dst :a -> :a )
   dst
 end
 
+fn __dos_has_colon ( s :a len :i -> :i )
+  0 -> var k :i
+  begin k len < while
+    s k a+ u8@ 58 = if 1 return then
+    1 +-> k
+  repeat
+  0
+end
+
 fn pas_fexpand ( path :a dst :a -> :a )
   path u8@ -> var plen :i
   0 -> var rlen :i
   0 -> var has_root :i
-  plen 0 > if path 1 a+ u8@ 47 = else 0 then if
-    1 -> has_root
+  0 -> var has_vol :i
+  plen 0 > if path 1 a+ plen __dos_has_colon else 0 then -> has_vol
+  plen 0 > if path 1 a+ u8@ 47 = else 0 then has_vol 0 <> or if
+    has_vol 0 = if 1 -> has_root then
     plen 255 > if 255 -> plen then
     plen 0 > if __dos_raw path 1 a+ plen memcpy then
     plen -> rlen
   else
     __dos_cwd 255 syscwd -> var clen :i
     clen 0 >= if
-      1 -> has_root
+      clen 0 > if __dos_cwd clen __dos_has_colon else 0 then 0 = if 1 -> has_root then
       clen 0 > if __dos_raw __dos_cwd clen memcpy then
       clen -> rlen
       rlen 0 = if
         47 __dos_raw i8!
         1 -> rlen
       else
-        __dos_raw rlen 1 - a+ u8@ 47 <> rlen 255 < and if
+        __dos_raw rlen 1 - a+ u8@ -> var lastc :i
+        lastc 47 <> lastc 58 <> and rlen 255 < and if
           47 __dos_raw rlen a+ i8!
           1 +-> rlen
         then
@@ -64,7 +76,12 @@ fn pas_fexpand ( path :a dst :a -> :a )
           repeat
           olen 0 > if -1 +-> olen then
         else
-          has_root 0 <> olen 0 > or -> var need_sep :i
+          0 -> var need_sep :i
+          olen 0 > if
+            dst olen a+ u8@ 58 <> if 1 -> need_sep then
+          else
+            has_root 0 <> if 1 -> need_sep then
+          then
           olen need_sep + slen + 255 <= if
             need_sep 0 <> if
               1 +-> olen
