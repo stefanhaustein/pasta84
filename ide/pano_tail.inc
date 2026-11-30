@@ -7,8 +7,8 @@
 
 procedure HandleEvent(Ev: Integer; Ch: Char);
 var
-  NeedViewport, NeedRow, Joined: Boolean;
-  Spaces, K: Integer;
+  NeedViewport, NeedRow, Joined, Ok: Boolean;
+  Spaces, K, Target: Integer;
 begin
   NeedViewport := False;
   NeedRow := False;
@@ -37,28 +37,18 @@ begin
     evEnd:
       CurCol := Length(CurLine) + 1;
     evPgUp:
+      if CurRow > 1 then
       begin
-        if CurRow > 1 then
-        begin
-          if CurRow - (ViewRows - 2) >= 1 then
-          begin
-            if MoveToRow(CurRow - (ViewRows - 2)) then ClampCol;
-          end
-          else if MoveToRow(1) then
-            ClampCol;
-        end;
+        Target := CurRow - (ViewRows - 2);
+        if Target < 1 then Target := 1;
+        if MoveToRow(Target) then ClampCol;
       end;
     evPgDn:
+      if CurRow < TotalLines then
       begin
-        if CurRow < TotalLines then
-        begin
-          if CurRow + (ViewRows - 2) <= TotalLines then
-          begin
-            if MoveToRow(CurRow + (ViewRows - 2)) then ClampCol;
-          end
-          else if MoveToRow(TotalLines) then
-            ClampCol;
-        end;
+        Target := CurRow + (ViewRows - 2);
+        if Target > TotalLines then Target := TotalLines;
+        if MoveToRow(Target) then ClampCol;
       end;
     evChar:
       if InsertChar(Ch) then
@@ -72,15 +62,16 @@ begin
     evEnter:
       if SplitLine then
         NeedViewport := True;
-    evBacksp:
-      if DeleteCharBefore(Joined) then
+    evBacksp, evDel:
       begin
-        if Joined then NeedViewport := True else NeedRow := True;
-      end;
-    evDel:
-      if DeleteCharAt(Joined) then
-      begin
-        if Joined then NeedViewport := True else NeedRow := True;
+        if Ev = evBacksp then
+          Ok := DeleteCharBefore(Joined)
+        else
+          Ok := DeleteCharAt(Joined);
+        if Ok then
+        begin
+          if Joined then NeedViewport := True else NeedRow := True;
+        end;
       end;
     evCut:
       begin

@@ -41,8 +41,6 @@ begin
     TrimSpaces := Copy(S, A, B - A + 1);
 end;
 
-function MemAvailKB: Integer; external 'pas_memavail_kb';
-
 procedure LoadFile(Name: TFileName);
 var
   F: Text;
@@ -436,6 +434,12 @@ begin
   end;
 end;
 
+procedure QuitEditor;
+begin
+  if HasIdeRunner then DeleteIfExists(TmpFile);
+  Running := False;
+end;
+
 procedure DoExit;
 var
   Ch: Char;
@@ -443,8 +447,7 @@ var
 begin
   if not Modified then
   begin
-    if HasIdeRunner then DeleteIfExists(TmpFile);
-    Running := False;
+    QuitEditor;
     Exit;
   end;
 
@@ -462,17 +465,12 @@ begin
     Ev := ReadKeyEvent(Ch);
     if (Ev = evChar) and (UpCase(Ch) = 'Y') then
     begin
-      if DoWriteOut then
-      begin
-        if HasIdeRunner then DeleteIfExists(TmpFile);
-        Running := False;
-      end;
+      if DoWriteOut then QuitEditor;
       Exit;
     end
     else if (Ev = evChar) and (UpCase(Ch) = 'N') then
     begin
-      if HasIdeRunner then DeleteIfExists(TmpFile);
-      Running := False;
+      QuitEditor;
       Exit;
     end
     else if (Ev = evEsc) or (Ev = evCancel) or

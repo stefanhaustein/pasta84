@@ -1,4 +1,6 @@
 \ x16gs_p.ir4 - Commander X16GS-specific PASTA/80 helpers (scrchar, resident exec)
+\ Resident exec scratch slots in Bank $00: $0446-$044C save caller SP/LFP,
+\ and $00:044E holds the child exit code (cleared before JSL $000430, read on return).
 
 require "stdio.ir4"
 require "file.ir4"

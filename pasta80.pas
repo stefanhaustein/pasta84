@@ -2300,6 +2300,7 @@ var
   I: Integer;
   ErrF: Text;
   ErrIo: Byte;
+  ErrText, LineS, ColS: String;
 begin
   ClearStatus;
   WriteLn;
@@ -2309,10 +2310,15 @@ begin
     WriteLn(Source^.Buffer);
     for I := 1 to TokenColumn - 1 do Write(' ');
     WriteLn('^');
-    WriteLn('*** Error at ', PosixToNative(FRelative(Source^.Name)), '(', TokenLine, ',', TokenColumn, '): ', Message);
+    Str(TokenLine, LineS);
+    Str(TokenColumn, ColS);
+    ErrText := '*** Error at ' + PosixToNative(FRelative(Source^.Name)) +
+               '(' + LineS + ',' + ColS + '): ' + Message;
   end
   else
-    WriteLn('*** Error: ', Message);
+    ErrText := '*** Error: ' + Message;
+
+  WriteLn(ErrText);
 
   if ErrFilePath <> '' then
   begin
@@ -2322,10 +2328,7 @@ begin
     ErrIo := IOResult;
     if ErrIo = 0 then
     begin
-      if Source <> nil then
-        WriteLn(ErrF, '*** Error at ', PosixToNative(FRelative(Source^.Name)), '(', TokenLine, ',', TokenColumn, '): ', Message)
-      else
-        WriteLn(ErrF, '*** Error: ', Message);
+      WriteLn(ErrF, ErrText);
       Close(ErrF);
       ErrIo := IOResult;
     end;

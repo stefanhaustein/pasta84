@@ -51,6 +51,8 @@ var
   StatusError: Boolean;
   Running: Boolean;
 
+function MemAvailKB: Integer; external 'pas_memavail_kb';
+
 function DecodeCommonKey(Ch: Char): Integer;
 begin
   case Ch of

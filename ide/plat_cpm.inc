@@ -4,56 +4,67 @@ const
   ErrFileNotFound = 255;
   HasIdeRunner    = False;
 
+function ReadEscByte(var C: Char): Boolean;
+begin
+  if not KeyPressed then Delay(20);
+  if not KeyPressed then
+  begin
+    ReadEscByte := False;
+    Exit;
+  end;
+  C := ReadKey;
+  ReadEscByte := True;
+end;
+
+function CsiFinal(C: Char): Integer;
+begin
+  case C of
+    'A': CsiFinal := evUp;
+    'B': CsiFinal := evDown;
+    'C': CsiFinal := evRight;
+    'D': CsiFinal := evLeft;
+    'H': CsiFinal := evHome;
+    'F': CsiFinal := evEnd;
+  else
+    CsiFinal := evNone;
+  end;
+end;
+
 function ReadKeyEvent(var Ch: Char): Integer;
 var
   C1, C2, C3: Char;
+  Ev: Integer;
 begin
   Ch := ReadKey;
 
   if Ch = #27 then
   begin
-    if not KeyPressed then Delay(20);
-    if not KeyPressed then
+    if not ReadEscByte(C1) then
     begin
       ReadKeyEvent := evEsc;
       Exit;
     end;
-
-    C1 := ReadKey;
-    case C1 of
-      'A': begin ReadKeyEvent := evUp; Exit; end;
-      'B': begin ReadKeyEvent := evDown; Exit; end;
-      'C': begin ReadKeyEvent := evRight; Exit; end;
-      'D': begin ReadKeyEvent := evLeft; Exit; end;
-      '[':
+    Ev := evNone;
+    if C1 = '[' then
+    begin
+      if ReadEscByte(C2) then
+      begin
+        if (C2 = '3') or (C2 = '5') or (C2 = '6') then
         begin
-          if not KeyPressed then Delay(20);
-          if KeyPressed then
+          if ReadEscByte(C3) and (C3 = '~') then
           begin
-            C2 := ReadKey;
-            case C2 of
-              'A': begin ReadKeyEvent := evUp; Exit; end;
-              'B': begin ReadKeyEvent := evDown; Exit; end;
-              'C': begin ReadKeyEvent := evRight; Exit; end;
-              'D': begin ReadKeyEvent := evLeft; Exit; end;
-              'H': begin ReadKeyEvent := evHome; Exit; end;
-              'F': begin ReadKeyEvent := evEnd; Exit; end;
-              '3', '5', '6':
-                begin
-                  if not KeyPressed then Delay(20);
-                  if KeyPressed then C3 := ReadKey else C3 := #0;
-                  if C3 = '~' then
-                  begin
-                    if C2 = '3' then begin ReadKeyEvent := evDel; Exit; end;
-                    if C2 = '5' then begin ReadKeyEvent := evPgUp; Exit; end;
-                    if C2 = '6' then begin ReadKeyEvent := evPgDn; Exit; end;
-                  end;
-                end;
-            end;
+            if C2 = '3' then Ev := evDel
+            else if C2 = '5' then Ev := evPgUp
+            else Ev := evPgDn;
           end;
-        end;
-    end;
-    ReadKeyEvent := evNone;
+        end
+        else
+          Ev := CsiFinal(C2);
+      end;
+    end
+    else if (C1 >= 'A') and (C1 <= 'D') then
+      Ev := CsiFinal(C1);
+    ReadKeyEvent := Ev;
     Exit;
   end;
 
