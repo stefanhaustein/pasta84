@@ -1,5 +1,7 @@
 { pano_head.inc - Shared constants, globals, and key table for pano }
 
+{$i ide_proto.inc}
+
 const
   MaxLines   = 1000;
   ViewTop    = 2;
@@ -29,9 +31,7 @@ const
   evRun     = 21;
 
 type
-  PString    = ^String;
-  TFileName  = String[64];
-  TStatusMsg = String[80];
+  PString = ^String;
 
 var
   ScrCols, ScrRows, VisCols: Integer;

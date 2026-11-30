@@ -21,6 +21,33 @@ SUITES = [
     ("overlays", 32),
 ]
 
+PARAMS_ARGS = ("TIC", "TAC", "TOE")
+AGON_DEBUG_BP = "0x000d5f"  # Agon MOS warm-boot / return-to-MOS address
+EXPECTED_WIDTH_FAILS = {
+    (t, s)
+    for t in ("agon", "arm64", "virt", "web")
+    for s in ("core", "more", "params")
+}
+# (fast_timeout_s, realtime_timeout_s)
+TIMEOUTS = {
+    ("x16gs", "*"): (60, 300),
+    ("x16gs", "one"): (20, 90),
+    ("x16", "*"): (10, 60),
+    ("agon", "*"): (45, 120),
+    ("c64", "files"): (60, 600),
+    ("c64", "more"): (30, 300),
+    ("c64", "*"): (15, 90),
+    ("zx81", "more"): (20, 300),
+    ("zx81", "heap"): (12, 180),
+    ("zx81", "overlays"): (12, 180),
+    ("zx81", "*"): (12, 90),
+}
+
+
+def get_timeout(target, suite, realtime=False):
+    pair = TIMEOUTS.get((target, suite)) or TIMEOUTS[(target, "*")]
+    return pair[1] if realtime else pair[0]
+
 ALL_TARGETS = ["agon", "arm64", "c64", "cpm", "virt", "web", "x16", "x16gs", "zx81"]
 
 TARGET_INFO = {
@@ -190,31 +217,38 @@ def run_with_timeout(cmd, timeout=45, **kwargs):
         return None
 
 
-def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=False):
-    bas_lines = []
-    if suite == "params":
-        msg = b"IR4A\x04\x00TIC\x00TAC\x00TOE\x00"
-        pokes = ",".join(str(b) for b in msg)
-        bas_lines.append("NEW")
-        bas_lines.append(f"10 FOR I=0 TO {len(msg) - 1}:READ B:POKE $0500+I,B:NEXT")
-        bas_lines.append(f"20 DATA {pokes}")
-        bas_lines.append("RUN")
-    elif target == "x16gs":
-        bas_lines.append("POKE $0500,0")
-    bas_lines.append(f'PRINT"@@BEGIN_{uname}"')
-    bas_lines.append(f'LOAD"{uname}.PRG"')
-    bas_lines.append("RUN")
-    bas_lines.append(f'PRINT"@@END_{uname}"')
-    bas_lines.append("POWEROFF")
-    bas_path = os.path.join(workdir, f"run_{suite}.bas")
-    with open(bas_path, "w", encoding="ascii") as f:
-        f.write("\n".join(bas_lines) + "\n")
+def build_suite(root, suite, workdir, target, out_path, extra=()):
+    ir4 = compile_pas_to_ir4(root, suite, workdir)
+    if not ir4:
+        return None
+    ir4c = os.path.join(root, "build", "ir4c")
+    rtl = os.path.join(root, "pasta84", "rtl")
+    cmd = [ir4c, "-I", rtl, "-t", target, *extra, "-o", out_path, ir4]
+    res = subprocess.run(cmd, capture_output=True)
+    return out_path if res.returncode == 0 else None
 
+
+def x16_bas_lines(target, suite, uname):
+    lines = []
+    if suite == "params":
+        msg = b"IR4A\x04\x00" + "".join(f"{a}\x00" for a in PARAMS_ARGS).encode("ascii")
+        pokes = ",".join(str(b) for b in msg)
+        lines.append("NEW")
+        lines.append(f"10 FOR I=0 TO {len(msg) - 1}:READ B:POKE $0500+I,B:NEXT")
+        lines.append(f"20 DATA {pokes}")
+        lines.append("RUN")
+    elif target == "x16gs":
+        lines.append("POKE $0500,0")
+    lines.append(f'PRINT"@@BEGIN_{uname}"')
+    lines.append(f'LOAD"{uname}.PRG"')
+    lines.append("RUN")
+    lines.append(f'PRINT"@@END_{uname}"')
+    return lines
+
+
+def x16_cmd(emu, rom, target, workdir, bas_path, realtime):
     cmd = [emu]
-    if target == "x16gs":
-        cmd += ["-gs", "-mhz", "12"]
-    else:
-        cmd += ["-mhz", "8"]
+    cmd += ["-gs", "-mhz", "12"] if target == "x16gs" else ["-mhz", "8"]
     cmd += [
         "-rom",
         rom,
@@ -229,34 +263,56 @@ def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=Fa
     ]
     if not realtime:
         cmd.append("-warp")
+    return cmd
+
+
+def parse_markers(raw, uname):
+    m = re.search(rf"@@BEGIN_{uname}\n(.*?)@@END_{uname}", raw, flags=re.DOTALL)
+    return parse_counts(m.group(1) if m else "")
+
+
+def poll_until(proc, reader, sentinel_re, timeout, interval=0.1):
+    t0 = time.monotonic()
+    txt = ""
+    while time.monotonic() - t0 < timeout:
+        new_txt = reader()
+        if new_txt is not None:
+            txt = new_txt
+            if re.search(sentinel_re, txt):
+                break
+        if proc.poll() is not None:
+            break
+        time.sleep(interval)
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    return txt
+
+
+def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=False):
+    bas_lines = x16_bas_lines(target, suite, uname) + ["POWEROFF"]
+    bas_path = os.path.join(workdir, f"run_{suite}.bas")
+    with open(bas_path, "w", encoding="ascii") as f:
+        f.write("\n".join(bas_lines) + "\n")
+
+    cmd = x16_cmd(emu, rom, target, workdir, bas_path, realtime)
     env = os.environ.copy()
     env["SDL_VIDEODRIVER"] = "dummy"
     proc = run_with_timeout(cmd, timeout=timeout, env=env)
     if proc is None:
         return None, None
     raw = proc.stdout.decode("latin1", errors="replace").replace("\r", "\n")
-    m = re.search(rf"@@BEGIN_{uname}\n(.*?)@@END_{uname}", raw, flags=re.DOTALL)
-    return parse_counts(m.group(1) if m else "")
+    return parse_markers(raw, uname)
 
 
 def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
     emu, rom = find_x16emu(root)
-    ir4c = os.path.join(root, "build", "ir4c")
-    rtl = os.path.join(root, "pasta84", "rtl")
     results = {}
 
     compiled = []
     for suite in suites_to_run:
-        ir4 = compile_pas_to_ir4(root, suite, workdir)
-        if not ir4:
-            results[suite] = (None, None)
-            continue
         prg = os.path.join(workdir, f"{suite}.prg")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", target, "-o", prg, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
+        if not build_suite(root, suite, workdir, target, prg):
             results[suite] = (None, None)
             continue
         compiled.append((suite, suite.upper()))
@@ -265,7 +321,7 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
         return results
 
     if target != "x16gs":
-        tmo = 60 if realtime else 10
+        tmo = get_timeout("x16", "*", realtime)
         for suite, uname in compiled:
             results[suite] = run_x16_one(
                 emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
@@ -274,48 +330,18 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
 
     bas_lines = []
     for suite, uname in compiled:
-        if suite == "params":
-            msg = b"IR4A\x04\x00TIC\x00TAC\x00TOE\x00"
-            pokes = ",".join(str(b) for b in msg)
-            bas_lines.append("NEW")
-            bas_lines.append(f"10 FOR I=0 TO {len(msg) - 1}:READ B:POKE $0500+I,B:NEXT")
-            bas_lines.append(f"20 DATA {pokes}")
-            bas_lines.append("RUN")
-        else:
-            bas_lines.append("POKE $0500,0")
-        bas_lines.append(f'PRINT"@@BEGIN_{uname}"')
-        bas_lines.append(f'LOAD"{uname}.PRG"')
-        bas_lines.append("RUN")
-        bas_lines.append(f'PRINT"@@END_{uname}"')
-
+        bas_lines.extend(x16_bas_lines(target, suite, uname))
     bas_lines.append("POWEROFF")
     bas_path = os.path.join(workdir, "run_suites.bas")
     with open(bas_path, "w", encoding="ascii") as f:
         f.write("\n".join(bas_lines) + "\n")
 
-    cmd = [
-        emu,
-        "-gs",
-        "-mhz",
-        "12",
-        "-rom",
-        rom,
-        "-fsroot",
-        workdir,
-        "-bas",
-        bas_path,
-        "-echo",
-        "raw",
-        "-sound",
-        "none",
-    ]
-    if not realtime:
-        cmd.append("-warp")
+    cmd = x16_cmd(emu, rom, target, workdir, bas_path, realtime)
     env = os.environ.copy()
     env["SDL_VIDEODRIVER"] = "dummy"
-    proc = run_with_timeout(cmd, timeout=(300 if realtime else 60), env=env)
+    proc = run_with_timeout(cmd, timeout=get_timeout("x16gs", "*", realtime), env=env)
     if proc is None:
-        tmo = 90 if realtime else 20
+        tmo = get_timeout("x16gs", "one", realtime)
         for suite, uname in compiled:
             results[suite] = run_x16_one(
                 emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
@@ -324,13 +350,7 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
     raw = proc.stdout.decode("latin1", errors="replace").replace("\r", "\n")
 
     for suite, uname in compiled:
-        m = re.search(
-            rf"@@BEGIN_{uname}\n(.*?)@@END_{uname}",
-            raw,
-            flags=re.DOTALL,
-        )
-        chunk = m.group(1) if m else ""
-        results[suite] = parse_counts(chunk)
+        results[suite] = parse_markers(raw, uname)
     return results
 
 
@@ -339,7 +359,6 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
     emu_dir = os.path.dirname(emu)
     emu_bin = "./" + os.path.basename(emu)
     ir4c = os.path.join(root, "build", "ir4c")
-    rtl = os.path.join(root, "pasta84", "rtl")
     sd_dir = os.path.join(workdir, "sdcard")
     os.makedirs(sd_dir, exist_ok=True)
     results = {}
@@ -351,16 +370,8 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
     subprocess.run([ir4c, "-t", "agon", "-o", vdu_bin, vdu_ir4], capture_output=True)
 
     for suite in suites_to_run:
-        ir4 = compile_pas_to_ir4(root, suite, workdir)
-        if not ir4:
-            results[suite] = (None, None)
-            continue
         bin_path = os.path.join(sd_dir, f"{suite}.bin")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "agon", "-o", bin_path, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
+        if not build_suite(root, suite, workdir, "agon", bin_path):
             results[suite] = (None, None)
             continue
         log_path = os.path.join(workdir, f"{suite}_agon.log")
@@ -385,11 +396,11 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
             log_path,
             "--debugger",
             "-b",
-            "0x000d5f",
+            AGON_DEBUG_BP,
         ]
         run_with_timeout(
             agon_cmd,
-            timeout=(120 if realtime else 45),
+            timeout=get_timeout("agon", suite, realtime),
             cwd=emu_dir,
             env=env,
             input=b"continue\nexit\n",
@@ -427,8 +438,6 @@ def decode_c64_monlog(log_text):
 
 
 def run_c64(root, suites_to_run, workdir, realtime=False):
-    ir4c = os.path.join(root, "build", "ir4c")
-    rtl = os.path.join(root, "pasta84", "rtl")
     home_tmp = os.path.join(workdir, "vice_home")
     fs_dir = os.path.join(workdir, "fs8")
     os.makedirs(home_tmp, exist_ok=True)
@@ -436,16 +445,8 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
     results = {}
 
     for suite in suites_to_run:
-        ir4 = compile_pas_to_ir4(root, suite, workdir)
-        if not ir4:
-            results[suite] = (None, None)
-            continue
         prg = os.path.join(workdir, f"{suite}.prg")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "c64", "-o", prg, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
+        if not build_suite(root, suite, workdir, "c64", prg):
             results[suite] = (None, None)
             continue
 
@@ -490,45 +491,31 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        if realtime:
-            timeout = 600 if suite == "files" else (300 if suite == "more" else 90)
-        else:
-            timeout = 60 if suite == "files" else (30 if suite == "more" else 15)
-        t0 = time.monotonic()
-        txt = ""
-        while time.monotonic() - t0 < timeout:
-            if os.path.exists(mon_log):
-                with open(mon_log, "r", encoding="latin1", errors="replace") as lf:
-                    txt = decode_c64_monlog(lf.read())
-                if re.search(r"Failed assertions:\s*\d+\n\*{10,}", txt):
-                    break
-            if proc.poll() is not None:
-                break
-            time.sleep(0.1)
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait()
+
+        def read_c64_log():
+            if not os.path.exists(mon_log):
+                return None
+            with open(mon_log, "r", encoding="latin1", errors="replace") as lf:
+                return decode_c64_monlog(lf.read())
+
+        txt = poll_until(
+            proc,
+            read_c64_log,
+            r"Failed assertions:\s*\d+\n\*{10,}",
+            get_timeout("c64", suite, realtime),
+            interval=0.1,
+        )
         results[suite] = parse_counts(txt)
     return results
 
 
 def run_zx81(root, suites_to_run, workdir, realtime=False):
     emu = find_zesarux()
-    ir4c = os.path.join(root, "build", "ir4c")
-    rtl = os.path.join(root, "pasta84", "rtl")
     results = {}
 
     for suite in suites_to_run:
-        ir4 = compile_pas_to_ir4(root, suite, workdir)
-        if not ir4:
-            results[suite] = (None, None)
-            continue
         p_path = os.path.join(workdir, f"{suite}.p")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "zx81", "-o", p_path, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
+        if not build_suite(root, suite, workdir, "zx81", p_path):
             results[suite] = (None, None)
             continue
 
@@ -557,26 +544,21 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
         )
         os.set_blocking(proc.stdout.fileno(), False)
         buf = bytearray()
-        if realtime:
-            timeout = 300 if suite == "more" else (180 if suite in ("heap", "overlays") else 90)
-        else:
-            timeout = 20 if suite == "more" else 12
-        t0 = time.monotonic()
-        txt = ""
-        while time.monotonic() - t0 < timeout:
+
+        def read_zx81_out():
             chunk = proc.stdout.read(4096)
-            if chunk:
-                buf.extend(chunk)
-                txt = buf.decode("latin1", "replace").replace("\r", "\n")
-                if re.search(r"FAILED ASSERTIONS:\s*\d+\n\*{10,}", txt):
-                    break
-            else:
-                if proc.poll() is not None:
-                    break
-                time.sleep(0.05)
-        if proc.poll() is None:
-            proc.kill()
-        proc.wait()
+            if not chunk:
+                return None
+            buf.extend(chunk)
+            return buf.decode("latin1", "replace").replace("\r", "\n")
+
+        txt = poll_until(
+            proc,
+            read_zx81_out,
+            r"FAILED ASSERTIONS:\s*\d+\n\*{10,}",
+            get_timeout("zx81", suite, realtime),
+            interval=0.05,
+        )
         # Normalize uppercase ZX81 simpletext output for parse_counts
         norm = re.sub(
             r"PASSED ASSERTIONS:\s*(\d+)",
@@ -592,87 +574,80 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
     return results
 
 
+def _host_cmd_cpm(root, suite, out_com):
+    cmd = ["tnylpo", os.path.basename(out_com)]
+    if suite == "params":
+        cmd.extend(PARAMS_ARGS)
+    return cmd
+
+
+def _host_cmd_virt(root, suite, out_elf):
+    return [
+        "qemu-system-riscv32",
+        "-machine",
+        "virt",
+        "-cpu",
+        "rv32",
+        "-bios",
+        "none",
+        "-nographic",
+        "-kernel",
+        out_elf,
+    ]
+
+
+def _host_cmd_web(root, suite, out_bin):
+    js = find_js_runner()
+    vm_js = os.path.join(root, "tools", "web", "ir4_vm.js")
+    if os.path.basename(js[0]) == "jsc":
+        return js + [vm_js, "--", out_bin]
+    return js + [vm_js, out_bin]
+
+
+HOST_TARGETS = {
+    "arm64": ("_arm64.bin", "arm64", (), None),
+    "cpm": (".com", "cpm", (), _host_cmd_cpm),
+    "virt": (".elf", "virt", (), _host_cmd_virt),
+    "web": ("_web.bin", "bc32", ("--platform", "web"), _host_cmd_web),
+}
+
+
 def run_single_host_suite(root, target, suite, workdir):
-    ir4 = compile_pas_to_ir4(root, suite, workdir)
-    if not ir4:
+    spec = HOST_TARGETS.get(target)
+    if not spec:
         return None, None
-    ir4c = os.path.join(root, "build", "ir4c")
-    rtl = os.path.join(root, "pasta84", "rtl")
-
+    ext, ir4_target, ir4_flags, cmd_fn = spec
+    out_path = os.path.join(workdir, f"{suite}{ext}")
     if target == "arm64":
-        out_bin = os.path.join(workdir, f"{suite}_arm64.bin")
-        cmd = [ir4c, "-I", rtl, "-t", "arm64", "-o", out_bin, "--run", ir4]
+        ir4 = compile_pas_to_ir4(root, suite, workdir)
+        if not ir4:
+            return None, None
+        ir4c = os.path.join(root, "build", "ir4c")
+        rtl = os.path.join(root, "pasta84", "rtl")
+        cmd = [ir4c, "-I", rtl, "-t", ir4_target, "-o", out_path, "--run", ir4]
         if suite == "params":
-            cmd += ["--", "TIC", "TAC", "TOE"]
+            cmd += ["--", *PARAMS_ARGS]
         res = run_with_timeout(cmd, timeout=30, cwd=workdir)
         if res is None:
             return None, None
         return parse_counts(res.stdout.decode("latin1", errors="replace"))
 
-    if target == "cpm":
-        out_com = os.path.join(workdir, f"{suite}.com")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "cpm", "-o", out_com, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
-            return None, None
-        cmd = ["tnylpo", f"{suite}.com"]
-        if suite == "params":
-            cmd += ["TIC", "TAC", "TOE"]
-        res = run_with_timeout(cmd, timeout=30, cwd=workdir)
-        if res is None:
-            return None, None
-        return parse_counts(res.stdout.decode("latin1", errors="replace"))
+    if not build_suite(root, suite, workdir, ir4_target, out_path, ir4_flags):
+        return None, None
+    cmd = cmd_fn(root, suite, out_path)
+    res = run_with_timeout(cmd, timeout=30, cwd=workdir)
+    if res is None:
+        return None, None
+    return parse_counts(res.stdout.decode("latin1", errors="replace"))
 
-    if target == "virt":
-        out_elf = os.path.join(workdir, f"{suite}.elf")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "virt", "-o", out_elf, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
-            return None, None
-        res = run_with_timeout(
-            [
-                "qemu-system-riscv32",
-                "-machine",
-                "virt",
-                "-cpu",
-                "rv32",
-                "-bios",
-                "none",
-                "-nographic",
-                "-kernel",
-                out_elf,
-            ],
-            timeout=30,
-            cwd=workdir,
-        )
-        if res is None:
-            return None, None
-        return parse_counts(res.stdout.decode("latin1", errors="replace"))
 
-    if target == "web":
-        out_bin = os.path.join(workdir, f"{suite}_web.bin")
-        res = subprocess.run(
-            [ir4c, "-I", rtl, "-t", "bc32", "--platform", "web", "-o", out_bin, ir4],
-            capture_output=True,
-        )
-        if res.returncode != 0:
-            return None, None
-        js = find_js_runner()
-        vm_js = os.path.join(root, "tools", "web", "ir4_vm.js")
-        if os.path.basename(js[0]) == "jsc":
-            cmd = js + [vm_js, "--", out_bin]
-        else:
-            cmd = js + [vm_js, out_bin]
-        res = run_with_timeout(cmd, timeout=30, cwd=workdir)
-        if res is None:
-            return None, None
-        return parse_counts(res.stdout.decode("latin1", errors="replace"))
-
-    return None, None
+TARGET_RUNNERS = {
+    "x16gs": lambda root, s, w, rt: run_x16_family(root, "x16gs", s, w, realtime=rt),
+    "x16": lambda root, s, w, rt: run_x16_family(root, "x16", s, w, realtime=rt),
+    "agon": run_agon,
+    "c64": run_c64,
+    "zx81": run_zx81,
+}
 
 
 def run_target(root, target, realtime=False):
@@ -681,18 +656,11 @@ def run_target(root, target, realtime=False):
     suites_list = [s for s, _ in SUITES if s in supported]
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix=f"pasta84_{target}_", dir=os.path.join(root, "build")) as workdir:
-        if target in ("x16gs", "x16"):
-            raw_res = run_x16_family(root, target, suites_list, workdir, realtime=realtime)
-        elif target == "agon":
-            raw_res = run_agon(root, suites_list, workdir, realtime=realtime)
-        elif target == "c64":
-            raw_res = run_c64(root, suites_list, workdir, realtime=realtime)
-        elif target == "zx81":
-            raw_res = run_zx81(root, suites_list, workdir, realtime=realtime)
+        runner = TARGET_RUNNERS.get(target)
+        if runner:
+            raw_res = runner(root, suites_list, workdir, realtime)
         else:
-            raw_res = {}
-            for s in suites_list:
-                raw_res[s] = run_single_host_suite(root, target, s, workdir)
+            raw_res = {s: run_single_host_suite(root, target, s, workdir) for s in suites_list}
     elapsed = time.monotonic() - t0
 
     suite_rows = {}
@@ -862,7 +830,7 @@ def format_md_cell(target, suite, row, exp):
         return "⁴⁾???"
     if p + f != exp:
         return f"⁴⁾{p}"
-    if f > 0 and target in ("agon", "arm64", "virt", "web") and suite in ("core", "more", "params"):
+    if f > 0 and (target, suite) in EXPECTED_WIDTH_FAILS:
         return f"²⁾{p}"
     return str(p)
 
@@ -878,10 +846,7 @@ def row_status_icon(r, suite_names, suite_exp):
         if kind == "ran":
             if p + f != exp:
                 return "🟥"
-            if f > 0 and not (
-                r["target"] in ("agon", "arm64", "virt", "web")
-                and s in ("core", "more", "params")
-            ):
+            if f > 0 and (r["target"], s) not in EXPECTED_WIDTH_FAILS:
                 return "🟥"
     return "🟦"
 
@@ -968,6 +933,27 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
     print(f"Updated {os.path.relpath(out_path, root)}")
 
 
+def run_ide_seam_test(root):
+    with tempfile.TemporaryDirectory(prefix="pasta84_ide_seam_", dir=os.path.join(root, "build")) as workdir:
+        ir4 = compile_pas_to_ir4(root, "ide_seam", workdir)
+        if not ir4:
+            sys.stderr.write("error: failed to compile pasta84/tests/ide_seam.pas\n")
+            return False
+        ir4c = os.path.join(root, "build", "ir4c")
+        rtl = os.path.join(root, "pasta84", "rtl")
+        out_bin = os.path.join(workdir, "ide_seam_arm64.bin")
+        res = run_with_timeout([ir4c, "-I", rtl, "-t", "arm64", "-o", out_bin, "--run", ir4], timeout=30, cwd=workdir)
+        if res is None or res.returncode != 0:
+            sys.stderr.write("error: ide_seam test execution failed\n")
+            return False
+        p, f, _ = parse_counts(res.stdout.decode("latin1", errors="replace"))
+        if p is None or f is None or f != 0:
+            sys.stderr.write(f"error: ide_seam test failed (passed={p}, failed={f})\n")
+            return False
+        print(f"IDE seam test: {p} passed, {f} failed\n")
+        return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run PASTA/80 test suites and print report card.")
     parser.add_argument(
@@ -978,11 +964,17 @@ def main():
         help="Target to test (default: all available targets)",
     )
     parser.add_argument(
+        "--realtime",
+        action="store_true",
+        help="Disable emulator warp/turbo and print timings (implied by --update-docs)",
+    )
+    parser.add_argument(
         "--update-docs",
         action="store_true",
         help="Write docs/frontend/pasta80/test-results.md",
     )
     args = parser.parse_args()
+    realtime = args.realtime or args.update_docs
 
     root = repo_root()
     os.makedirs(os.path.join(root, "build"), exist_ok=True)
@@ -1012,15 +1004,19 @@ def main():
             print(f"Skipping {TARGET_INFO[t]['label']} (-t {t}): {reason}\n")
             skipped.append((t, reason))
             continue
-        res = run_target(root, t, realtime=args.update_docs)
-        print_report_card(version, host_desc, res, use_color=use_color, show_time=args.update_docs)
+        res = run_target(root, t, realtime=realtime)
+        print_report_card(version, host_desc, res, use_color=use_color, show_time=realtime)
         results.append(res)
 
     if len(results) > 1:
-        print_summary_matrix(results, show_time=args.update_docs)
+        print_summary_matrix(results, show_time=realtime)
 
     if args.update_docs and results:
         write_docs_markdown(root, version, host_desc, results, skipped)
+
+    if args.target in ("all", "arm64") and target_available(root, "arm64")[0]:
+        if not run_ide_seam_test(root):
+            return 1
 
     if args.target != "all" and results and not results[0]["ok"]:
         return 1

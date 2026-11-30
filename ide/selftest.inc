@@ -5,16 +5,15 @@ const
 
 type
   TSuiteName = String[10];
+  TSuite = record
+    Name: TSuiteName;
+    Exp, Passed, Failed: Integer;
+    PastaDSec, Ir4cDSec, RunDSec: Integer;
+    Ran: Boolean;
+  end;
 
 var
-  SuiteNames: array[1..NumSuites] of TSuiteName;
-  SuiteExp: array[1..NumSuites] of Integer;
-  SuitePassed: array[1..NumSuites] of Integer;
-  SuiteFailed: array[1..NumSuites] of Integer;
-  SuitePastaDSec: array[1..NumSuites] of Integer;
-  SuiteIr4cDSec: array[1..NumSuites] of Integer;
-  SuiteRunDSec: array[1..NumSuites] of Integer;
-  SuiteRan: array[1..NumSuites] of Boolean;
+  Suites: array[1..NumSuites] of TSuite;
 {$ifndef SYS_IR4}
   SuiteStartFrames: Real;
 {$endif}
@@ -45,15 +44,29 @@ begin
     Write((DSec div 10):7, '.', (DSec mod 10), 's');
 end;
 
-procedure InitSuites;
+procedure ResetSuite(var S: TSuite);
 begin
-  SuiteNames[1] := 'core';     SuiteExp[1] := 1572;
-  SuiteNames[2] := 'heap';     SuiteExp[2] := 26;
-  SuiteNames[3] := 'files';    SuiteExp[3] := 194;
-  SuiteNames[4] := 'more';     SuiteExp[4] := 49;
-  SuiteNames[5] := 'params';   SuiteExp[5] := 6;
-  SuiteNames[6] := 'sound';    SuiteExp[6] := 4;
-  SuiteNames[7] := 'overlays'; SuiteExp[7] := 32;
+  S.Ran := False;
+  S.Passed := 0;
+  S.Failed := 0;
+  S.PastaDSec := -1;
+  S.Ir4cDSec := -1;
+  S.RunDSec := -1;
+end;
+
+procedure InitSuites;
+var
+  I: Integer;
+begin
+  Suites[1].Name := 'core';     Suites[1].Exp := 1572;
+  Suites[2].Name := 'heap';     Suites[2].Exp := 26;
+  Suites[3].Name := 'files';    Suites[3].Exp := 194;
+  Suites[4].Name := 'more';     Suites[4].Exp := 49;
+  Suites[5].Name := 'params';   Suites[5].Exp := 6;
+  Suites[6].Name := 'sound';    Suites[6].Exp := 4;
+  Suites[7].Name := 'overlays'; Suites[7].Exp := 32;
+  for I := 1 to NumSuites do
+    ResetSuite(Suites[I]);
 end;
 
 function StrStarts(var S: String; Prefix: TStr40): Boolean;
@@ -193,20 +206,15 @@ var
   Ok: Boolean;
   P, F: Integer;
 begin
-  SuiteRan[Idx] := False;
-  SuitePassed[Idx] := 0;
-  SuiteFailed[Idx] := 0;
-  SuitePastaDSec[Idx] := -1;
-  SuiteIr4cDSec[Idx] := -1;
-  SuiteRunDSec[Idx] := -1;
+  ResetSuite(Suites[Idx]);
 
   SrcFile := TestDir;
-  AppendLit(SrcFile, SuiteNames[Idx]);
+  AppendLit(SrcFile, Suites[Idx].Name);
   AppendLit(SrcFile, '.pas');
   if not FileExists(SrcFile) then
   begin
     SrcFile := '';
-    AppendLit(SrcFile, SuiteNames[Idx]);
+    AppendLit(SrcFile, Suites[Idx].Name);
     AppendLit(SrcFile, '.pas');
   end;
   if not FileExists(SrcFile) then
@@ -217,63 +225,88 @@ begin
 
   Ir4File := ReplaceExt(SrcFile, '.ir4');
   OutBin := '';
-  AppendLit(OutBin, SuiteNames[Idx]);
+  AppendLit(OutBin, Suites[Idx].Name);
   AppendLit(OutBin, BinExt);
-  MakeUpperSidecar(SuiteNames[Idx], Sidecar);
+  MakeUpperSidecar(Suites[Idx].Name, Sidecar);
   DeleteIfExists(Ir4File);
   DeleteIfExists(OutBin);
-  if BinExt <> '.bin' then
+  if HasUpperSidecar then
     DeleteIfExists(Sidecar);
 
   StartSuiteTimer;
-  WriteLn('Building ', SuiteNames[Idx], '...');
+  WriteLn('Building ', Suites[Idx].Name, '...');
   Ok := RunPasta(SrcFile);
-  SuitePastaDSec[Idx] := ReadSuiteDSec;
+  Suites[Idx].PastaDSec := ReadSuiteDSec;
   if not Ok then
   begin
-    WriteLn('Pascal compile failed: ', SuiteNames[Idx]);
+    WriteLn('Pascal compile failed: ', Suites[Idx].Name);
     Exit;
   end;
 
   StartSuiteTimer;
   Ok := RunIr4c(Ir4File);
-  SuiteIr4cDSec[Idx] := ReadSuiteDSec;
+  Suites[Idx].Ir4cDSec := ReadSuiteDSec;
   DeleteIfExists(Ir4File);
   if not Ok then
   begin
-    WriteLn('IR4 compile failed: ', SuiteNames[Idx]);
+    WriteLn('IR4 compile failed: ', Suites[Idx].Name);
     Exit;
   end;
 
   Write(#12);
-  if SuiteNames[Idx] = 'params' then
+  if Suites[Idx].Name = 'params' then
     Params := 'TIC TAC     TOE'
   else
     SetLength(Params, 0);
   StartSuiteTimer;
   RunBin(OutBin, '', Params);
-  SuiteRunDSec[Idx] := ReadSuiteDSec;
+  Suites[Idx].RunDSec := ReadSuiteDSec;
   DeleteIfExists(OutBin);
-  if BinExt <> '.bin' then
+  if HasUpperSidecar then
     DeleteIfExists(Sidecar);
 
   ScanScreenAssertions(P, F, Ok);
   if Ok then
   begin
-    SuiteRan[Idx] := True;
-    SuitePassed[Idx] := P;
-    SuiteFailed[Idx] := F;
+    Suites[Idx].Ran := True;
+    Suites[Idx].Passed := P;
+    Suites[Idx].Failed := F;
   end;
 end;
 
-procedure RunSelfTest;
+function SumDSec(A, B, C: Integer): Integer;
 var
-  I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun, RowTotal: Integer;
-  SingleOnly, AllOk, MissingAny, WaitKey: Boolean;
-  Filter: String;
-  Dummy: Char;
+  Total: Integer;
 begin
-  InitSuites;
+  if (A < 0) and (B < 0) and (C < 0) then
+  begin
+    SumDSec := -1;
+    Exit;
+  end;
+  Total := 0;
+  if A >= 0 then Total := Total + A;
+  if B >= 0 then Total := Total + B;
+  if C >= 0 then Total := Total + C;
+  SumDSec := Total;
+end;
+
+procedure WriteSuiteRow(var S: TSuite; RowTotal: Integer);
+begin
+  if S.Ran then
+    Write(S.Name:8, (S.Passed + S.Failed):10, S.Passed:10, S.Failed:10)
+  else
+    Write(S.Name:8, '       ???       ???       ???');
+  WriteDSecCol(S.PastaDSec);
+  WriteDSecCol(S.Ir4cDSec);
+  WriteDSecCol(S.RunDSec);
+  WriteDSecCol(RowTotal);
+  WriteLn;
+end;
+
+procedure ParseSelftestArgs(var SingleOnly, WaitKey: Boolean; var Filter: String);
+var
+  I: Integer;
+begin
   SingleOnly := False;
   WaitKey := False;
   SetLength(Filter, 0);
@@ -287,24 +320,24 @@ begin
       Filter := ParamStr(I);
     end;
   end;
-  if WaitKey then
-  begin
-    WriteLn('Press any key to start selftest...');
-    Dummy := ReadKey;
-  end;
+end;
 
+procedure RunSuites(SingleOnly: Boolean; var Filter: String);
+var
+  I: Integer;
+begin
   for I := 1 to NumSuites do
   begin
-    SuiteRan[I] := False;
-    SuitePassed[I] := 0;
-    SuiteFailed[I] := 0;
-    SuitePastaDSec[I] := -1;
-    SuiteIr4cDSec[I] := -1;
-    SuiteRunDSec[I] := -1;
-    if (not SingleOnly) or (SuiteNames[I] = Filter) then
+    if (not SingleOnly) or (Suites[I].Name = Filter) then
       RunOneSuite(I);
   end;
+end;
 
+procedure PrintReport(SingleOnly: Boolean; var Filter: String);
+var
+  I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun, RowTotal: Integer;
+  AllOk, MissingAny: Boolean;
+begin
   WriteLn;
   Write(#12);
   WriteLn('======================================');
@@ -326,46 +359,24 @@ begin
 
   for I := 1 to NumSuites do
   begin
-    if (not SingleOnly) or (SuiteNames[I] = Filter) then
+    if (not SingleOnly) or (Suites[I].Name = Filter) then
     begin
-      TotalExp := TotalExp + SuiteExp[I];
-      if SuitePastaDSec[I] >= 0 then
-        TotalPasta := TotalPasta + SuitePastaDSec[I];
-      if SuiteIr4cDSec[I] >= 0 then
-        TotalIr4c := TotalIr4c + SuiteIr4cDSec[I];
-      if SuiteRunDSec[I] >= 0 then
-        TotalRun := TotalRun + SuiteRunDSec[I];
-      if (SuitePastaDSec[I] < 0) and (SuiteIr4cDSec[I] < 0) and (SuiteRunDSec[I] < 0) then
-        RowTotal := -1
-      else
+      TotalExp := TotalExp + Suites[I].Exp;
+      if Suites[I].PastaDSec >= 0 then
+        TotalPasta := TotalPasta + Suites[I].PastaDSec;
+      if Suites[I].Ir4cDSec >= 0 then
+        TotalIr4c := TotalIr4c + Suites[I].Ir4cDSec;
+      if Suites[I].RunDSec >= 0 then
+        TotalRun := TotalRun + Suites[I].RunDSec;
+      RowTotal := SumDSec(Suites[I].PastaDSec, Suites[I].Ir4cDSec, Suites[I].RunDSec);
+      WriteSuiteRow(Suites[I], RowTotal);
+      if Suites[I].Ran then
       begin
-        RowTotal := 0;
-        if SuitePastaDSec[I] >= 0 then RowTotal := RowTotal + SuitePastaDSec[I];
-        if SuiteIr4cDSec[I] >= 0 then RowTotal := RowTotal + SuiteIr4cDSec[I];
-        if SuiteRunDSec[I] >= 0 then RowTotal := RowTotal + SuiteRunDSec[I];
-      end;
-      if SuiteRan[I] then
-      begin
-        Write(SuiteNames[I]:8, (SuitePassed[I] + SuiteFailed[I]):10,
-              SuitePassed[I]:10, SuiteFailed[I]:10);
-        WriteDSecCol(SuitePastaDSec[I]);
-        WriteDSecCol(SuiteIr4cDSec[I]);
-        WriteDSecCol(SuiteRunDSec[I]);
-        WriteDSecCol(RowTotal);
-        WriteLn;
-        TotalP := TotalP + SuitePassed[I];
-        TotalF := TotalF + SuiteFailed[I];
+        TotalP := TotalP + Suites[I].Passed;
+        TotalF := TotalF + Suites[I].Failed;
       end
       else
-      begin
-        Write(SuiteNames[I]:8, '       ???       ???       ???');
-        WriteDSecCol(SuitePastaDSec[I]);
-        WriteDSecCol(SuiteIr4cDSec[I]);
-        WriteDSecCol(SuiteRunDSec[I]);
-        WriteDSecCol(RowTotal);
-        WriteLn;
         MissingAny := True;
-      end;
     end;
   end;
 
@@ -390,6 +401,25 @@ begin
   else
     WriteLn('                             [  FAIL  ]');
   WriteLn;
+end;
+
+procedure RunSelfTest;
+var
+  SingleOnly, WaitKey: Boolean;
+  Filter: String;
+  Dummy: Char;
+begin
+  InitSuites;
+  ParseSelftestArgs(SingleOnly, WaitKey, Filter);
+  if WaitKey then
+  begin
+    WriteLn('Press any key to start selftest...');
+    Dummy := ReadKey;
+  end;
+
+  RunSuites(SingleOnly, Filter);
+  PrintReport(SingleOnly, Filter);
+
   if WaitKey then
   begin
     WriteLn('Press any key to exit...');

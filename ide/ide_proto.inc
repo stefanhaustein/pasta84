@@ -17,10 +17,12 @@ const
 {$endif}
 
 type
+  TFileName   = String[64];
+  TStatusMsg  = String[80];
   TIdeRequest = record
     Act: String[15];
-    Src: String[64];
-    OutBin: String[64];
+    Src: TFileName;
+    OutBin: TFileName;
     Row: Integer;
     Col: Integer;
   end;
@@ -135,4 +137,52 @@ begin
   end;
   {$I+}
   WriteIdeFile := Err = 0;
+end;
+
+function ParseErrorLine(S: String; var ErrFile: TFileName;
+                        var ErrRow, ErrCol: Integer;
+                        var ErrMsg: TStatusMsg): Boolean;
+var
+  LP, Comma, RP, Code: Integer;
+  NumS: String[8];
+begin
+  ParseErrorLine := False;
+
+  { PASTA/80 format: *** Error at <file>(<line>,<col>): <msg> }
+  if Copy(S, 1, 13) = '*** Error at ' then
+  begin
+    Delete(S, 1, 13);
+    LP := Pos('(', S);
+    if LP = 0 then Exit;
+    ErrFile := Copy(S, 1, LP - 1);
+    Delete(S, 1, LP);
+
+    Comma := Pos(',', S);
+    if Comma = 0 then Exit;
+    NumS := Copy(S, 1, Comma - 1);
+    Val(NumS, ErrRow, Code);
+    if Code <> 0 then ErrRow := 1;
+    Delete(S, 1, Comma);
+
+    RP := Pos('): ', S);
+    if RP = 0 then Exit;
+    NumS := Copy(S, 1, RP - 1);
+    Val(NumS, ErrCol, Code);
+    if Code <> 0 then ErrCol := 1;
+    Delete(S, 1, RP + 2);
+
+    ErrMsg := Copy(S, 1, 76);
+    ParseErrorLine := True;
+    Exit;
+  end;
+
+  { PASTA/80 locationless format: *** Error: <msg> }
+  if Copy(S, 1, 11) = '*** Error: ' then
+  begin
+    ErrFile := '';
+    ErrRow := 0;
+    ErrCol := 0;
+    ErrMsg := Copy(S, 12, 76);
+    ParseErrorLine := True;
+  end;
 end;

@@ -1,6 +1,5 @@
 { pano_tail.inc - Shared event loop and main entry for pano }
 
-{$i ide_proto.inc}
 {$i buffer.inc}
 {$i ui.inc}
 {$i fileio.inc}
