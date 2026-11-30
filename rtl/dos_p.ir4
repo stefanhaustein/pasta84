@@ -13,6 +13,7 @@ fn pas_getenv ( name :a dst :a -> :a )
   dst
 end
 
+\ Return 1 if s[0..len) contains ':' (Amiga volume/device root prefix), else 0
 fn __dos_has_colon ( s :a len :i -> :i )
   0 -> var k :i
   begin k len < while
