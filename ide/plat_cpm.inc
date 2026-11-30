@@ -2,7 +2,7 @@
 
 const
   ErrFileNotFound = 255;
-  HasIdeRunner    = True;
+  HasIdeRunner    = False;
 
 function ReadKeyEvent(var Ch: Char): Integer;
 var

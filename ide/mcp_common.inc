@@ -1,16 +1,14 @@
-{ mcp_common.inc - Shared file/request helpers for mcp }
+{ mcp_common.inc - Shared string/request helpers for mcp }
 
-const
-  TmpFile = 'PANO.TMP';
-  ErrFile = 'PANO.ERR';
+{$i ide_proto.inc}
 
 type
-  TStr40 = String[40];
+  TStr40 = String[64];
   TStr16 = String[15];
 
 var
   SrcFile, OutBin: String;
-  RowS, ColS, Act: TStr16;
+  IdeReq: TIdeRequest;
 
 procedure AppendSub(var Dst, Src: String; Start, Count: Integer);
 var
@@ -45,102 +43,29 @@ begin
   SetLength(Dst, DL + LL);
 end;
 
-function FileExists(var Name: String): Boolean;
+function HasExt(var Name: String; Ext: TStr16): Boolean;
 var
-  T: Text;
-  Err: Byte;
+  I, LName, LExt: Integer;
+  C1, C2: Char;
 begin
-  {$I-}
-  Assign(T, Name);
-  Reset(T);
-  Err := IOResult;
-  if Err = 0 then
+  LName := Length(Name);
+  LExt := Length(Ext);
+  if LName < LExt then
   begin
-    Close(T);
-    Err := IOResult;
-    FileExists := True;
-  end
-  else
-    FileExists := False;
-  {$I+}
-end;
-
-procedure DeleteIfExists(Name: String);
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, Name);
-  Erase(T);
-  Err := IOResult;
-  {$I+}
-end;
-
-function ReadRequest: Boolean;
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, TmpFile);
-  Reset(T);
-  Err := IOResult;
-  {$I+}
-  if Err <> 0 then
-  begin
-    ReadRequest := False;
+    HasExt := False;
     Exit;
   end;
-
-  {$I-}
-  ReadLn(T, Act);
-  ReadLn(T, SrcFile);
-  ReadLn(T, OutBin);
-  ReadLn(T, RowS);
-  ReadLn(T, ColS);
-  Close(T);
-  Err := IOResult;
-  {$I+}
-  ReadRequest := (Err = 0) and (SrcFile <> '');
-end;
-
-procedure WriteErrorFile(var Line: String);
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, ErrFile);
-  Rewrite(T);
-  Err := IOResult;
-  if Err = 0 then
+  for I := 1 to LExt do
   begin
-    WriteLn(T, Line);
-    Close(T);
-    Err := IOResult;
+    C1 := Name[LName - LExt + I];
+    C2 := Ext[I];
+    if (C1 >= 'A') and (C1 <= 'Z') then C1 := Chr(Ord(C1) + 32);
+    if (C2 >= 'A') and (C2 <= 'Z') then C2 := Chr(Ord(C2) + 32);
+    if C1 <> C2 then
+    begin
+      HasExt := False;
+      Exit;
+    end;
   end;
-  {$I+}
-end;
-
-procedure WriteResult(Status: TStr16);
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, TmpFile);
-  Rewrite(T);
-  Err := IOResult;
-  if Err = 0 then
-  begin
-    WriteLn(T, Status);
-    WriteLn(T, SrcFile);
-    WriteLn(T, OutBin);
-    WriteLn(T, RowS);
-    WriteLn(T, ColS);
-    Close(T);
-    Err := IOResult;
-  end;
-  {$I+}
+  HasExt := True;
 end;

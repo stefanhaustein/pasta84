@@ -41,11 +41,14 @@ begin
     TrimSpaces := Copy(S, A, B - A + 1);
 end;
 
+function MemAvailKB: Integer; external 'pas_memavail_kb';
+
 procedure LoadFile(Name: TFileName);
 var
   F: Text;
   S: String;
   NumS: String[8];
+  MemS: String[12];
   P: PString;
   Err: Byte;
   Count: Integer;
@@ -127,10 +130,11 @@ begin
   else if not Truncated then
   begin
     Str(Count, NumS);
+    Str(MemAvailKB, MemS);
     if Count = 1 then
-      StatusMsg := '[ Read 1 line ]'
+      StatusMsg := '[ Read 1 line, ' + MemS + 'K free ]'
     else
-      StatusMsg := '[ Read ' + NumS + ' lines ]';
+      StatusMsg := '[ Read ' + NumS + ' lines, ' + MemS + 'K free ]';
   end;
 end;
 
@@ -185,18 +189,9 @@ end;
 
 function SaveFile(Name: TFileName): Boolean;
 var
-{$ifdef SYS_AGON}
-  R: Registers;
-  CName: String[66];
-  Buf: array[0..257] of Char;
-  H, Ignored: Byte;
-  L, Len: Integer;
-{$else}
   F: Text;
-  CloseErr: Byte;
-{$endif}
   NumS: String[8];
-  Err: Byte;
+  Err, CloseErr: Byte;
   I: Integer;
 begin
   if Name = '' then
@@ -212,85 +207,32 @@ begin
     Exit;
   end;
 
-{$ifdef SYS_AGON}
-  CName := Name + #0;
-  R.HL := Addr(CName) + 1;
-  R.BC := $0B;
-  H := MOSAPI($0A, R);
-  if H = 0 then
-  begin
-    StatusMsg := '[ Error writing file (#1) ]';
-    SaveFile := False;
-    Exit;
-  end;
-
-  Err := 0;
-  for I := 1 to TotalLines do
-  begin
-    if Lines[I] = nil then
-      L := 0
-    else
-    begin
-      L := Length(Lines[I]^);
-      if L > 255 then L := 255;
-      if L > 0 then
-        Move(Lines[I]^[1], Buf[0], L);
-    end;
-    Buf[L] := #13;
-    Buf[L + 1] := #10;
-    Len := L + 2;
-
-    R.C := H;
-    R.HL := Addr(Buf[0]);
-    R.DE := Len;
-    Ignored := MOSAPI($1B, R);
-    if R.DE <> Len then
-    begin
-      Err := 1;
-      Break;
-    end;
-  end;
-
-  R.C := H;
-  Ignored := MOSAPI($0B, R);
-  if Err <> 0 then
-  begin
-    StatusMsg := '[ Error writing file (#1) ]';
-    SaveFile := False;
-    Exit;
-  end;
-{$else}
   {$I-}
   Assign(F, Name);
   Rewrite(F);
   Err := IOResult;
   {$I+}
 
-  if Err <> 0 then
+  if Err = 0 then
   begin
-    Str(Err, NumS);
-    StatusMsg := '[ Error writing file (#' + NumS + ') ]';
-    SaveFile := False;
-    Exit;
-  end;
+    for I := 1 to TotalLines do
+    begin
+      {$I-}
+      if Lines[I] = nil then
+        WriteLn(F, '')
+      else
+        WriteLn(F, Lines[I]^);
+      Err := IOResult;
+      {$I+}
+      if Err <> 0 then Break;
+    end;
 
-  for I := 1 to TotalLines do
-  begin
     {$I-}
-    if Lines[I] = nil then
-      WriteLn(F, '')
-    else
-      WriteLn(F, Lines[I]^);
-    Err := IOResult;
+    Close(F);
+    CloseErr := IOResult;
     {$I+}
-    if Err <> 0 then Break;
+    if Err = 0 then Err := CloseErr;
   end;
-
-  {$I-}
-  Close(F);
-  CloseErr := IOResult;
-  {$I+}
-  if Err = 0 then Err := CloseErr;
 
   if Err <> 0 then
   begin
@@ -299,7 +241,6 @@ begin
     SaveFile := False;
     Exit;
   end;
-{$endif}
 
   FileName := Name;
   Modified := False;
@@ -332,44 +273,9 @@ begin
   DoWriteOut := SaveFile(Name);
 end;
 
-procedure ClearIdeState;
-var
-  F: File;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(F, 'PANO.TMP');
-  Erase(F);
-  Err := IOResult;
-  {$I+}
-end;
-
-function MakeOutBin(Name: TFileName): TFileName;
-var
-  I, DotPos: Integer;
-begin
-  DotPos := 0;
-  for I := Length(Name) downto 1 do
-  begin
-    if Name[I] = '/' then Break;
-    if Name[I] = '.' then
-    begin
-      DotPos := I;
-      Break;
-    end;
-  end;
-  if DotPos > 0 then
-    MakeOutBin := Copy(Name, 1, DotPos - 1) +
-      {$ifdef SYS_AGON} '.bin' {$else} '.com' {$endif}
-  else
-    MakeOutBin := Name +
-      {$ifdef SYS_AGON} '.bin' {$else} '.com' {$endif};
-end;
-
 procedure DoIdeAction(Act: Char);
 var
-  T: Text;
-  Err: Byte;
+  Req: TIdeRequest;
 begin
   if FileName = '' then
   begin
@@ -382,23 +288,12 @@ begin
   else if not CommitCurLine then
     Exit;
 
-  {$I-}
-  Assign(T, 'PANO.TMP');
-  Rewrite(T);
-  Err := IOResult;
-  if Err = 0 then
-  begin
-    WriteLn(T, Act);
-    WriteLn(T, FileName);
-    WriteLn(T, MakeOutBin(FileName));
-    WriteLn(T, CurRow);
-    WriteLn(T, CurCol);
-    Close(T);
-    Err := IOResult;
-  end;
-  {$I+}
-
-  if Err <> 0 then
+  Req.Act := Act;
+  Req.Src := FileName;
+  Req.OutBin := ReplaceExt(FileName, BinExt);
+  Req.Row := CurRow;
+  Req.Col := CurCol;
+  if not WriteIdeFile(Req) then
   begin
     StatusMsg := '[ Cannot write PANO.TMP ]';
     Exit;
@@ -454,104 +349,90 @@ begin
   end;
 end;
 
-procedure ResumeIdeState;
+function ReadFirstError(var OutFile: TFileName;
+                        var ErrRow, ErrCol: Integer;
+                        var ErrMsg: TStatusMsg): Boolean;
 var
   T: Text;
-  St, Src, OutB, RowS, ColS, ErrFile: TFileName;
   LineS: String;
-  ErrMsg: TStatusMsg;
   Err: Byte;
-  R, C, ErrRow, ErrCol, Code: Integer;
-  HasErr: Boolean;
+  Found: Boolean;
 begin
-  {$I-}
-  Assign(T, 'PANO.TMP');
-  Reset(T);
-  Err := IOResult;
-  {$I+}
-  if Err <> 0 then Exit;
-
-  {$I-}
-  ReadLn(T, St);
-  ReadLn(T, Src);
-  ReadLn(T, OutB);
-  ReadLn(T, RowS);
-  ReadLn(T, ColS);
-  Close(T);
-  Err := IOResult;
-  {$I+}
-  ClearIdeState;
-
-  if (FileName = '') and (Src <> '') then
-    LoadFile(Src);
-
-  HasErr := False;
-  ErrMsg := '';
+  Found := False;
+  OutFile := '';
   ErrRow := 0;
   ErrCol := 1;
-  ErrFile := '';
-
-  if St = 'ERR' then
+  ErrMsg := '';
+  {$I-}
+  Assign(T, ErrFile);
+  Reset(T);
+  Err := IOResult;
+  if Err = 0 then
   begin
-    {$I-}
-    Assign(T, 'PANO.ERR');
-    Reset(T);
-    Err := IOResult;
-    if Err = 0 then
+    while (not Eof(T)) and (Err = 0) do
     begin
-      while (not Eof(T)) and (Err = 0) do
-      begin
-        ReadLn(T, LineS);
-        Err := IOResult;
-        if (Err = 0) and (not HasErr) and (LineS <> '') then
-          HasErr := ParseErrorLine(LineS, ErrFile, ErrRow, ErrCol, ErrMsg);
-      end;
-      Close(T);
+      ReadLn(T, LineS);
       Err := IOResult;
+      if (Err = 0) and (not Found) and (LineS <> '') then
+        Found := ParseErrorLine(LineS, OutFile, ErrRow, ErrCol, ErrMsg);
     end;
-    {$I+}
+    Close(T);
+    Err := IOResult;
   end;
+  {$I+}
+  ReadFirstError := Found;
+end;
 
-  if (St = 'ERR') and HasErr and (ErrRow > 0) then
+procedure GotoPos(R, C: Integer);
+begin
+  if TotalLines < 1 then Exit;
+  if R < 1 then R := 1;
+  if R > TotalLines then R := TotalLines;
+  if C < 1 then C := 1;
+  if MoveToRow(R) then
   begin
-    if (ErrFile <> '') and (ErrFile <> FileName) then
-      LoadFile(ErrFile);
-    R := ErrRow;
-    C := ErrCol;
-    if R < 1 then R := 1;
-    if R > TotalLines then R := TotalLines;
-    if C < 1 then C := 1;
-    if MoveToRow(R) then
-    begin
-      CurCol := C;
-      ClampCol;
-      EnsureVisible;
-    end;
-    StatusMsg := '[ ' + ErrMsg + ' ]';
-    Exit;
+    CurCol := C;
+    ClampCol;
+    EnsureVisible;
   end;
+end;
 
-  Val(RowS, R, Code);
-  if (Code = 0) and (R >= 1) and (R <= TotalLines) then
-    if MoveToRow(R) then
-    begin
-      Val(ColS, C, Code);
-      if Code = 0 then
-      begin
-        CurCol := C;
-        ClampCol;
-      end;
-      EnsureVisible;
-    end;
+procedure ResumeIdeState;
+var
+  Req: TIdeRequest;
+  ErrSrc: TFileName;
+  ErrMsg: TStatusMsg;
+  ErrRow, ErrCol: Integer;
+  HasErr: Boolean;
+begin
+  if not ReadIdeFile(Req) then Exit;
+  DeleteIfExists(TmpFile);
 
-  if St = 'OK' then
-    StatusMsg := '[ Assembled ' + OutB + ' ]'
-  else if St = 'ERR' then
+  if (FileName = '') and (Req.Src <> '') then
+    LoadFile(Req.Src);
+
+  if Req.Act = 'ERR' then
   begin
+    HasErr := ReadFirstError(ErrSrc, ErrRow, ErrCol, ErrMsg);
+    if HasErr and (ErrRow > 0) then
+    begin
+      if (ErrSrc <> '') and (ErrSrc <> FileName) then
+        LoadFile(ErrSrc);
+      GotoPos(ErrRow, ErrCol);
+    end
+    else
+      GotoPos(Req.Row, Req.Col);
+
+    StatusError := True;
     if HasErr and (ErrMsg <> '') then
       StatusMsg := '[ ' + ErrMsg + ' ]'
     else
-      StatusMsg := '[ Assembly failed ]';
+      StatusMsg := '[ Build failed ]';
+  end
+  else if Req.Act = 'OK' then
+  begin
+    GotoPos(Req.Row, Req.Col);
+    StatusMsg := '[ Built ' + Req.OutBin + ' ]';
   end;
 end;
 
@@ -562,7 +443,7 @@ var
 begin
   if not Modified then
   begin
-    if HasIdeRunner then ClearIdeState;
+    if HasIdeRunner then DeleteIfExists(TmpFile);
     Running := False;
     Exit;
   end;
@@ -583,14 +464,14 @@ begin
     begin
       if DoWriteOut then
       begin
-        if HasIdeRunner then ClearIdeState;
+        if HasIdeRunner then DeleteIfExists(TmpFile);
         Running := False;
       end;
       Exit;
     end
     else if (Ev = evChar) and (UpCase(Ch) = 'N') then
     begin
-      if HasIdeRunner then ClearIdeState;
+      if HasIdeRunner then DeleteIfExists(TmpFile);
       Running := False;
       Exit;
     end

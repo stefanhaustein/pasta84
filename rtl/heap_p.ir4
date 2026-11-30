@@ -4,7 +4,7 @@ require "heap.ir4"
 
 fn pas_getmem ( pvar :a sz :i )
   sz 0 <= if return then
-  sz heapalloc pvar a!
+  sz i>i32 heapalloc pvar a!
 end
 
 fn pas_freemem ( p :a sz :i )
@@ -12,10 +12,21 @@ fn pas_freemem ( p :a sz :i )
   p heapfree
 end
 
+fn __pas_clamp_i32 ( v :i32 -> :i )
+  size_i 2 = if
+    v 32767 i>i32 i32> if 32767 return then
+  then
+  v i32>i
+end
+
 fn pas_memavail ( -> :i )
-  heapavail
+  heapinfo drop __pas_clamp_i32
 end
 
 fn pas_maxavail ( -> :i )
-  heapmax
+  heapinfo swap drop __pas_clamp_i32
+end
+
+fn pas_memavail_kb ( -> :i )
+  heapinfo drop 1024 i>i32 i32/ i32>i
 end

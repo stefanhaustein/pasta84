@@ -15,6 +15,8 @@ function ReadKeyEvent(var Ch: Char): Integer;
 var
   W, Ev: Integer;
 begin
+  { Ensure crt_p/terminal/stdio is required before external 'key' is emitted }
+  if False and KeyPressed then ;
   repeat
     W := AgonReadKey;
     Ch := Chr(Lo(W));

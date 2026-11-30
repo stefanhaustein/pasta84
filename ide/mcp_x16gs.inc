@@ -1,12 +1,15 @@
 { mcp_x16gs.inc - Commander X16GS resident Bank $F0 IDE & selftest runner }
 
 {$l x16gs_p.ir4}
-{$i err_asm.inc}
 
 const
-  BinExt = '.PRG';
   TestDir = 'pasta84/tests/';
   HostRoute = '                          X16GS ---> X16GS';
+  PanoTool = 'PANO.PRG';
+  PastaTool = 'PASTA80.PRG';
+  Ir4cTool = 'IR4C.PRG';
+  Ir4cFlags = '--verbose -t x16gs -I pasta84/rtl -I lib -o ';
+  IdeBanner = '';
 
 var
   Dummy: Char;
@@ -39,77 +42,10 @@ begin
     DosExitCode := 0;
 end;
 
-function HasExt(var Name: String; Ext: TStr16): Boolean;
-var
-  I, LName, LExt: Integer;
-  C1, C2: Char;
-begin
-  LName := Length(Name);
-  LExt := Length(Ext);
-  if LName < LExt then
-  begin
-    HasExt := False;
-    Exit;
-  end;
-  for I := 1 to LExt do
-  begin
-    C1 := Name[LName - LExt + I];
-    C2 := Ext[I];
-    if (C1 >= 'A') and (C1 <= 'Z') then C1 := Chr(Ord(C1) + 32);
-    if (C2 >= 'A') and (C2 <= 'Z') then C2 := Chr(Ord(C2) + 32);
-    if C1 <> C2 then
-    begin
-      HasExt := False;
-      Exit;
-    end;
-  end;
-  HasExt := True;
-end;
-
-procedure ReplaceExt(var Name: String; NewExt: TStr16; var OutName: String);
-var
-  I: Integer;
-begin
-  I := Length(Name);
-  while (I > 0) and (Name[I] <> '.') and (Name[I] <> '/') do
-    Dec(I);
-  OutName := Name;
-  if (I > 0) and (Name[I] = '.') then
-    SetLength(OutName, I - 1);
-  AppendLit(OutName, NewExt);
-end;
-
 procedure RunTool(Name: TStr16; var Params: String);
 var
   Path: String;
 begin
   Path := Name;
   RunBin(Path, '', Params);
-end;
-
-function RunPasta(var InFile: String): Boolean;
-var
-  Ir4File: String;
-begin
-  ReplaceExt(InFile, '.ir4', Ir4File);
-  RunTool('PASTA80.PRG', InFile);
-  RunPasta := (DosExitCode = 0) and FileExists(Ir4File);
-end;
-
-function RunIr4c(var InFile: String): Boolean;
-var
-  Params: String;
-begin
-  WriteLn('Compiling ', InFile, ' -> ', OutBin, '...');
-  Params := '-t x16gs -I pasta84/rtl -I lib -o ';
-  AppendVar(Params, OutBin);
-  AppendLit(Params, ' ');
-  AppendVar(Params, InFile);
-  RunTool('IR4C.PRG', Params);
-  RunIr4c := (DosExitCode = 0) and FileExists(OutBin);
-end;
-
-procedure RunIdeLoop;
-begin
-  WriteLn('X16GS IDE loop not yet wired.');
 end;

@@ -18,6 +18,12 @@ begin
   TextBackground(Black);
 end;
 
+procedure SetErrorColors;
+begin
+  TextColor(Yellow);
+  TextBackground(Red);
+end;
+
 function IntWidth(V: Integer): Integer;
 var
   W: Integer;
@@ -93,7 +99,10 @@ end;
 procedure DrawStatus;
 begin
   GotoXY(1, StatusRow);
-  SetBarColors;
+  if StatusError then
+    SetErrorColors
+  else
+    SetBarColors;
   if Length(StatusMsg) > VisCols then
     Write(Copy(StatusMsg, 1, VisCols))
   else

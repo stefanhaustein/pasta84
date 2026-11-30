@@ -98,6 +98,45 @@ begin
   ParseTailInt := Found;
 end;
 
+function ScrChar(X, Y: Integer): Char; external 'pas_scrchar';
+
+procedure ReadScreenRow(Row, MaxCols: Integer; var S: String);
+var
+  Col, Spaces, Len, LastNonSpace: Integer;
+  Ch: Char;
+begin
+  Ch := ScrChar(0, Row);
+  if (Ch = ' ') or (Ch = #0) then
+  begin
+    SetLength(S, 0);
+    Exit;
+  end;
+
+  Len := 0;
+  LastNonSpace := 0;
+  Spaces := 0;
+  for Col := 0 to MaxCols - 1 do
+  begin
+    if Col > 0 then Ch := ScrChar(Col, Row);
+    if Ch = #0 then Ch := ' ';
+    if Ch = ' ' then
+    begin
+      Inc(Spaces);
+      if Spaces > 3 then Break;
+    end
+    else
+      Spaces := 0;
+    if Len < 80 then
+    begin
+      Inc(Len);
+      S[Len] := Ch;
+      if Ch <> ' ' then
+        LastNonSpace := Len;
+    end;
+  end;
+  SetLength(S, LastNonSpace);
+end;
+
 procedure ScanScreenAssertions(var Passed, Failed: Integer; var Ok: Boolean);
 var
   Row, V: Integer;
@@ -176,7 +215,7 @@ begin
     Exit;
   end;
 
-  ReplaceExt(SrcFile, '.ir4', Ir4File);
+  Ir4File := ReplaceExt(SrcFile, '.ir4');
   OutBin := '';
   AppendLit(OutBin, SuiteNames[Idx]);
   AppendLit(OutBin, BinExt);
@@ -229,7 +268,7 @@ end;
 
 procedure RunSelfTest;
 var
-  I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun: Integer;
+  I, TotalP, TotalF, TotalExp, TotalPasta, TotalIr4c, TotalRun, RowTotal: Integer;
   SingleOnly, AllOk, MissingAny, WaitKey: Boolean;
   Filter: String;
   Dummy: Char;
@@ -274,8 +313,8 @@ begin
   WriteLn;
   WriteLn(HostRoute);
   WriteLn;
-  WriteLn('   Tests    Passed    Failed     Total  PASTA/80      ir4c       Run');
-  WriteLn('--------  --------  --------  --------  --------  --------  --------');
+  WriteLn('   Tests     Cases    Passed    Failed  PASTA/80      ir4c       Run     Total');
+  WriteLn('--------  --------  --------  --------  --------  --------  --------  --------');
 
   TotalP := 0;
   TotalF := 0;
@@ -296,13 +335,23 @@ begin
         TotalIr4c := TotalIr4c + SuiteIr4cDSec[I];
       if SuiteRunDSec[I] >= 0 then
         TotalRun := TotalRun + SuiteRunDSec[I];
+      if (SuitePastaDSec[I] < 0) and (SuiteIr4cDSec[I] < 0) and (SuiteRunDSec[I] < 0) then
+        RowTotal := -1
+      else
+      begin
+        RowTotal := 0;
+        if SuitePastaDSec[I] >= 0 then RowTotal := RowTotal + SuitePastaDSec[I];
+        if SuiteIr4cDSec[I] >= 0 then RowTotal := RowTotal + SuiteIr4cDSec[I];
+        if SuiteRunDSec[I] >= 0 then RowTotal := RowTotal + SuiteRunDSec[I];
+      end;
       if SuiteRan[I] then
       begin
-        Write(SuiteNames[I]:8, SuitePassed[I]:10, SuiteFailed[I]:10,
-              (SuitePassed[I] + SuiteFailed[I]):10);
+        Write(SuiteNames[I]:8, (SuitePassed[I] + SuiteFailed[I]):10,
+              SuitePassed[I]:10, SuiteFailed[I]:10);
         WriteDSecCol(SuitePastaDSec[I]);
         WriteDSecCol(SuiteIr4cDSec[I]);
         WriteDSecCol(SuiteRunDSec[I]);
+        WriteDSecCol(RowTotal);
         WriteLn;
         TotalP := TotalP + SuitePassed[I];
         TotalF := TotalF + SuiteFailed[I];
@@ -313,17 +362,19 @@ begin
         WriteDSecCol(SuitePastaDSec[I]);
         WriteDSecCol(SuiteIr4cDSec[I]);
         WriteDSecCol(SuiteRunDSec[I]);
+        WriteDSecCol(RowTotal);
         WriteLn;
         MissingAny := True;
       end;
     end;
   end;
 
-  WriteLn('--------  --------  --------  --------  --------  --------  --------');
-  Write('Total':8, TotalP:10, TotalF:10, (TotalP + TotalF):10);
+  WriteLn('--------  --------  --------  --------  --------  --------  --------  --------');
+  Write('Total':8, (TotalP + TotalF):10, TotalP:10, TotalF:10);
   WriteDSecCol(TotalPasta);
   WriteDSecCol(TotalIr4c);
   WriteDSecCol(TotalRun);
+  WriteDSecCol(TotalPasta + TotalIr4c + TotalRun);
   WriteLn;
   WriteLn;
 

@@ -190,7 +190,7 @@ def run_with_timeout(cmd, timeout=45, **kwargs):
         return None
 
 
-def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20):
+def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=False):
     bas_lines = []
     if suite == "params":
         msg = b"IR4A\x04\x00TIC\x00TAC\x00TOE\x00"
@@ -212,7 +212,7 @@ def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20):
 
     cmd = [emu]
     if target == "x16gs":
-        cmd += ["-gs", "-mhz", "40"]
+        cmd += ["-gs", "-mhz", "12"]
     else:
         cmd += ["-mhz", "8"]
     cmd += [
@@ -222,12 +222,13 @@ def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20):
         workdir,
         "-bas",
         bas_path,
-        "-warp",
         "-echo",
         "raw",
         "-sound",
         "none",
     ]
+    if not realtime:
+        cmd.append("-warp")
     env = os.environ.copy()
     env["SDL_VIDEODRIVER"] = "dummy"
     proc = run_with_timeout(cmd, timeout=timeout, env=env)
@@ -238,7 +239,7 @@ def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20):
     return parse_counts(m.group(1) if m else "")
 
 
-def run_x16_family(root, target, suites_to_run, workdir):
+def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
     emu, rom = find_x16emu(root)
     ir4c = os.path.join(root, "build", "ir4c")
     rtl = os.path.join(root, "pasta84", "rtl")
@@ -264,8 +265,11 @@ def run_x16_family(root, target, suites_to_run, workdir):
         return results
 
     if target != "x16gs":
+        tmo = 60 if realtime else 10
         for suite, uname in compiled:
-            results[suite] = run_x16_one(emu, rom, target, suite, uname, workdir, timeout=10)
+            results[suite] = run_x16_one(
+                emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
+            )
         return results
 
     bas_lines = []
@@ -293,25 +297,29 @@ def run_x16_family(root, target, suites_to_run, workdir):
         emu,
         "-gs",
         "-mhz",
-        "40",
+        "12",
         "-rom",
         rom,
         "-fsroot",
         workdir,
         "-bas",
         bas_path,
-        "-warp",
         "-echo",
         "raw",
         "-sound",
         "none",
     ]
+    if not realtime:
+        cmd.append("-warp")
     env = os.environ.copy()
     env["SDL_VIDEODRIVER"] = "dummy"
-    proc = run_with_timeout(cmd, timeout=60, env=env)
+    proc = run_with_timeout(cmd, timeout=(300 if realtime else 60), env=env)
     if proc is None:
+        tmo = 90 if realtime else 20
         for suite, uname in compiled:
-            results[suite] = run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20)
+            results[suite] = run_x16_one(
+                emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
+            )
         return results
     raw = proc.stdout.decode("latin1", errors="replace").replace("\r", "\n")
 
@@ -326,7 +334,7 @@ def run_x16_family(root, target, suites_to_run, workdir):
     return results
 
 
-def run_agon(root, suites_to_run, workdir):
+def run_agon(root, suites_to_run, workdir, realtime=False):
     emu = find_agon_emu()
     emu_dir = os.path.dirname(emu)
     emu_bin = "./" + os.path.basename(emu)
@@ -367,19 +375,21 @@ def run_agon(root, suites_to_run, workdir):
         env["SDL_AUDIODRIVER"] = "dummy"
         env["SDL_VIDEO_DRIVER"] = "dummy"
         env["SDL_VIDEODRIVER"] = "dummy"
+        agon_cmd = [emu_bin]
+        if not realtime:
+            agon_cmd.append("-u")
+        agon_cmd += [
+            "--sdcard",
+            sd_dir,
+            "--printer-file",
+            log_path,
+            "--debugger",
+            "-b",
+            "0x000d5f",
+        ]
         run_with_timeout(
-            [
-                emu_bin,
-                "-u",
-                "--sdcard",
-                sd_dir,
-                "--printer-file",
-                log_path,
-                "--debugger",
-                "-b",
-                "0x000d5f",
-            ],
-            timeout=45,
+            agon_cmd,
+            timeout=(120 if realtime else 45),
             cwd=emu_dir,
             env=env,
             input=b"continue\nexit\n",
@@ -416,7 +426,7 @@ def decode_c64_monlog(log_text):
     return "".join(out)
 
 
-def run_c64(root, suites_to_run, workdir):
+def run_c64(root, suites_to_run, workdir, realtime=False):
     ir4c = os.path.join(root, "build", "ir4c")
     rtl = os.path.join(root, "pasta84", "rtl")
     home_tmp = os.path.join(workdir, "vice_home")
@@ -452,7 +462,6 @@ def run_c64(root, suites_to_run, workdir):
             "x64sc",
             "-console",
             "+confirmonexit",
-            "-warp",
             "-sounddev",
             "dummy",
             "-drive8type",
@@ -472,6 +481,8 @@ def run_c64(root, suites_to_run, workdir):
             "-autostart",
             prg,
         ]
+        if not realtime:
+            cmd.insert(3, "-warp")
         proc = subprocess.Popen(
             cmd,
             env=env,
@@ -479,7 +490,10 @@ def run_c64(root, suites_to_run, workdir):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        timeout = 60 if suite == "files" else (30 if suite == "more" else 15)
+        if realtime:
+            timeout = 600 if suite == "files" else (300 if suite == "more" else 90)
+        else:
+            timeout = 60 if suite == "files" else (30 if suite == "more" else 15)
         t0 = time.monotonic()
         txt = ""
         while time.monotonic() - t0 < timeout:
@@ -498,7 +512,7 @@ def run_c64(root, suites_to_run, workdir):
     return results
 
 
-def run_zx81(root, suites_to_run, workdir):
+def run_zx81(root, suites_to_run, workdir, realtime=False):
     emu = find_zesarux()
     ir4c = os.path.join(root, "build", "ir4c")
     rtl = os.path.join(root, "pasta84", "rtl")
@@ -525,8 +539,6 @@ def run_zx81(root, suites_to_run, workdir):
             "ZX81",
             "--zx8081mem",
             "48",
-            "--emulatorspeed",
-            "1000",
             "--vo",
             "simpletext",
             "--ao",
@@ -535,6 +547,8 @@ def run_zx81(root, suites_to_run, workdir):
             "--snap",
             p_path,
         ]
+        if not realtime:
+            cmd[7:7] = ["--emulatorspeed", "1000"]
         proc = subprocess.Popen(
             cmd,
             stdin=subprocess.DEVNULL,
@@ -543,7 +557,10 @@ def run_zx81(root, suites_to_run, workdir):
         )
         os.set_blocking(proc.stdout.fileno(), False)
         buf = bytearray()
-        timeout = 20 if suite == "more" else 12
+        if realtime:
+            timeout = 300 if suite == "more" else (180 if suite in ("heap", "overlays") else 90)
+        else:
+            timeout = 20 if suite == "more" else 12
         t0 = time.monotonic()
         txt = ""
         while time.monotonic() - t0 < timeout:
@@ -658,20 +675,20 @@ def run_single_host_suite(root, target, suite, workdir):
     return None, None
 
 
-def run_target(root, target):
+def run_target(root, target, realtime=False):
     info = TARGET_INFO[target]
     supported = info["suites"]
     suites_list = [s for s, _ in SUITES if s in supported]
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix=f"pasta84_{target}_", dir=os.path.join(root, "build")) as workdir:
         if target in ("x16gs", "x16"):
-            raw_res = run_x16_family(root, target, suites_list, workdir)
+            raw_res = run_x16_family(root, target, suites_list, workdir, realtime=realtime)
         elif target == "agon":
-            raw_res = run_agon(root, suites_list, workdir)
+            raw_res = run_agon(root, suites_list, workdir, realtime=realtime)
         elif target == "c64":
-            raw_res = run_c64(root, suites_list, workdir)
+            raw_res = run_c64(root, suites_list, workdir, realtime=realtime)
         elif target == "zx81":
-            raw_res = run_zx81(root, suites_list, workdir)
+            raw_res = run_zx81(root, suites_list, workdir, realtime=realtime)
         else:
             raw_res = {}
             for s in suites_list:
@@ -718,7 +735,7 @@ def run_target(root, target):
     }
 
 
-def format_report_card(version, host_desc, res, use_color=False):
+def format_report_card(version, host_desc, res, use_color=False, show_time=True):
     out = [
         "======================================",
         f"Results of PASTA/80 version {version} tests",
@@ -729,7 +746,7 @@ def format_report_card(version, host_desc, res, use_color=False):
     pad = max(0, (38 - len(route)) // 2)
     out.append(" " * pad + route)
     out.append("")
-    out.append(f"{'Tests':>8}  {'Passed':>8}  {'Failed':>8}  {'Total':>8}")
+    out.append(f"{'Tests':>8}  {'Cases':>8}  {'Passed':>8}  {'Failed':>8}")
     out.append("--------  --------  --------  --------")
     for s, _ in SUITES:
         kind, p, f = res["rows"][s]
@@ -738,10 +755,10 @@ def format_report_card(version, host_desc, res, use_color=False):
         elif kind == "???":
             out.append(f"{s:>8}  {'???':>8}  {'???':>8}  {'???':>8}")
         else:
-            out.append(f"{s:>8}  {p:>8}  {f:>8}  {p + f:>8}")
+            out.append(f"{s:>8}  {p + f:>8}  {p:>8}  {f:>8}")
     out.append("--------  --------  --------  --------")
     tot = res["passed"] + res["failed"]
-    out.append(f"{'Total':>8}  {res['passed']:>8}  {res['failed']:>8}  {tot:>8}")
+    out.append(f"{'Total':>8}  {tot:>8}  {res['passed']:>8}  {res['failed']:>8}")
     out.append("")
     if not res["missing"] and tot != res["expected"]:
         out.append(f"Wrong number of tests ({res['expected']} expected)!")
@@ -752,13 +769,14 @@ def format_report_card(version, host_desc, res, use_color=False):
     else:
         badge = "\033[1;37;41m   FAIL   \033[0m" if use_color else "[  FAIL  ]"
     out.append(" " * 14 + badge)
-    out.append("")
-    out.append(f"Tests finished ({res['elapsed']:.3f}s).")
+    if show_time:
+        out.append("")
+        out.append(f"Tests finished ({res['elapsed']:.3f}s).")
     return "\n".join(out)
 
 
-def print_report_card(version, host_desc, res, use_color=True):
-    print(format_report_card(version, host_desc, res, use_color=use_color))
+def print_report_card(version, host_desc, res, use_color=True, show_time=True):
+    print(format_report_card(version, host_desc, res, use_color=use_color, show_time=show_time))
     print(flush=True)
 
 
@@ -778,15 +796,19 @@ SUITE_SHORT = {
 }
 
 
-def print_summary_matrix(results):
+def print_summary_matrix(results, show_time=True):
     ordered = sorted(results, key=lambda r: r["label"].lower())
     suite_names = [s for s, _ in SUITES]
     suite_exp = dict(SUITES)
     total_exp = sum(exp for _, exp in SUITES)
-    col_defs = [SUITE_SHORT.get(s, s) for s in suite_names] + ["Total", "Time"]
+    col_defs = [SUITE_SHORT.get(s, s) for s in suite_names] + ["Total"]
+    if show_time:
+        col_defs.append("Time")
     t_col_width = max([len("Expected")] + [len(r["label"]) for r in ordered])
 
-    exp_cells = [str(suite_exp[s]) for s in suite_names] + [str(total_exp), ""]
+    exp_cells = [str(suite_exp[s]) for s in suite_names] + [str(total_exp)]
+    if show_time:
+        exp_cells.append("")
     rows_formatted = [("    ", "Expected", exp_cells)]
 
     for r in ordered:
@@ -797,8 +819,9 @@ def print_summary_matrix(results):
             tot_cell = str(r["passed"])
         else:
             tot_cell = f"*{r['passed']}"
-        tm_cell = f"{r['elapsed']:.2f}s"
-        cells.extend([tot_cell, tm_cell])
+        cells.append(tot_cell)
+        if show_time:
+            cells.append(f"{r['elapsed']:.2f}s")
         rows_formatted.append((icon, r["label"], cells))
 
     widths = []
@@ -989,12 +1012,12 @@ def main():
             print(f"Skipping {TARGET_INFO[t]['label']} (-t {t}): {reason}\n")
             skipped.append((t, reason))
             continue
-        res = run_target(root, t)
-        print_report_card(version, host_desc, res, use_color=use_color)
+        res = run_target(root, t, realtime=args.update_docs)
+        print_report_card(version, host_desc, res, use_color=use_color, show_time=args.update_docs)
         results.append(res)
 
     if len(results) > 1:
-        print_summary_matrix(results)
+        print_summary_matrix(results, show_time=args.update_docs)
 
     if args.update_docs and results:
         write_docs_markdown(root, version, host_desc, results, skipped)

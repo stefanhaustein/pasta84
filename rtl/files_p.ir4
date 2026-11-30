@@ -189,7 +189,6 @@ fn pas_text_append ( f :a )
 end
 
 fn pas_block_close ( f :a )
-  __lasterror u8@ 0 <> if return then
   f 8 a+ @ 0 = if return then
   f @ 0 >= if
     f @ fsclose 0 < if 1 __lasterror i8! then

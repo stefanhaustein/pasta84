@@ -446,6 +446,9 @@ const
 var
   Release: Boolean;
   Verbose: Boolean;
+  ErrFilePath: String;
+  Target: Text;
+  TargetOpen: Boolean;
   IR4LineOpen: Boolean;
   IR4Buffering: Boolean;
   IR4DeferredA2I: Boolean;
@@ -2295,6 +2298,8 @@ var
 procedure Error;
 var
   I: Integer;
+  ErrF: Text;
+  ErrIo: Byte;
 begin
   ClearStatus;
   WriteLn;
@@ -2309,12 +2314,40 @@ begin
   else
     WriteLn('*** Error: ', Message);
 
+  if ErrFilePath <> '' then
+  begin
+    {$I-}
+    Assign(ErrF, ErrFilePath);
+    Rewrite(ErrF);
+    ErrIo := IOResult;
+    if ErrIo = 0 then
+    begin
+      if Source <> nil then
+        WriteLn(ErrF, '*** Error at ', PosixToNative(FRelative(Source^.Name)), '(', TokenLine, ',', TokenColumn, '): ', Message)
+      else
+        WriteLn(ErrF, '*** Error: ', Message);
+      Close(ErrF);
+      ErrIo := IOResult;
+    end;
+    {$I+}
+  end;
+
   {$ifndef SYS_IR4}
   if HasStoredState then
     raise ECompileError.Create
   else
   {$endif}
   begin
+    while Source <> nil do
+      CloseInput;
+    if TargetOpen then
+    begin
+      {$I-}
+      Close(Target);
+      ErrIo := IOResult;
+      {$I+}
+      TargetOpen := False;
+    end;
     WriteLn;
     Halt(1);
   end;
@@ -2325,11 +2358,6 @@ end;
 (* -------------------------------------------------------------------------- *)
 
 var
-  (**
-   * The text file we are writing IR4 code to.
-   *)
-  Target: Text;
-
   (**
    * The index of the next label we will generate.
    *)
@@ -2361,6 +2389,7 @@ procedure OpenTarget(Filename: String);
 begin
   Assign(Target, Filename);
   Rewrite(Target);
+  TargetOpen := True;
 end;
 
 (**
@@ -3362,6 +3391,7 @@ end;
 procedure CloseTarget;
 begin
   Close(Target);
+  TargetOpen := False;
 end;
 
 (**
@@ -4566,7 +4596,7 @@ begin
 
     IR4NeedLib(IR4LibHeap);
     EmitI(IR4TupleExprStr(T^.DataType^.IrC, T^.DataType^.IrI, T^.DataType^.IrA, T^.DataType^.IrF));
-    EmitI('heapalloc swap a!');
+    EmitI('i>i32 heapalloc swap a!');
 
     Expect(toRParen); NextToken;
   end
@@ -7231,14 +7261,15 @@ begin
     Copyright;
 
     WriteLn('Usage:');
-    WriteLn('  pasta84 { <option> } <input>');
+    WriteLn('  pasta80 { <option> } <input>');
     WriteLn;
     WriteLn('Options:');
-    WriteLn('  --release      ignores assertions and breakpoints');
-    WriteLn('  --verbose      emits source line comments into generated IR4');
-    WriteLn('  --keep[int]    accepted for compatibility (no-op)');
-    WriteLn('  --ir4          accepted for compatibility (no-op)');
-    WriteLn('  --version      shows just the version number');
+    WriteLn('  --release         ignores assertions and breakpoints');
+    WriteLn('  --verbose         emits source line comments into generated IR4');
+    WriteLn('  --errfile <file>  writes the error message to <file>');
+    WriteLn('  --keep[int]       accepted for compatibility (no-op)');
+    WriteLn('  --ir4             accepted for compatibility (no-op)');
+    WriteLn('  --version         shows just the version number');
     WriteLn;
     Halt(1);
   end;
@@ -7253,6 +7284,13 @@ begin
       Verbose := True
     else if (SrcFile = '--keepint') or (SrcFile = '--keep') or (SrcFile = '--ir4') then
       begin end
+    else if SrcFile = '--errfile' then
+    begin
+      if I >= ParamCount then
+        Error('Missing filename after --errfile');
+      I := I + 1;
+      ErrFilePath := ParamStr(I);
+    end
     else
       Error('Invalid option: ' + SrcFile);
 
@@ -7280,6 +7318,7 @@ end;
 begin
   Release := False;
   Verbose := False;
+  ErrFilePath := '';
   IR4LineOpen := False;
   IR4Buffering := False;
   IR4DeferredA2I := False;

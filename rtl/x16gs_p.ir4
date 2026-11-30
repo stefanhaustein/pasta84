@@ -90,6 +90,7 @@ code x16gs __x16gs_run080d ( -> :i )
   0xC2 :i8 0x20 :i8                    \\   REP #$20
                                        \\   .a16
   0xA9 :i8 0x00 :i8 0x00 :i8           \\   LDA #$0000
+  0x8F :i8 0x4E :i8 0x04 :i8 0x00 :i8  \\   STA f:$00044E
   0x5B :i8                             \\   TCD                 ; D = $0000
   0xA2 :i8 0xFF :i8 0x01 :i8           \\   LDX #$01FF
   0x9A :i8                             \\   TXS
@@ -123,9 +124,9 @@ code x16gs __x16gs_run080d ( -> :i )
   0x10 :i8 0xF4 :i8                    \\   BPL rest_s0
   0xAF :i8 0x48 :i8 0x04 :i8 0x00 :i8  \\   LDA f:$000448
   0xAA :i8                             \\   TAX
-  0xA9 :i8 0x00 :i8 0x00 :i8           \\   LDA #$0000
+  0xAF :i8 0x4E :i8 0x04 :i8 0x00 :i8  \\   LDA f:$00044E
   0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 77bc
+end \\ 6bbb
 
 \ Write IR4A argument block at $00:0500 from Pascal strings (prog, space-separated params)
 fn pas_x16gs_setargs ( prog :a params :a )
