@@ -26,11 +26,16 @@ PARAMS_ARGS = ("TIC", "TAC", "TOE")
 AGON_DEBUG_BP = "0x000d5f"  # Agon MOS warm-boot / return-to-MOS address
 EXPECTED_WIDTH_FAILS = {
     (t, s)
-    for t in ("agon", "arm64", "virt", "web")
+    for t in ("agon", "amiga", "arm64", "virt", "web")
     for s in ("core", "more", "params")
 }
 # (fast_timeout_s, realtime_timeout_s)
 TIMEOUTS = {
+    ("amiga", "core"): (60, 240),
+    ("amiga", "heap"): (60, 240),
+    ("amiga", "files"): (45, 240),
+    ("amiga", "more"): (45, 180),
+    ("amiga", "*"): (20, 90),
     ("x16gs", "*"): (60, 300),
     ("x16gs", "one"): (20, 90),
     ("x16", "*"): (10, 60),
@@ -49,13 +54,18 @@ def get_timeout(target, suite, realtime=False):
     pair = TIMEOUTS.get((target, suite)) or TIMEOUTS[(target, "*")]
     return pair[1] if realtime else pair[0]
 
-ALL_TARGETS = ["agon", "arm64", "c64", "cpm", "virt", "web", "x16", "x16gs", "zx81"]
+ALL_TARGETS = ["agon", "amiga", "arm64", "c64", "cpm", "virt", "web", "x16", "x16gs", "zx81"]
 
 TARGET_INFO = {
     "agon": {
         "label": "Agon",
         "arch": "eZ80 ADL (24-bit int, 24-bit addr)",
         "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+    },
+    "amiga": {
+        "label": "Amiga",
+        "arch": "m68k HUNK (32-bit int, 32-bit addr)",
+        "suites": {"core", "heap", "files", "more", "params", "overlays"},
     },
     "arm64": {
         "label": "ARM64",
@@ -159,6 +169,8 @@ def target_available(root, target):
     if target == "agon":
         emu = find_agon_emu()
         return (emu is not None), "fab-agon-emulator not found"
+    if target == "amiga":
+        return (shutil.which("fs-uae") is not None), "fs-uae not found"
     if target == "cpm":
         return (shutil.which("tnylpo") is not None), "tnylpo not found"
     if target == "virt":
@@ -642,7 +654,48 @@ def run_single_host_suite(root, target, suite, workdir):
     return parse_counts(res.stdout.decode("latin1", errors="replace"))
 
 
+def run_amiga(root, suites_to_run, workdir, realtime=False):
+    fsuae_bin = shutil.which("fs-uae")
+    if not fsuae_bin:
+        return {s: (None, None) for s in suites_to_run}
+    sys.path.insert(0, os.path.join(root, "tools", "m68k"))
+    from run_amiga import run_fsuae
+
+    results = {}
+    for suite in suites_to_run:
+        hd_dir = os.path.join(workdir, f"amiga_hd_{suite}")
+        c_dir = os.path.join(hd_dir, "C")
+        s_dir = os.path.join(hd_dir, "S")
+        os.makedirs(c_dir, exist_ok=True)
+        os.makedirs(s_dir, exist_ok=True)
+
+        out_bin = os.path.join(c_dir, suite)
+        if not build_suite(root, suite, workdir, "amiga", out_bin, ()):
+            results[suite] = (None, None)
+            continue
+
+        cmd = f"C:{suite}"
+        if suite == "params":
+            cmd += " " + " ".join(PARAMS_ARGS)
+        cmd += f" <NIL: >DH0:{suite}.out"
+        lines = ["FailAt 1000000", cmd, 'Echo "done" >DH0:done.txt']
+        with open(os.path.join(s_dir, "Startup-Sequence"), "w", encoding="ascii") as f:
+            f.write("\n".join(lines) + "\n")
+
+        timeout_s = float(get_timeout("amiga", suite, realtime))
+        run_fsuae(fsuae_bin, hd_dir, timeout_s)
+
+        out_p = os.path.join(hd_dir, f"{suite}.out")
+        if os.path.isfile(out_p):
+            text = open(out_p, encoding="latin1", errors="replace").read()
+            results[suite] = parse_counts(text)
+        else:
+            results[suite] = (None, None)
+    return results
+
+
 TARGET_RUNNERS = {
+    "amiga": run_amiga,
     "x16gs": lambda root, s, w, rt: run_x16_family(root, "x16gs", s, w, realtime=rt),
     "x16": lambda root, s, w, rt: run_x16_family(root, "x16", s, w, realtime=rt),
     "agon": run_agon,
