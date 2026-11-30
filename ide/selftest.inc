@@ -58,6 +58,7 @@ procedure InitSuites;
 var
   I: Integer;
 begin
+  { Keep expected assertion counts in sync with SUITES in pasta84/selftest.py }
   Suites[1].Name := 'core';     Suites[1].Exp := 1572;
   Suites[2].Name := 'heap';     Suites[2].Exp := 26;
   Suites[3].Name := 'files';    Suites[3].Exp := 194;
@@ -69,7 +70,7 @@ begin
     ResetSuite(Suites[I]);
 end;
 
-function StrStarts(var S: String; Prefix: TStr40): Boolean;
+function StrStarts(var S: String; Prefix: TStr64): Boolean;
 var
   I, LP: Integer;
 begin

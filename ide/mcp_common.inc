@@ -3,7 +3,7 @@
 {$i ide_proto.inc}
 
 type
-  TStr40 = String[64];
+  TStr64 = String[64];
   TStr16 = String[15];
 
 var
@@ -30,7 +30,7 @@ begin
   AppendSub(Dst, Src, 1, Length(Src));
 end;
 
-procedure AppendLit(var Dst: String; Lit: TStr40);
+procedure AppendLit(var Dst: String; Lit: TStr64);
 var
   DL, LL: Integer;
 begin

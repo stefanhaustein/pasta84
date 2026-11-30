@@ -1,4 +1,4 @@
-{ ui.inc - Screen rendering, viewport scrolling, and shared key decoding for pano }
+{ ui.inc - Screen rendering and viewport scrolling for pano }
 
 procedure SetEditorColors;
 begin

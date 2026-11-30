@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 
+# Keep expected assertion counts in sync with InitSuites in pasta84/ide/selftest.inc
 SUITES = [
     ("core", 1572),
     ("heap", 26),

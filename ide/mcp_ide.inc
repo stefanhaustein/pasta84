@@ -92,7 +92,7 @@ begin
   RunBin(OutBin, '', EmptyParams);
 end;
 
-procedure WaitReturn(Prefix: TStr40; Force: Boolean);
+procedure WaitReturn(Prefix: TStr64; Force: Boolean);
 begin
   if Prefix <> '' then Write(Prefix);
   if Force then
