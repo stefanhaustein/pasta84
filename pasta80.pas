@@ -2987,6 +2987,16 @@ begin
   end;
 end;
 
+function IsSimpleGlobalScalar(Sym: PSymbol): Boolean;
+begin
+  with Sym^ do
+    IsSimpleGlobalScalar := (Tag <> '') and (Tag <> 'RESULT') and
+      not (Tag[1] in ['0'..'9', '-']) and
+      IsIR4ScalarType(DataType) and (Value2 = 0) and
+      (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
+      not IsRef;
+end;
+
 (**
  * Emits code that pops an address off the stack and pushes data located at
  * that address on the stack. Takes into account the given datatype (mostly
@@ -5292,16 +5302,28 @@ begin
   if Sym^.Kind <> scVar then Error('"' + Scanner.StrValue + '" not a var.');
   NextToken;
 
-  T := ParseVariableAccess(Sym);
+  if (Scanner.Token = toBecomes) and IsSimpleGlobalScalar(Sym) then
+  begin
+    T := Sym^.DataType;
+    NextToken;
+    (* Check against the target type, but store with it, not with whatever the
+       check returns: TypeCheck reduces a subrange to its base type. *)
+    TypeCheck(T, ParseExpression, tcAssign);
+    EmitI('-> ' + Sym^.Tag);
+  end
+  else
+  begin
+    T := ParseVariableAccess(Sym);
 
-  Expect(toBecomes);
-  NextToken;
+    Expect(toBecomes);
+    NextToken;
 
-  (* Check against the target type, but store with it, not with whatever the
-     check returns: TypeCheck reduces a subrange to its base type, and storing
-     with that would write two bytes into a one byte variable. *)
-  TypeCheck(T, ParseExpression, tcAssign);
-  EmitStore(T);
+    (* Check against the target type, but store with it, not with whatever the
+       check returns: TypeCheck reduces a subrange to its base type, and storing
+       with that would write two bytes into a one byte variable. *)
+    TypeCheck(T, ParseExpression, tcAssign);
+    EmitStore(T);
+  end;
 end;
 
 procedure ParseStatement(ContTarget, BreakTarget: TLblStr); forward;
@@ -5688,8 +5710,16 @@ begin
     EmitI(CntTmp + ' @ 0 <>');
     EmitJumpIf(False, Tag3);
     EmitI(CntTmp + ' @ 1 - ' + CntTmp + ' !');
-    EmitAddress(Sym);
-    if Delta = 1 then EmitInc(Sym^.DataType) else EmitDec(Sym^.DataType);
+    if IsSimpleGlobalScalar(Sym) and IsIR4IntType(Sym^.DataType) then
+    begin
+      if Delta = 1 then EmitI('1 +-> ' + Sym^.Tag)
+      else EmitI('-1 +-> ' + Sym^.Tag);
+    end
+    else
+    begin
+      EmitAddress(Sym);
+      if Delta = 1 then EmitInc(Sym^.DataType) else EmitDec(Sym^.DataType);
+    end;
     EmitJump(Tag);
     Emit(Tag3, '', '');
     IR4BaseFrame := OldBase;
