@@ -61,6 +61,13 @@ code x16gs __x16gs_run080d ( -> :i )
   0xCA :i8                             \\   DEX
   0xCA :i8                             \\   DEX
   0x10 :i8 0xF4 :i8                    \\   BPL save_s0
+  0xA2 :i8 0x5E :i8 0x00 :i8           \\   LDX #$005E
+                                       \\ save_dp:
+  0xBF :i8 0x80 :i8 0x04 :i8 0x00 :i8  \\   LDA f:$000480,X
+  0x9D :i8 0x00 :i8 0x0F :i8           \\   STA $0F00,X
+  0xCA :i8                             \\   DEX
+  0xCA :i8                             \\   DEX
+  0x10 :i8 0xF5 :i8                    \\   BPL save_dp
   0xE2 :i8 0x20 :i8                    \\   SEP #$20
                                        \\   .a8
   0x8B :i8                             \\   PHB
@@ -124,11 +131,18 @@ code x16gs __x16gs_run080d ( -> :i )
   0xCA :i8                             \\   DEX
   0xCA :i8                             \\   DEX
   0x10 :i8 0xF4 :i8                    \\   BPL rest_s0
+  0xA2 :i8 0x5E :i8 0x00 :i8           \\   LDX #$005E
+                                       \\ rest_dp:
+  0xBD :i8 0x00 :i8 0x0F :i8           \\   LDA $0F00,X
+  0x9F :i8 0x80 :i8 0x04 :i8 0x00 :i8  \\   STA f:$000480,X
+  0xCA :i8                             \\   DEX
+  0xCA :i8                             \\   DEX
+  0x10 :i8 0xF5 :i8                    \\   BPL rest_dp
   0xAF :i8 0x48 :i8 0x04 :i8 0x00 :i8  \\   LDA f:$000448
   0xAA :i8                             \\   TAX
   0xAF :i8 0x4E :i8 0x04 :i8 0x00 :i8  \\   LDA f:$00044E
   0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 6bbb
+end \\ 1267
 
 \ Write IR4A argument block at $00:0500 from Pascal strings (prog, space-separated params)
 fn pas_x16gs_setargs ( prog :a params :a )

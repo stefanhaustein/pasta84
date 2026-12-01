@@ -460,6 +460,8 @@ var
   IR4MaxFrame: TIR4Tuple;
   SavedIR4Frames: array[0..7] of TIR4Tuple;
   IR4CaseTemp: String;
+  IR4ForDepth: Integer;
+  IR4MaxForDepth: Integer;
   IR4UsedLibs: Integer;
   IR4EmittedLibs: Integer;
 
@@ -2811,6 +2813,8 @@ begin
     IR4Frame.C := 0; IR4Frame.I := 0; IR4Frame.A := 0; IR4Frame.F := 0;
     IR4BaseFrame := IR4Frame;
     IR4MaxFrame := IR4Frame;
+    IR4ForDepth := 0;
+    IR4MaxForDepth := 0;
     IR4FnSig := 'fn main ( -> :i )';
     IR4Buffering := True;
     Exit;
@@ -2830,6 +2834,8 @@ begin
 
   IR4BaseFrame := IR4Frame;
   IR4MaxFrame := IR4Frame;
+  IR4ForDepth := 0;
+  IR4MaxForDepth := 0;
   Sig := 'fn ' + Sym^.Tag + ' (';
   for I := ParamCount - 1 downto 0 do
   begin
@@ -2945,6 +2951,8 @@ begin
     Total := IR4MaxBytes(IR4MaxFrame.C, IR4MaxFrame.I, IR4MaxFrame.A, IR4MaxFrame.F);
     IR4OutLn('  var _locals :bytes ' + IntToStr(Total));
   end;
+  for Total := 0 to IR4MaxForDepth - 1 do
+    IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
   FlushIR4Chunks;
 end;
 
@@ -5683,7 +5691,9 @@ begin
     SavedFrame := IR4Frame;
     OldBase := IR4BaseFrame;
     StartTmp := AllocIR4TempTuple(0, 1, 0, 0);
-    CntTmp := AllocIR4TempTuple(0, 1, 0, 0);
+    CntTmp := '_for' + IntToStr(IR4ForDepth);
+    Inc(IR4ForDepth);
+    if IR4ForDepth > IR4MaxForDepth then IR4MaxForDepth := IR4ForDepth;
     IR4BaseFrame := IR4Frame;
     EmitI('dup ' + StartTmp + ' !');
     EmitStore(Sym^.DataType);
@@ -5691,25 +5701,25 @@ begin
     else if Scanner.Token = toDownTo then Delta := -1
     else Error('"to" or "downto" expected.');
     NextToken; TypeCheck(Sym^.DataType, ParseExpression, tcAssign); Expect(toDo);
-    EmitI(CntTmp + ' !');
+    EmitI('-> ' + CntTmp);
     IR4Frame := IR4BaseFrame;
     Tag := GetLabel('forloop');
     Tag3 := GetLabel('forbreak');
     Tag4 := GetLabel('fornext');
-    EmitI(StartTmp + ' @ ' + CntTmp + ' @');
+    EmitI(StartTmp + ' @ ' + CntTmp);
     if Delta = 1 then EmitI('<=') else EmitI('>=');
     EmitJumpIf(False, Tag3);
     if Delta = 1 then
-      EmitI(CntTmp + ' @ ' + StartTmp + ' @ - ' + CntTmp + ' !')
+      EmitI(CntTmp + ' ' + StartTmp + ' @ - -> ' + CntTmp)
     else
-      EmitI(StartTmp + ' @ ' + CntTmp + ' @ - ' + CntTmp + ' !');
+      EmitI(StartTmp + ' @ ' + CntTmp + ' - -> ' + CntTmp);
     Emit(Tag, '', '');
     NextToken;
     ParseStatement(Tag4, Tag3);
     Emit(Tag4, '', '');
-    EmitI(CntTmp + ' @ 0 <>');
+    EmitI(CntTmp);
     EmitJumpIf(False, Tag3);
-    EmitI(CntTmp + ' @ 1 - ' + CntTmp + ' !');
+    EmitI('-1 +-> ' + CntTmp);
     if IsSimpleGlobalScalar(Sym) and IsIR4IntType(Sym^.DataType) then
     begin
       if Delta = 1 then EmitI('1 +-> ' + Sym^.Tag)
@@ -5722,6 +5732,7 @@ begin
     end;
     EmitJump(Tag);
     Emit(Tag3, '', '');
+    Dec(IR4ForDepth);
     IR4BaseFrame := OldBase;
     IR4Frame := SavedFrame;
   end
@@ -7172,6 +7183,8 @@ begin
   IR4Frame.C := 0; IR4Frame.I := 0; IR4Frame.A := 0; IR4Frame.F := 0;
   IR4BaseFrame := IR4Frame;
   IR4MaxFrame := IR4Frame;
+  IR4ForDepth := 0;
+  IR4MaxForDepth := 0;
   IR4CaseTemp := '';
   IR4UsedLibs := 0;
   IR4EmittedLibs := 0;
