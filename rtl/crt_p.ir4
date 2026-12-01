@@ -72,15 +72,27 @@ end
 
 fn pas_keypressed ( -> :i )
   __pas_key_buf 0 <> if 1 return then
-  inkey -> __pas_key_buf
-  __pas_key_buf 0 <> if 1 else 0 then
+  xinkey -> var k :i
+  k 0 = if 0 return then
+  k 255 > if
+    k 8 >> -> __pas_key_buf
+    1 return
+  then
+  k -> __pas_key_buf
+  1
 end
 
 fn pas_readkey ( -> :i )
+  var k :i
   __pas_key_buf 0 <> if
-    __pas_key_buf -> var k :i
+    __pas_key_buf -> k
     0 -> __pas_key_buf
     k return
   then
-  xkey
+  xkey -> k
+  k 255 > if
+    k 8 >> -> __pas_key_buf
+    0 return
+  then
+  k
 end

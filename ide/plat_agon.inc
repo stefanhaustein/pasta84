@@ -9,37 +9,37 @@ const
   ErrFileNotFound = 1;
   HasIdeRunner    = True;
 
-{$l crt_p.ir4}
-
-function AgonReadKey: Integer; external 'key';
-
 function ReadKeyEvent(var Ch: Char): Integer;
 var
-  W, Ev: Integer;
+  Ev: Integer;
 begin
   repeat
-    W := AgonReadKey;
-    Ch := Chr(Lo(W));
-    case Hi(W) of
-      $96: Ev := evUp;
-      $98: Ev := evDown;
-      $9A: Ev := evLeft;
-      $9C: Ev := evRight;
-      $85: Ev := evHome;
-      $87: Ev := evEnd;
-      $92: Ev := evPgUp;
-      $94: Ev := evPgDn;
-      $82: Ev := evDel;
-    else
-      if Ch = #27 then
-        Ev := evEsc
-      else if Ch = #2 then
-        Ev := evCompile
-      else if Ch = #18 then
-        Ev := evRun
+    Ch := ReadKey;
+    if Ch = #0 then
+    begin
+      Ch := ReadKey;
+      case Ch of
+        #71: Ev := evHome;
+        #72: Ev := evUp;
+        #73: Ev := evPgUp;
+        #75: Ev := evLeft;
+        #77: Ev := evRight;
+        #79: Ev := evEnd;
+        #80: Ev := evDown;
+        #81: Ev := evPgDn;
+        #83: Ev := evDel;
       else
-        Ev := DecodeCommonKey(Ch);
-    end;
+        Ev := evNone;
+      end;
+    end
+    else if Ch = #27 then
+      Ev := evEsc
+    else if Ch = #2 then
+      Ev := evCompile
+    else if Ch = #18 then
+      Ev := evRun
+    else
+      Ev := DecodeCommonKey(Ch);
   until Ev <> evNone;
   ReadKeyEvent := Ev;
 end;

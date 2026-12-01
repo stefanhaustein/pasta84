@@ -11,8 +11,13 @@ const
     BinExt          = '.com';
     HasUpperSidecar = False;
   {$else}
-    BinExt          = '.bin';
-    HasUpperSidecar = False;
+    {$ifdef SYS_AMIGA}
+      BinExt          = '';
+      HasUpperSidecar = False;
+    {$else}
+      BinExt          = '.bin';
+      HasUpperSidecar = False;
+    {$endif}
   {$endif}
 {$endif}
 

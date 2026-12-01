@@ -9,6 +9,7 @@ var
   NeedViewport, NeedRow, Joined, Ok: Boolean;
   Spaces, K, Target: Integer;
 begin
+  if Ev = evNone then Exit;
   NeedViewport := False;
   NeedRow := False;
   StatusMsg := '';
