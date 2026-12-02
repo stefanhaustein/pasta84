@@ -1,4 +1,35 @@
-{ mcp_ide.inc - Shared compiler invocation and IDE loop for Agon and X16GS }
+{ mcp_ide.inc - Shared compiler invocation and IDE loop for Agon, Amiga, and X16GS }
+
+var
+  Dummy: Char;
+
+procedure RunBin(var Path: String; Fallback: TStr16; var Params: String);
+var
+  FbStr: String;
+  Rc: Integer;
+begin
+  Rc := SysExec(Path, Params);
+  if (Rc < 0) and (Fallback <> '') then
+  begin
+    FbStr := Fallback;
+    Rc := SysExec(FbStr, Params);
+  end;
+  if Rc = 0 then
+    DosExitCode := 0
+  else if (Rc > 0) and (Rc <= 255) then
+    DosExitCode := Rc
+  else
+    DosExitCode := 1;
+end;
+
+procedure RunTool(Name: TStr16; var Params: String);
+var
+  Path: String;
+begin
+  Path := ToolPrefix;
+  AppendLit(Path, Name);
+  RunBin(Path, '', Params);
+end;
 
 procedure ErrfileParams(var P: String);
 begin

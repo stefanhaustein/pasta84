@@ -442,6 +442,7 @@ const
   IR4LibGraph = 64;
   IR4LibSound = 128;
   IR4LibStdio = 256;
+  IR4LibExec  = 512;
 
 var
   Release: Boolean;
@@ -1476,6 +1477,7 @@ begin
   NewExt0(scFunc, 'ElapsedDSec', dtInteger, 'pas_timer_dsec', IR4LibSys);
   NewExt0(scFunc, 'ParamCount', dtByte, 'pas_paramcount', IR4LibSys);
   NewExt1(scFunc, 'ParamStr', dtByte, False, dtString, 'pas_paramstr', IR4LibSys);
+  NewExt2(scFunc, 'SysExec', dtString, False, dtString, False, dtInteger, 'pas_sysexec', IR4LibExec);
 
   NewExt2(scProc, 'Plot', dtInteger, False, dtInteger, False, nil, 'pas_plot', IR4LibGraph);
   NewExt2(scFunc, 'Point', dtInteger, False, dtInteger, False, dtBoolean, 'pas_point', IR4LibGraph);
@@ -2690,6 +2692,7 @@ begin
   if (Pending and IR4LibFiles) <> 0 then IR4OutLn('require "files_p.ir4"');
   if (Pending and IR4LibGraph) <> 0 then IR4OutLn('require "graph_p.ir4"');
   if (Pending and IR4LibSound) <> 0 then IR4OutLn('require "sound_p.ir4"');
+  if (Pending and IR4LibExec)  <> 0 then IR4OutLn('require "sysexec_p.ir4"');
   IR4EmittedLibs := IR4EmittedLibs or Pending;
 end;
 

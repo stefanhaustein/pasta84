@@ -1,0 +1,7 @@
+\ sysexec_p.ir4 - PASTA/80 child process execution helper
+
+require "sysexec.ir4"
+
+fn pas_sysexec ( prog :a args :a -> :i )
+  prog 1 a+ prog u8@ args 1 a+ args u8@ sysexec
+end

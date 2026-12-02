@@ -1,17 +1,4 @@
-\ amiga_p.ir4 - Amiga-specific PASTA/80 helpers (SystemTagList)
-
-require "stdio.ir4"
-
-extern __ami_systemtags 0xFDA2 ( A6 :a D1 :i D2 :i -> D0 :i )
-
-\ Execute AmigaDOS command line synchronously via dos.library SystemTagList(cmd, NULL)
-fn pas_ami_system ( cmd :i -> :i )
-  var dos :a
-  __ami_flush_out
-  __ami_ensure_dos -> dos
-  dos 0 i>a a= if -1 return then
-  dos cmd 0 __ami_systemtags
-end
+\ amiga_p.ir4 - Amiga-specific PASTA/80 helpers (scrchar)
 
 \ Fallback stub for selftest.inc (AmigaOS console.device has no direct screen-RAM read)
 fn pas_scrchar ( x :i y :i -> :i )
