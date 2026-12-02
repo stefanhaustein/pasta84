@@ -122,8 +122,10 @@ fn pas_point ( x :i y :i -> :i )
 end
 
 fn pas_spr_count ( -> :i ) sprcount end
+fn pas_spr_imgcount ( -> :i ) sprimgcount end
 fn pas_spr_maxw ( -> :i ) sprmaxw end
 fn pas_spr_maxh ( -> :i ) sprmaxh end
+fn pas_spr_show ( id :i on :i ) id on sprshow drop end
 
 fn pas_spr_define ( img :i w :i h :i data :a pal :a ncolors :i -> :i )
   ncolors 16 > if 16 -> ncolors then

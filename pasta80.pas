@@ -1490,6 +1490,7 @@ begin
   NewExt0(scProc, 'WaitVSync', nil, 'gfxvsync', IR4LibGraph);
 
   NewExt0(scFunc, 'SpriteCount', dtInteger, 'pas_spr_count', IR4LibGraph);
+  NewExt0(scFunc, 'SpriteImgCount', dtInteger, 'pas_spr_imgcount', IR4LibGraph);
   NewExt0(scFunc, 'SpriteMaxWidth', dtInteger, 'pas_spr_maxw', IR4LibGraph);
   NewExt0(scFunc, 'SpriteMaxHeight', dtInteger, 'pas_spr_maxh', IR4LibGraph);
   Sym := NewExt3(scFunc, 'DefineSprite', dtInteger, False, dtInteger, False, dtInteger, False, dtBoolean, 'pas_spr_define', IR4LibGraph);
@@ -1498,7 +1499,7 @@ begin
   AddExtParam(Sym, dtInteger, False);
   NewExt2(scProc, 'SetSprite', dtInteger, False, dtInteger, False, nil, 'sprset', IR4LibGraph);
   NewExt3(scProc, 'MoveSprite', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'sprpos', IR4LibGraph);
-  NewExt2(scProc, 'ShowSprite', dtInteger, False, dtBoolean, False, nil, 'sprshow', IR4LibGraph);
+  NewExt2(scProc, 'ShowSprite', dtInteger, False, dtBoolean, False, nil, 'pas_spr_show', IR4LibGraph);
 
   NewExt1(scProc, 'Sound', dtInteger, False, nil, 'pas_sound', IR4LibSound);
   NewExt0(scProc, 'NoSound', nil, 'pas_nosound', IR4LibSound);

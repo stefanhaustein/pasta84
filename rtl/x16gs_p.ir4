@@ -7,10 +7,8 @@ require "file.ir4"
 require "memory.ir4"
 
 \ Read ISO character at 0-based (x, y) from VERA text VRAM ($1B000 + y*256 + x*2)
-code x16gs __x16gs_vera_text ( x :i y :i -> :i )
-  0xBD :i8 0x00 :i8 0x02 :i8           \\   LDA $0200,X         ; y
-  0xE8 :i8                             \\   INX
-  0xE8 :i8                             \\   INX
+code x16gs __x16gs_vera_text ( x0 :i y0 :i -> :i )
+  0xA5 :i8 0x88 :i8                    \\   LDA y0
   0xE2 :i8 0x20 :i8                    \\   SEP #$20
                                        \\   .a8
   0x18 :i8                             \\   CLC
@@ -22,7 +20,7 @@ code x16gs __x16gs_vera_text ( x :i y :i -> :i )
   0x8F :i8 0x22 :i8 0x9F :i8 0x00 :i8  \\   STA f:$009F22       ; VERA_ADDR_H = 1
   0xC2 :i8 0x20 :i8                    \\   REP #$20
                                        \\   .a16
-  0xBD :i8 0x00 :i8 0x02 :i8           \\   LDA $0200,X         ; x
+  0xA5 :i8 0x84 :i8                    \\   LDA x0
   0x0A :i8                             \\   ASL A               ; x * 2
   0xE2 :i8 0x20 :i8                    \\   SEP #$20
                                        \\   .a8
@@ -31,8 +29,8 @@ code x16gs __x16gs_vera_text ( x :i y :i -> :i )
   0xC2 :i8 0x20 :i8                    \\   REP #$20
                                        \\   .a16
   0x29 :i8 0xFF :i8 0x00 :i8           \\   AND #$00FF
-  0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 2b29
+  0x85 :i8 0x84 :i8                    \\   STA RET
+end \\ 2a3d
 
 fn pas_scrchar ( x :i y :i -> :i )
   x y __x16gs_vera_text -> var c :i
@@ -42,8 +40,6 @@ end
 
 \ Run already-loaded Bank-0 .prg at $080D in emulation mode, preserving resident Bank $F0 state
 code x16gs __x16gs_run080d ( -> :i )
-  0xCA :i8                             \\   DEX
-  0xCA :i8                             \\   DEX
   0x8A :i8                             \\   TXA
   0x8F :i8 0x48 :i8 0x04 :i8 0x00 :i8  \\   STA f:$000448       ; save data stack X
   0x3B :i8                             \\   TSC
@@ -141,8 +137,8 @@ code x16gs __x16gs_run080d ( -> :i )
   0xAF :i8 0x48 :i8 0x04 :i8 0x00 :i8  \\   LDA f:$000448
   0xAA :i8                             \\   TAX
   0xAF :i8 0x4E :i8 0x04 :i8 0x00 :i8  \\   LDA f:$00044E
-  0x9D :i8 0x00 :i8 0x02 :i8           \\   STA $0200,X
-end \\ 1267
+  0x85 :i8 0x84 :i8                    \\   STA RET
+end \\ db3d
 
 \ Write IR4A argument block at $00:0500 from Pascal strings (prog, space-separated params)
 fn pas_x16gs_setargs ( prog :a params :a )
