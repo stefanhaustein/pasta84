@@ -429,6 +429,7 @@ type
   PIR4Chunk = ^TIR4Chunk;
   TIR4Chunk = record
     Text: String;
+    Fixed: Boolean;
     Next: PIR4Chunk;
   end;
 
@@ -460,6 +461,7 @@ var
   IR4BaseFrame: TIR4Tuple;
   IR4MaxFrame: TIR4Tuple;
   SavedIR4Frames: array[0..7] of TIR4Tuple;
+  IR4HasNested: array[0..7] of Boolean;
   IR4CaseTemp: String;
   IR4ForDepth: Integer;
   IR4MaxForDepth: Integer;
@@ -820,9 +822,28 @@ type
     IsExternal: Boolean;                // External, to be resolved later
     SavedParams: PSymbol;               // Original parameters, forward-case only
     IrC, IrI, IrA, IrF: Integer;
+    IrVar: String;
+    IrVarType: String;
+    IrEscaped: Boolean;
     WithC, WithI, WithA, WithF: Integer;
     LibMask: Integer;
   end;
+
+  TIR4LocalOp = (lkRead, lkWrite, lkInc, lkDec, lkAddr);
+
+  PIR4LocalFixup = ^TIR4LocalFixup;
+  TIR4LocalFixup = record
+    Chunk: PIR4Chunk;
+    Sym: PSymbol;
+    Op: TIR4LocalOp;
+    Next: PIR4LocalFixup;
+  end;
+
+var
+  IR4PromotedSyms: array[0..95] of PSymbol;
+  IR4PromotedCount: Integer;
+  IR4FixupHead: PIR4LocalFixup;
+  IR4FixupTail: PIR4LocalFixup;
 
 var
   (**
@@ -925,8 +946,11 @@ begin
   begin
     if Level = 7 then Error('Nesting too deep.');
 
+    if Level > 0 then
+      IR4HasNested[Level] := True;
     SavedIR4Frames[Level] := IR4Frame;
     Level := Level + 1;
+    IR4HasNested[Level] := False;
     IR4Frame.C := 0;
     IR4Frame.I := 0;
     IR4Frame.A := 1; { Slot 0 reserved for saved __display[Level] }
@@ -2413,10 +2437,24 @@ end;
 
 // Emit(Col1, Col2, Col3, Col4)
 
+procedure ClearIR4Fixups;
+var
+  Tmp: PIR4LocalFixup;
+begin
+  while IR4FixupHead <> nil do
+  begin
+    Tmp := IR4FixupHead^.Next;
+    Dispose(IR4FixupHead);
+    IR4FixupHead := Tmp;
+  end;
+  IR4FixupTail := nil;
+end;
+
 procedure ClearIR4Chunks;
 var
   Tmp: PIR4Chunk;
 begin
+  ClearIR4Fixups;
   while IR4Head <> nil do
   begin
     Tmp := IR4Head^.Next;
@@ -2453,7 +2491,7 @@ begin
     Write(Target, S);
     Exit;
   end;
-  if (IR4Tail <> nil) and (Length(IR4Tail^.Text) < 255) then
+  if (IR4Tail <> nil) and (not IR4Tail^.Fixed) and (Length(IR4Tail^.Text) < 255) then
   begin
     Fit := 255 - Length(IR4Tail^.Text);
     if Fit >= Length(S) then
@@ -2466,6 +2504,7 @@ begin
   end;
   New(Chunk);
   Chunk^.Text := S;
+  Chunk^.Fixed := False;
   Chunk^.Next := nil;
   if IR4Tail <> nil then
     IR4Tail^.Next := Chunk
@@ -2478,6 +2517,48 @@ procedure IR4OutLn((* const *) S: String);
 begin
   IR4Out(S);
   IR4Out(#10);
+end;
+
+procedure EmitIR4LocalOp(Sym: PSymbol; Op: TIR4LocalOp);
+var
+  Chunk: PIR4Chunk;
+  Fix: PIR4LocalFixup;
+  S: String;
+begin
+  if Muted <> 0 then Exit;
+  if IR4DeferredA2I then EmitI('');
+  if not IR4LineOpen then
+  begin
+    IR4Out('  ');
+    IR4LineOpen := True;
+  end;
+  case Op of
+    lkRead: S := ' ' + Sym^.IrVar;
+    lkWrite: S := ' -> ' + Sym^.IrVar;
+    lkInc: S := ' 1 +-> ' + Sym^.IrVar;
+    lkDec: S := ' -1 +-> ' + Sym^.IrVar;
+    lkAddr: S := '';
+  end;
+  New(Chunk);
+  Chunk^.Text := S;
+  Chunk^.Fixed := True;
+  Chunk^.Next := nil;
+  if IR4Tail <> nil then
+    IR4Tail^.Next := Chunk
+  else
+    IR4Head := Chunk;
+  IR4Tail := Chunk;
+
+  New(Fix);
+  Fix^.Chunk := Chunk;
+  Fix^.Sym := Sym;
+  Fix^.Op := Op;
+  Fix^.Next := nil;
+  if IR4FixupTail <> nil then
+    IR4FixupTail^.Next := Fix
+  else
+    IR4FixupHead := Fix;
+  IR4FixupTail := Fix;
 end;
 
 function IR4MaxBytes(C, I, A, F: Integer): Integer;
@@ -2819,11 +2900,15 @@ begin
     IR4MaxFrame := IR4Frame;
     IR4ForDepth := 0;
     IR4MaxForDepth := 0;
+    IR4PromotedCount := 0;
+    ClearIR4Fixups;
     IR4FnSig := 'fn main ( -> :i )';
     IR4Buffering := True;
     Exit;
   end;
 
+  IR4PromotedCount := 0;
+  ClearIR4Fixups;
   ParamCount := 0;
   P := SymbolTable;
   while (P <> nil) and (P <> Sym) do
@@ -2834,6 +2919,65 @@ begin
       Inc(ParamCount);
     end;
     P := P^.Prev;
+  end;
+
+  if not IR4HasNested[Level] then
+  begin
+    IR4Frame.C := 0; IR4Frame.I := 0; IR4Frame.A := 0; IR4Frame.F := 0;
+    for I := ParamCount - 1 downto 0 do
+    begin
+      Params[I]^.IrC := IR4Frame.C;
+      Params[I]^.IrI := IR4Frame.I;
+      Params[I]^.IrA := IR4Frame.A;
+      Params[I]^.IrF := IR4Frame.F;
+      if Params[I]^.IsRef then
+        Inc(IR4Frame.A)
+      else
+      begin
+        Inc(IR4Frame.C, Params[I]^.DataType^.IrC);
+        Inc(IR4Frame.I, Params[I]^.DataType^.IrI);
+        Inc(IR4Frame.A, Params[I]^.DataType^.IrA);
+        Inc(IR4Frame.F, Params[I]^.DataType^.IrF);
+      end;
+    end;
+    P := SymbolTable;
+    while (P <> nil) and (P <> CurrentScope) do
+    begin
+      if (P^.Kind = scVar) and (not P^.IsParam) then
+      begin
+        if (not P^.IsRef) and (not P^.IrEscaped) and (P^.Value2 = 0) and
+           ((P^.Tag = '') or (P^.Tag = 'RESULT')) and
+           IsIR4ScalarType(P^.DataType) and (IR4PromotedCount < 96) then
+        begin
+          P^.IrVar := '_lv' + IntToStr(IR4PromotedCount);
+          if P^.DataType = dtReal then
+            P^.IrVarType := ':f'
+          else if P^.DataType^.Kind = scPointerType then
+            P^.IrVarType := ':a'
+          else
+            P^.IrVarType := ':i';
+          IR4PromotedSyms[IR4PromotedCount] := P;
+          Inc(IR4PromotedCount);
+        end
+        else if (P^.Tag = '') or (P^.Tag = 'RESULT') then
+        begin
+          P^.IrC := IR4Frame.C;
+          P^.IrI := IR4Frame.I;
+          P^.IrA := IR4Frame.A;
+          P^.IrF := IR4Frame.F;
+          if P^.IsRef then
+            Inc(IR4Frame.A)
+          else
+          begin
+            Inc(IR4Frame.C, P^.DataType^.IrC);
+            Inc(IR4Frame.I, P^.DataType^.IrI);
+            Inc(IR4Frame.A, P^.DataType^.IrA);
+            Inc(IR4Frame.F, P^.DataType^.IrF);
+          end;
+        end;
+      end;
+      P := P^.Prev;
+    end;
   end;
 
   IR4BaseFrame := IR4Frame;
@@ -2866,7 +3010,7 @@ begin
   IR4FnSig := Sig;
   IR4Buffering := True;
 
-  if Sym^.Level < 7 then
+  if (Sym^.Level < 7) and IR4HasNested[Level] then
   begin
     EmitI('__display ' + IntToStr(Sym^.Level + 1) + ' size_a * a+ a@ _locals a!');
     EmitI('_locals __display ' + IntToStr(Sym^.Level + 1) + ' size_a * a+ a!');
@@ -2905,8 +3049,9 @@ end;
 procedure EmitEpilogue(Sym: PSymbol);
 var
   P: PSymbol;
-  Total: Integer;
-  RAddr: String;
+  Total, I: Integer;
+  RAddr, LoadTok, StoreTok: String;
+  Fix: PIR4LocalFixup;
 begin
   Emit(ExitTarget, '', '');
   if Sym = nil then
@@ -2920,32 +3065,84 @@ begin
         P := P^.Prev;
       if P <> nil then
       begin
-        RAddr := '_locals';
-        if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
-          RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
-        if P^.DataType = dtReal then
-          EmitI(RAddr + ' f@')
-        else if P^.DataType^.Kind = scStringType then
-        begin
-          IR4NeedLib(IR4LibStr);
-          EmitI('p_sret ' + RAddr + ' ' + IntToStr(P^.DataType^.Value - 1) + ' pas_strcopy_clamp drop p_sret');
-        end
-        else if P^.DataType^.Kind = scSetType then
-          EmitI('p_sret ' + RAddr + ' 32 memcpy p_sret')
-        else if P^.DataType^.Kind in [scArrayType, scRecordType] then
-          EmitI('p_sret ' + RAddr + ' ' + IR4TupleExprStr(P^.DataType^.IrC, P^.DataType^.IrI, P^.DataType^.IrA, P^.DataType^.IrF) + ' memcpy p_sret')
-        else if P^.DataType^.Kind = scPointerType then
-          EmitI(RAddr + ' a@')
-        else if IsIR4IntType(P^.DataType) then
-          EmitI(RAddr + ' @')
+        if (P^.IrVar <> '') and (not P^.IrEscaped) then
+          EmitIR4LocalOp(P, lkRead)
         else
-          EmitI(RAddr + ' u8@');
+        begin
+          RAddr := '_locals';
+          if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
+            RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
+          if P^.DataType = dtReal then
+            EmitI(RAddr + ' f@')
+          else if P^.DataType^.Kind = scStringType then
+          begin
+            IR4NeedLib(IR4LibStr);
+            EmitI('p_sret ' + RAddr + ' ' + IntToStr(P^.DataType^.Value - 1) + ' pas_strcopy_clamp drop p_sret');
+          end
+          else if P^.DataType^.Kind = scSetType then
+            EmitI('p_sret ' + RAddr + ' 32 memcpy p_sret')
+          else if P^.DataType^.Kind in [scArrayType, scRecordType] then
+            EmitI('p_sret ' + RAddr + ' ' + IR4TupleExprStr(P^.DataType^.IrC, P^.DataType^.IrI, P^.DataType^.IrA, P^.DataType^.IrF) + ' memcpy p_sret')
+          else if P^.DataType^.Kind = scPointerType then
+            EmitI(RAddr + ' a@')
+          else if IsIR4IntType(P^.DataType) then
+            EmitI(RAddr + ' @')
+          else
+            EmitI(RAddr + ' u8@');
+        end;
       end;
     end;
-    if Sym^.Level < 7 then
+    if (Sym^.Level < 7) and IR4HasNested[Level] then
       EmitI('_locals a@ __display ' + IntToStr(Sym^.Level + 1) + ' size_a * a+ a!');
   end;
   EmitI('end');
+  for I := 0 to IR4PromotedCount - 1 do
+  begin
+    P := IR4PromotedSyms[I];
+    if P^.IrEscaped then
+    begin
+      P^.IrC := IR4MaxFrame.C;
+      P^.IrI := IR4MaxFrame.I;
+      P^.IrA := IR4MaxFrame.A;
+      P^.IrF := IR4MaxFrame.F;
+      Inc(IR4MaxFrame.C, P^.DataType^.IrC);
+      Inc(IR4MaxFrame.I, P^.DataType^.IrI);
+      Inc(IR4MaxFrame.A, P^.DataType^.IrA);
+      Inc(IR4MaxFrame.F, P^.DataType^.IrF);
+    end;
+  end;
+  Fix := IR4FixupHead;
+  while Fix <> nil do
+  begin
+    P := Fix^.Sym;
+    if P^.IrEscaped then
+    begin
+      RAddr := '_locals';
+      if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
+        RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
+      if P^.IrVarType = ':f' then
+      begin
+        LoadTok := 'f@'; StoreTok := 'f!';
+      end
+      else if P^.IrVarType = ':a' then
+      begin
+        LoadTok := 'a@'; StoreTok := 'a!';
+      end
+      else
+      begin
+        LoadTok := '@'; StoreTok := '!';
+      end;
+      case Fix^.Op of
+        lkAddr: Fix^.Chunk^.Text := ' ' + RAddr;
+        lkRead: Fix^.Chunk^.Text := ' ' + RAddr + ' ' + LoadTok;
+        lkWrite: Fix^.Chunk^.Text := ' ' + RAddr + ' ' + StoreTok;
+        lkInc: Fix^.Chunk^.Text := ' ' + RAddr + ' dup @ 1 + swap !';
+        lkDec: Fix^.Chunk^.Text := ' ' + RAddr + ' dup @ 1 - swap !';
+      end;
+    end;
+    Fix := Fix^.Next;
+  end;
+  ClearIR4Fixups;
   IR4Buffering := False;
   EmitStrings(nil);
   EmitPendingIR4Libs;
@@ -2955,9 +3152,13 @@ begin
     Total := IR4MaxBytes(IR4MaxFrame.C, IR4MaxFrame.I, IR4MaxFrame.A, IR4MaxFrame.F);
     IR4OutLn('  var _locals :bytes ' + IntToStr(Total));
   end;
+  for I := 0 to IR4PromotedCount - 1 do
+    if not IR4PromotedSyms[I]^.IrEscaped then
+      IR4OutLn('  var ' + IR4PromotedSyms[I]^.IrVar + ' ' + IR4PromotedSyms[I]^.IrVarType);
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
   FlushIR4Chunks;
+  IR4PromotedCount := 0;
 end;
 
 (**
@@ -2972,6 +3173,15 @@ begin
   CurLevel := Level;
   with Sym^ do
   begin
+    if IrVar <> '' then
+    begin
+      if Muted = 0 then
+      begin
+        IrEscaped := True;
+        EmitIR4LocalOp(Sym, lkAddr);
+      end;
+      Exit;
+    end;
     if (Tag <> '') and (Tag <> 'RESULT') then
     begin
       if Tag[1] in ['0'..'9', '-'] then
@@ -3006,6 +3216,14 @@ begin
       not (Tag[1] in ['0'..'9', '-']) and
       IsIR4ScalarType(DataType) and (Value2 = 0) and
       (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
+      not IsRef;
+end;
+
+function IsSimpleLocalScalar(Sym: PSymbol): Boolean;
+begin
+  with Sym^ do
+    IsSimpleLocalScalar := (IrVar <> '') and (not IrEscaped) and
+      (Value2 = 0) and (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
       not IsRef;
 end;
 
@@ -4193,9 +4411,17 @@ begin
       if Sym = nil then Error('Exit with value only allowed in functions');
 
       NextToken;
-      EmitAddress(Sym);
-      T := TypeCheck(Sym^.DataType, ParseExpression, tcAssign);
-      EmitStore(T);
+      if IsSimpleLocalScalar(Sym) then
+      begin
+        TypeCheck(Sym^.DataType, ParseExpression, tcAssign);
+        EmitIR4LocalOp(Sym, lkWrite);
+      end
+      else
+      begin
+        EmitAddress(Sym);
+        T := TypeCheck(Sym^.DataType, ParseExpression, tcAssign);
+        EmitStore(T);
+      end;
       Expect(toRParen);
       NextToken;
     end;
@@ -4994,11 +5220,19 @@ begin
     else if Sym^.Kind = scVar then
     begin
       NextToken;
-      T := ParseVariableAccess(Sym);
+      if (not (Scanner.Token in [toLBrack, toPeriod, toCaret])) and IsSimpleLocalScalar(Sym) then
+      begin
+        EmitIR4LocalOp(Sym, lkRead);
+        T := Sym^.DataType;
+      end
+      else
+      begin
+        T := ParseVariableAccess(Sym);
 
-      // if not (T^.Kind in [scType, scEnumType]) then Error('" ' + Sym^.Name + '" is not a simple type.');
-      (* File types are never communicated by value, only by reference. *)
-      if (T^.Kind <> scFileType) and (T <> dtText) then EmitLoad(T);
+        // if not (T^.Kind in [scType, scEnumType]) then Error('" ' + Sym^.Name + '" is not a simple type.');
+        (* File types are never communicated by value, only by reference. *)
+        if (T^.Kind <> scFileType) and (T <> dtText) then EmitLoad(T);
+      end;
     end
     else if Sym^.Kind = scConst then
     begin
@@ -5314,14 +5548,17 @@ begin
   if Sym^.Kind <> scVar then Error('"' + Scanner.StrValue + '" not a var.');
   NextToken;
 
-  if (Scanner.Token = toBecomes) and IsSimpleGlobalScalar(Sym) then
+  if (Scanner.Token = toBecomes) and (IsSimpleGlobalScalar(Sym) or IsSimpleLocalScalar(Sym)) then
   begin
     T := Sym^.DataType;
     NextToken;
     (* Check against the target type, but store with it, not with whatever the
        check returns: TypeCheck reduces a subrange to its base type. *)
     TypeCheck(T, ParseExpression, tcAssign);
-    EmitI('-> ' + Sym^.Tag);
+    if IsSimpleGlobalScalar(Sym) then
+      EmitI('-> ' + Sym^.Tag)
+    else
+      EmitIR4LocalOp(Sym, lkWrite);
   end
   else
   begin
@@ -5688,7 +5925,8 @@ begin
        to zero, while the loop variable follows along and may wrap around if
        it is only a byte wide. *)
 
-    EmitAddress(Sym);
+    if not IsSimpleLocalScalar(Sym) then
+      EmitAddress(Sym);
     NextToken; Expect(toBecomes); NextToken; TypeCheck(Sym^.DataType, ParseExpression, tcAssign);
 
     IR4Frame := IR4BaseFrame;
@@ -5700,7 +5938,10 @@ begin
     if IR4ForDepth > IR4MaxForDepth then IR4MaxForDepth := IR4ForDepth;
     IR4BaseFrame := IR4Frame;
     EmitI('dup ' + StartTmp + ' !');
-    EmitStore(Sym^.DataType);
+    if IsSimpleLocalScalar(Sym) then
+      EmitIR4LocalOp(Sym, lkWrite)
+    else
+      EmitStore(Sym^.DataType);
     if Scanner.Token = toTo then Delta := 1
     else if Scanner.Token = toDownTo then Delta := -1
     else Error('"to" or "downto" expected.');
@@ -5728,6 +5969,11 @@ begin
     begin
       if Delta = 1 then EmitI('1 +-> ' + Sym^.Tag)
       else EmitI('-1 +-> ' + Sym^.Tag);
+    end
+    else if IsSimpleLocalScalar(Sym) and IsIR4IntType(Sym^.DataType) then
+    begin
+      if Delta = 1 then EmitIR4LocalOp(Sym, lkInc)
+      else EmitIR4LocalOp(Sym, lkDec);
     end
     else
     begin
@@ -7189,6 +7435,8 @@ begin
   IR4MaxFrame := IR4Frame;
   IR4ForDepth := 0;
   IR4MaxForDepth := 0;
+  IR4PromotedCount := 0;
+  ClearIR4Fixups;
   IR4CaseTemp := '';
   IR4UsedLibs := 0;
   IR4EmittedLibs := 0;

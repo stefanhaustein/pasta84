@@ -2,6 +2,7 @@
 """PASTA/80 cross-target test runner and report card generator."""
 
 import argparse
+import datetime
 import os
 import platform
 import re
@@ -914,10 +915,13 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
     hdr_cols = suite_names + ["Total", "Time"]
     exp_md = [str(suite_exp[s]) for s in suite_names] + [str(total_exp), ""]
 
+    today = datetime.date.today().isoformat()
     lines = [
         "# PASTA/80 Cross-Target Test Results",
         "",
         f"Automated results from running the PASTA/80 v{version} test suites across IR4(th) targets with pasta84/selftest.py.",
+        "",
+        f"Date: {today}",
         "",
         "## Results Matrix (Passed Assertions)",
         "",
@@ -981,6 +985,24 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
             info = TARGET_INFO[t]
             lines.append(f"- {info['label']} (-t {t}): {reason}")
         lines.append("")
+
+    if os.path.exists(out_path):
+        prev_date = None
+        with open(out_path, "r", encoding="utf-8", errors="replace") as f:
+            for _ in range(12):
+                ln = f.readline()
+                if not ln:
+                    break
+                m = re.match(r"^Date:\s*(\d{4}-\d{2}-\d{2})\s*$", ln.strip())
+                if m:
+                    prev_date = m.group(1)
+                    break
+        if prev_date is None:
+            prev_date = datetime.date.fromtimestamp(os.path.getmtime(out_path)).isoformat()
+        if prev_date != today:
+            prev_path = os.path.join(os.path.dirname(out_path), "test-results-prev.md")
+            os.replace(out_path, prev_path)
+            print(f"Saved previous results to {os.path.relpath(prev_path, root)}")
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
