@@ -8,7 +8,7 @@ const
   PanoTool = 'pano';
   PastaTool = 'pasta80';
   Ir4cTool = 'ir4c';
-  Ir4cFlags = '-t amiga -I DH0:rtl -I DH0:lib -o ';
+  Ir4cFlags = '--verbose -t amiga -I DH0:rtl -I DH0:lib -o ';
   IdeBanner = 'Welcome to PASTA/80 on AmigaOS!';
 
 var

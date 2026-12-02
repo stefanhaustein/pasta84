@@ -100,6 +100,9 @@ end;
 
 function MoveToRow(NewRow: Integer): Boolean;
 begin
+  if TotalLines < 1 then TotalLines := 1;
+  if NewRow < 1 then NewRow := 1;
+  if NewRow > TotalLines then NewRow := TotalLines;
   if NewRow = CurRow then
   begin
     MoveToRow := True;

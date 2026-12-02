@@ -50,6 +50,8 @@ var
   StatusMsg: TStatusMsg;
   StatusError: Boolean;
   Running: Boolean;
+  LastRightWidth: Integer;
+  HdrPosDirty: Boolean;
 
 function MemAvailKB: Integer; external 'pas_memavail_kb';
 

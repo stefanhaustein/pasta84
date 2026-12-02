@@ -4,16 +4,42 @@
 {$i ui.inc}
 {$i fileio.inc}
 
+function UpdateLayout: Boolean;
+var
+  NewCols, NewRows: Integer;
+begin
+  NewCols := ScreenWidth;
+  NewRows := ScreenHeight;
+  if NewCols < 20 then NewCols := 20;
+  if NewRows < 6 then NewRows := 6;
+  if (NewCols = ScrCols) and (NewRows = ScrRows) then
+  begin
+    UpdateLayout := False;
+    Exit;
+  end;
+  ScrCols := NewCols;
+  ScrRows := NewRows;
+  VisCols := ScrCols - 1;
+  ViewRows := ScrRows - 4;
+  HalfPage := ViewRows div 2;
+  if HalfPage < 1 then HalfPage := 1;
+  StatusRow := ScrRows - 2;
+  HelpRow1 := ScrRows - 1;
+  HelpRow2 := ScrRows;
+  UpdateLayout := True;
+end;
+
 procedure HandleEvent(Ev: Integer; Ch: Char);
 var
-  NeedViewport, NeedRow, Joined, Ok: Boolean;
-  Spaces, K, Target: Integer;
+  NeedViewport, NeedRow, Joined, Ok, PrevErr: Boolean;
+  Spaces, K, Step, Target: Integer;
+  PrevStatus: TStatusMsg;
 begin
   if Ev = evNone then Exit;
   NeedViewport := False;
   NeedRow := False;
-  StatusMsg := '';
-  StatusError := False;
+  PrevStatus := StatusMsg;
+  PrevErr := StatusError;
 
   case Ev of
     evUp:
@@ -39,14 +65,18 @@ begin
     evPgUp:
       if CurRow > 1 then
       begin
-        Target := CurRow - (ViewRows - 2);
+        Step := ViewRows - 2;
+        if Step < 1 then Step := 1;
+        Target := CurRow - Step;
         if Target < 1 then Target := 1;
         if MoveToRow(Target) then ClampCol;
       end;
     evPgDn:
       if CurRow < TotalLines then
       begin
-        Target := CurRow + (ViewRows - 2);
+        Step := ViewRows - 2;
+        if Step < 1 then Step := 1;
+        Target := CurRow + Step;
         if Target > TotalLines then Target := TotalLines;
         if MoveToRow(Target) then ClampCol;
       end;
@@ -94,6 +124,16 @@ begin
       end;
   end;
 
+  if CurRow < 1 then CurRow := 1;
+  if CurCol < 1 then CurCol := 1;
+
+  if UpdateLayout then
+  begin
+    EnsureVisible;
+    DrawAll;
+    Exit;
+  end;
+
   if EnsureVisible then
     NeedViewport := True;
 
@@ -102,25 +142,24 @@ begin
     DrawViewport
   else if NeedRow then
     DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
-  DrawHeader;
-  DrawStatus;
-  PlaceCursor;
-  CursorOn;
+  if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
+    DrawStatus;
+  if not KeyPressed then
+  begin
+    DrawHeaderPos;
+    SetEditorColors;
+    PlaceCursor;
+    CursorOn;
+  end
+  else
+    HdrPosDirty := True;
 end;
 
 procedure InitEditor;
 begin
-  ScrCols := ScreenWidth;
-  ScrRows := ScreenHeight;
-  if ScrCols < 20 then ScrCols := 20;
-  if ScrRows < 6 then ScrRows := 6;
-  VisCols := ScrCols - 1;
-  ViewRows := ScrRows - 4;
-  HalfPage := ViewRows div 2;
-  if HalfPage < 1 then HalfPage := 1;
-  StatusRow := ScrRows - 2;
-  HelpRow1 := ScrRows - 1;
-  HelpRow2 := ScrRows;
+  ScrCols := 0;
+  ScrRows := 0;
+  UpdateLayout;
 
   InitBuffer;
   FileName := '';
@@ -135,14 +174,38 @@ begin
 end;
 
 var
-  Ev: Integer;
+  Ev, IdleTicks: Integer;
   Ch: Char;
 
 begin
   InitEditor;
   DrawAll;
+  IdleTicks := 0;
   while Running do
   begin
+    while not KeyPressed do
+    begin
+      if HdrPosDirty then
+      begin
+        CursorOff;
+        DrawHeaderPos;
+        SetEditorColors;
+        PlaceCursor;
+        CursorOn;
+      end;
+      Delay(20);
+      Inc(IdleTicks);
+      if IdleTicks >= 10 then
+      begin
+        IdleTicks := 0;
+        if UpdateLayout then
+        begin
+          EnsureVisible;
+          DrawAll;
+        end;
+      end;
+    end;
+    IdleTicks := 0;
     Ev := ReadKeyEvent(Ch);
     HandleEvent(Ev, Ch);
   end;

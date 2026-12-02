@@ -94,6 +94,38 @@ begin
     Write('* ');
   Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
   SetBarColors;
+  LastRightWidth := RightWidth;
+  HdrPosDirty := False;
+end;
+
+procedure DrawHeaderPos;
+var
+  RightWidth, TitleLen, Span: Integer;
+begin
+  RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
+  if Modified then
+    Inc(RightWidth, 2);
+  if FileName = '' then
+    TitleLen := 12
+  else
+    TitleLen := Length(FileName);
+  Span := RightWidth;
+  if LastRightWidth > Span then
+    Span := LastRightWidth;
+  if (LastRightWidth <= 0) or (10 + TitleLen + Span > VisCols) then
+  begin
+    DrawHeader;
+    Exit;
+  end;
+  GotoXY(VisCols - Span + 1, 1);
+  SetChromeColors;
+  WriteSpaces(Span - RightWidth);
+  if Modified then
+    Write('* ');
+  Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
+  SetBarColors;
+  LastRightWidth := RightWidth;
+  HdrPosDirty := False;
 end;
 
 procedure DrawStatus;
@@ -114,12 +146,12 @@ procedure WriteBadge(KeyText, LabelText: String; var Col: Integer);
 var
   Need: Integer;
 begin
-  Need := Length(KeyText) + 1 + Length(LabelText) + 2;
+  Need := Length(KeyText) + 1 + Length(LabelText) + 1;
   if Col + Need > VisCols then Exit;
   SetChromeColors;
   Write(KeyText);
   SetBarColors;
-  Write(' ', LabelText, '  ');
+  Write(' ', LabelText, ' ');
   Inc(Col, Need);
 end;
 
@@ -146,10 +178,10 @@ begin
   WriteBadge('^U', 'Uncut   ', Col);
   WriteBadge('^V', 'NextPg  ', Col);
   WriteBadge('^E', 'EndLn   ', Col);
-  if HasIdeRunner and (Col + 13 <= VisCols) then
+  if HasIdeRunner and (Col + 24 <= VisCols) then
   begin
-    WriteSpaces(13);
-    Inc(Col, 13);
+    WriteSpaces(12);
+    Inc(Col, 12);
     WriteBadge('^R', 'Run     ', Col);
   end;
   ClrEol;
@@ -204,11 +236,11 @@ end;
 procedure DrawAll;
 begin
   CursorOff;
-  ClrScr;
   DrawHeader;
   DrawViewport;
   DrawStatus;
   DrawShortcuts;
+  SetEditorColors;
   PlaceCursor;
   CursorOn;
 end;
