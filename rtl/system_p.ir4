@@ -133,11 +133,11 @@ fn pas_pi ( -> :f )
 end
 
 fn pas_maxreal ( -> :f )
-  1.701411835e+38
+  1.701411834e+38
 end
 
 fn pas_minreal ( -> :f )
-  -1.701411835e+38
+  -1.701411834e+38
 end
 
 fn pas_trunc ( x :f -> :i )

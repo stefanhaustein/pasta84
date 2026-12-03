@@ -48,11 +48,14 @@ TIMEOUTS = {
     ("zx81", "heap"): (12, 180),
     ("zx81", "overlays"): (12, 180),
     ("zx81", "*"): (12, 90),
+    ("cpm", "core"): (120, 600),
+    ("cpm", "heap"): (60, 120),
+    ("cpm", "*"): (30, 60),
 }
 
 
 def get_timeout(target, suite, realtime=False):
-    pair = TIMEOUTS.get((target, suite)) or TIMEOUTS[(target, "*")]
+    pair = TIMEOUTS.get((target, suite)) or TIMEOUTS.get((target, "*"), (30, 60))
     return pair[1] if realtime else pair[0]
 
 ALL_TARGETS = ["agon", "amiga", "arm64", "c64", "cpm", "virt", "web", "x16", "x16gs", "zx81"]
@@ -80,8 +83,8 @@ TARGET_INFO = {
     },
     "cpm": {
         "label": "CP/M",
-        "arch": "Z80 (16-bit int, 16-bit addr)",
-        "suites": {"heap", "files", "more", "params", "sound", "overlays"},
+        "arch": "Z80 (16-bit int, 16-bit addr, overlays)",
+        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
     },
     "virt": {
         "label": "RV32",
@@ -620,7 +623,7 @@ def _host_cmd_web(root, suite, out_bin):
 
 HOST_TARGETS = {
     "arm64": ("_arm64.bin", "arm64", (), None),
-    "cpm": (".com", "cpm", (), _host_cmd_cpm),
+    "cpm": (".com", "cpm-ovl", (), _host_cmd_cpm),
     "virt": (".elf", "virt", (), _host_cmd_virt),
     "web": ("_web.bin", "bc32", ("--platform", "web"), _host_cmd_web),
 }
@@ -649,7 +652,7 @@ def run_single_host_suite(root, target, suite, workdir):
     if not build_suite(root, suite, workdir, ir4_target, out_path, ir4_flags):
         return None, None
     cmd = cmd_fn(root, suite, out_path)
-    res = run_with_timeout(cmd, timeout=30, cwd=workdir)
+    res = run_with_timeout(cmd, timeout=get_timeout(target, suite, True), cwd=workdir)
     if res is None:
         return None, None
     return parse_counts(res.stdout.decode("latin1", errors="replace"))
@@ -944,7 +947,7 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
             "",
             "## Notes",
             "",
-            "1. 64 KB RAM targets (C64, CP/M, X16, ZX81): core exceeds the 64 KB address space without bank switching or disk overlays.",
+            "1. 64 KB RAM targets (C64, X16, ZX81): core exceeds the 64 KB address space without bank switching or disk overlays (CP/M uses `-t cpm-ovl`).",
             "2. 24/32/64-bit integer targets (Agon, ARM64, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the core and more assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
             "3. No host filesystem or CLI argument vector exposed for these targets/suites.",
             "4. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
