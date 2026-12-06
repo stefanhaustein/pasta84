@@ -204,7 +204,7 @@ begin
   SaveFile := True;
 end;
 
-function DoWriteOut: Boolean;
+function DoSaveAs: Boolean;
 var
   Name: TFileName;
 begin
@@ -212,17 +212,25 @@ begin
   if not PromptBox('Save As', 'File name:', Name) then
   begin
     StatusMsg := '[ Cancelled ]';
-    DoWriteOut := False;
+    DoSaveAs := False;
     Exit;
   end;
   Name := TrimSpaces(Name);
   if Name = '' then
   begin
     StatusMsg := '[ Cancelled ]';
-    DoWriteOut := False;
+    DoSaveAs := False;
     Exit;
   end;
-  DoWriteOut := SaveFile(Name);
+  DoSaveAs := SaveFile(Name);
+end;
+
+function DoWriteOut: Boolean;
+begin
+  if FileName <> '' then
+    DoWriteOut := SaveFile(FileName)
+  else
+    DoWriteOut := DoSaveAs;
 end;
 
 procedure DoMainFile;

@@ -281,7 +281,8 @@ function GetMenuStr(Idx: Integer): String;
 begin
   case Idx of
     0: GetMenuStr := Chr(evOpen)    + 'Open...   (^L)|' +
-                     Chr(evWrite)   + 'Write Out (^O)|' +
+                     Chr(evWrite)   + 'Save      (^O)|' +
+                     Chr(evSaveAs)  + 'Save As...    |' +
                      Chr(evExit)    + 'Exit      (^X)';
     1: GetMenuStr := Chr(evCut)     + 'Cut Line  (^K)|' +
                      Chr(evUncut)   + 'Uncut     (^U)|' +

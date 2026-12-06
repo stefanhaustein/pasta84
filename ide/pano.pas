@@ -45,6 +45,7 @@ const
   evRun      = 21;
   evOpen     = 22;
   evMainFile = 23;
+  evSaveAs   = 24;
 
 type
   PString = ^String;
@@ -285,6 +286,8 @@ begin
         NeedViewport := True;
     evWrite:
       DoWriteOut;
+    evSaveAs:
+      DoSaveAs;
     evOpen:
       if DoOpenFile then
         NeedViewport := True;
