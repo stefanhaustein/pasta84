@@ -19,7 +19,6 @@ const
 {$else}
   ErrFileNotFound = 1;
 {$endif}
-  HasIdeRunner    = True;
 
   evNone    = 0;
   evChar    = 1;
@@ -74,6 +73,7 @@ var
   StatusMsg: TStatusMsg;
   StatusError: Boolean;
   Running: Boolean;
+  HasIdeRunner: Boolean;
   LastRightWidth: Integer;
   HdrPosDirty: Boolean;
 
@@ -363,6 +363,9 @@ begin
 end;
 
 procedure InitEditor;
+var
+  I: Integer;
+  Arg, LoadArg: TFileName;
 begin
   ScrCols := 0;
   ScrRows := 0;
@@ -376,11 +379,21 @@ begin
   SearchStr := '';
   ReplaceStr := '';
   Running := True;
+  HasIdeRunner := False;
   StatusMsg := '';
   StatusError := False;
 
-  if ParamCount >= 1 then
-    LoadFile(ParamStr(1));
+  LoadArg := '';
+  for I := 1 to ParamCount do
+  begin
+    Arg := ParamStr(I);
+    if Arg = '--ide' then
+      HasIdeRunner := True
+    else if LoadArg = '' then
+      LoadArg := Arg;
+  end;
+  if LoadArg <> '' then
+    LoadFile(LoadArg);
   if HasIdeRunner then
     ResumeIdeState;
 end;

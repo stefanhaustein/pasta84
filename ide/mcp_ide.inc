@@ -139,13 +139,20 @@ end;
 procedure RunIdeLoop;
 var
   WaitAfterCompile, RunAfter: Boolean;
+  PanoArgs: String;
 begin
   ParseIdeArgs(WaitAfterCompile);
   WriteLn('Loading pano...');
 
   while True do
   begin
-    RunTool(PanoTool, SrcFile);
+    PanoArgs := '--ide';
+    if SrcFile <> '' then
+    begin
+      AppendLit(PanoArgs, ' ');
+      AppendVar(PanoArgs, SrcFile);
+    end;
+    RunTool(PanoTool, PanoArgs);
     if DosExitCode <> 0 then
     begin
       WriteLn('Error launching ', PanoTool, ' (code ', DosExitCode, ')');
