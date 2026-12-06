@@ -64,6 +64,7 @@ begin
 
   if Err <> 0 then
   begin
+    EnsureLineCap(1);
     if Err = ErrFileNotFound then
       StatusMsg := '[ New File ]'
     else
@@ -78,10 +79,9 @@ begin
   Truncated := False;
   while (not Eof(F)) and (Err = 0) do
   begin
-    if Count >= MaxLines then
+    if not EnsureLineCap(Count + 1) then
     begin
       Truncated := True;
-      StatusMsg := '[ File truncated at line limit ]';
       Break;
     end;
 
@@ -100,7 +100,7 @@ begin
     end;
 
     Inc(Count);
-    Lines[Count] := P;
+    Lines^[Count] := P;
   end;
 
   {$I-}
@@ -111,7 +111,10 @@ begin
   if Count > 0 then
     TotalLines := Count
   else
+  begin
+    EnsureLineCap(1);
     TotalLines := 1;
+  end;
 
   CurRow := 1;
   CurCol := 1;
@@ -167,10 +170,10 @@ begin
     for I := 1 to TotalLines do
     begin
       {$I-}
-      if Lines[I] = nil then
+      if (Lines = nil) or (Lines^[I] = nil) then
         WriteLn(F, '')
       else
-        WriteLn(F, Lines[I]^);
+        WriteLn(F, Lines^[I]^);
       Err := IOResult;
       {$I+}
       if Err <> 0 then Break;
@@ -222,9 +225,30 @@ begin
   DoWriteOut := SaveFile(Name);
 end;
 
+procedure DoMainFile;
+var
+  Name: TFileName;
+begin
+  Name := MainFile;
+  if Name = '' then
+    Name := FileName;
+  if PromptBox('Main File', 'Main .pas file (blank = current):', Name) then
+  begin
+    MainFile := TrimSpaces(Name);
+    if MainFile = '' then
+      StatusMsg := '[ Main file: current ]'
+    else
+      StatusMsg := '[ Main file: ' + MainFile + ' ]';
+    DrawHeader;
+  end
+  else
+    StatusMsg := '[ Cancelled ]';
+end;
+
 procedure DoIdeAction(Act: Char);
 var
   Req: TIdeRequest;
+  BuildSrc: TFileName;
 begin
   if FileName = '' then
   begin
@@ -237,9 +261,13 @@ begin
   else if not CommitCurLine then
     Exit;
 
+  BuildSrc := MainFile;
+  if BuildSrc = '' then
+    BuildSrc := FileName;
+
   Req.Act := Act;
-  Req.Src := FileName;
-  Req.OutBin := ReplaceExt(FileName, BinExt);
+  Req.Src := BuildSrc;
+  Req.OutBin := ReplaceExt(BuildSrc, BinExt);
   Req.Row := CurRow;
   Req.Col := CurCol;
   if not WriteIdeFile(Req) then
@@ -317,6 +345,8 @@ begin
     HasErr := ReadFirstError(ErrSrc, ErrRow, ErrCol, ErrMsg);
     if HasErr and (ErrRow > 0) then
     begin
+      if (ErrSrc <> '') and (ErrSrc <> Req.Src) then
+        MainFile := Req.Src;
       if (ErrSrc <> '') and (ErrSrc <> FileName) then
         LoadFile(ErrSrc);
       GotoPos(ErrRow, ErrCol);
@@ -341,6 +371,56 @@ procedure QuitEditor;
 begin
   if HasIdeRunner then DeleteIfExists(TmpFile);
   Running := False;
+end;
+
+function DoOpenFile: Boolean;
+var
+  Name: TFileName;
+  Ans: Integer;
+begin
+  if Modified then
+  begin
+    Ans := ConfirmBox('Unsaved Changes', 'Save modified buffer?');
+    if Ans = 1 then
+    begin
+      if not DoWriteOut then
+      begin
+        DoOpenFile := False;
+        Exit;
+      end;
+    end
+    else if Ans < 0 then
+    begin
+      StatusMsg := '[ Cancelled ]';
+      DoOpenFile := False;
+      Exit;
+    end;
+  end;
+
+  Name := FileName;
+  {$ifdef FPC}
+  if not OpenFileBox(Name) then
+  {$else}
+  if not PromptBox('Open File', 'File name:', Name) then
+  {$endif}
+  begin
+    StatusMsg := '[ Cancelled ]';
+    DoOpenFile := False;
+    Exit;
+  end;
+
+  if TrimSpaces(Name) = '' then
+  begin
+    DoOpenFile := False;
+    Exit;
+  end;
+
+  LoadFile(Name);
+  CurRow := 1;
+  CurCol := 1;
+  TopLine := 1;
+  ColOffset := 0;
+  DoOpenFile := True;
 end;
 
 procedure DoExit;

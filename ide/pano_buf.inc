@@ -4,8 +4,8 @@ function GetLineLen(Row: Integer): Integer;
 begin
   if Row = CurRow then
     GetLineLen := Length(CurLine)
-  else if (Row >= 1) and (Row <= TotalLines) and (Lines[Row] <> nil) then
-    GetLineLen := Length(Lines[Row]^)
+  else if (Row >= 1) and (Row <= TotalLines) and (Lines <> nil) and (Lines^[Row] <> nil) then
+    GetLineLen := Length(Lines^[Row]^)
   else
     GetLineLen := 0;
 end;
@@ -61,11 +61,67 @@ end;
 
 procedure LoadCurLine;
 begin
-  if Lines[CurRow] = nil then
+  if (Lines = nil) or (Lines^[CurRow] = nil) then
     CurLine := ''
   else
-    CurLine := Lines[CurRow]^;
+    CurLine := Lines^[CurRow]^;
   CurLineDirty := False;
+end;
+
+function EnsureLineCap(Need: Integer): Boolean;
+var
+  NewCap, I: Integer;
+{$ifdef FPC}
+  NewBytes, OldBytes: LongInt;
+{$else}
+  NewBytes, OldBytes: Integer;
+{$endif}
+  NewLines: PLineArray;
+begin
+  if Need <= LineCap then
+  begin
+    EnsureLineCap := True;
+    Exit;
+  end;
+  if LineCap = 0 then
+    NewCap := InitLineCap
+  else
+    NewCap := LineCap * 2;
+  while NewCap < Need do
+    NewCap := NewCap * 2;
+
+{$ifdef FPC}
+  NewBytes := LongInt(NewCap) * SizeOf(PString);
+{$else}
+  NewBytes := NewCap * SizeOf(PString);
+{$endif}
+  if MaxAvail < NewBytes then
+  begin
+    DefragMem;
+    if MaxAvail < NewBytes then
+    begin
+      StatusMsg := '[ Out of memory ]';
+      EnsureLineCap := False;
+      Exit;
+    end;
+  end;
+
+  GetMem(NewLines, NewBytes);
+  if LineCap > 0 then
+  begin
+{$ifdef FPC}
+    OldBytes := LongInt(LineCap) * SizeOf(PString);
+{$else}
+    OldBytes := LineCap * SizeOf(PString);
+{$endif}
+    Move(Lines^, NewLines^, OldBytes);
+    FreeMem(Lines, OldBytes);
+  end;
+  for I := LineCap + 1 to NewCap do
+    NewLines^[I] := nil;
+  Lines := NewLines;
+  LineCap := NewCap;
+  EnsureLineCap := True;
 end;
 
 function CommitCurLine: Boolean;
@@ -77,10 +133,15 @@ begin
     CommitCurLine := True;
     Exit;
   end;
+  if not EnsureLineCap(CurRow) then
+  begin
+    CommitCurLine := False;
+    Exit;
+  end;
 
   if CurLine = '' then
   begin
-    FreeStr(Lines[CurRow]);
+    FreeStr(Lines^[CurRow]);
     CurLineDirty := False;
     CommitCurLine := True;
     Exit;
@@ -92,8 +153,8 @@ begin
     Exit;
   end;
 
-  FreeStr(Lines[CurRow]);
-  Lines[CurRow] := NewP;
+  FreeStr(Lines^[CurRow]);
+  Lines^[CurRow] := NewP;
   CurLineDirty := False;
   CommitCurLine := True;
 end;
@@ -122,8 +183,10 @@ procedure InitBuffer;
 var
   I: Integer;
 begin
-  for I := 1 to MaxLines do
-    Lines[I] := nil;
+  if Lines <> nil then
+    for I := 1 to LineCap do
+      Lines^[I] := nil;
+  EnsureLineCap(1);
   TotalLines := 1;
   CurRow := 1;
   CurCol := 1;
@@ -140,8 +203,19 @@ procedure FreeAllLines;
 var
   I: Integer;
 begin
-  for I := 1 to MaxLines do
-    FreeStr(Lines[I]);
+  if Lines <> nil then
+  begin
+    for I := 1 to TotalLines do
+      if I <= LineCap then
+        FreeStr(Lines^[I]);
+{$ifdef FPC}
+    FreeMem(Lines, LongInt(LineCap) * SizeOf(PString));
+{$else}
+    FreeMem(Lines, LineCap * SizeOf(PString));
+{$endif}
+    Lines := nil;
+    LineCap := 0;
+  end;
   TotalLines := 1;
   CurRow := 1;
   CurCol := 1;
@@ -201,15 +275,15 @@ begin
     Exit;
   end;
 
-  if Lines[CurRow - 1] <> nil then
-    Merged := Lines[CurRow - 1]^ + CurLine
+  if Lines^[CurRow - 1] <> nil then
+    Merged := Lines^[CurRow - 1]^ + CurLine
   else
     Merged := CurLine;
 
-  FreeStr(Lines[CurRow]);
+  FreeStr(Lines^[CurRow]);
   for I := CurRow to TotalLines - 1 do
-    Lines[I] := Lines[I + 1];
-  Lines[TotalLines] := nil;
+    Lines^[I] := Lines^[I + 1];
+  Lines^[TotalLines] := nil;
   Dec(TotalLines);
 
   Dec(CurRow);
@@ -242,8 +316,8 @@ begin
     Exit;
   end;
 
-  if Lines[CurRow + 1] <> nil then
-    NextText := Lines[CurRow + 1]^
+  if Lines^[CurRow + 1] <> nil then
+    NextText := Lines^[CurRow + 1]^
   else
     NextText := '';
 
@@ -257,10 +331,10 @@ begin
   CurLine := CurLine + NextText;
   CurLineDirty := True;
 
-  FreeStr(Lines[CurRow + 1]);
+  FreeStr(Lines^[CurRow + 1]);
   for I := CurRow + 1 to TotalLines - 1 do
-    Lines[I] := Lines[I + 1];
-  Lines[TotalLines] := nil;
+    Lines^[I] := Lines^[I + 1];
+  Lines^[TotalLines] := nil;
   Dec(TotalLines);
 
   Modified := True;
@@ -274,9 +348,8 @@ var
   HeadP: PString;
   I: Integer;
 begin
-  if TotalLines >= MaxLines then
+  if not EnsureLineCap(TotalLines + 1) then
   begin
-    StatusMsg := '[ Max lines reached ]';
     SplitLine := False;
     Exit;
   end;
@@ -293,15 +366,15 @@ begin
     Exit;
   end;
 
-  FreeStr(Lines[CurRow]);
-  Lines[CurRow] := HeadP;
+  FreeStr(Lines^[CurRow]);
+  Lines^[CurRow] := HeadP;
 
   for I := TotalLines downto CurRow + 1 do
-    Lines[I + 1] := Lines[I];
+    Lines^[I + 1] := Lines^[I];
   Inc(TotalLines);
 
   Inc(CurRow);
-  Lines[CurRow] := nil;
+  Lines^[CurRow] := nil;
   CurLine := Tail;
   CurLineDirty := (Tail <> '');
   CurCol := 1;
@@ -318,17 +391,17 @@ begin
 
   if TotalLines = 1 then
   begin
-    FreeStr(Lines[1]);
+    FreeStr(Lines^[1]);
     CurLine := '';
     CurLineDirty := False;
     CurCol := 1;
   end
   else
   begin
-    FreeStr(Lines[CurRow]);
+    FreeStr(Lines^[CurRow]);
     for I := CurRow to TotalLines - 1 do
-      Lines[I] := Lines[I + 1];
-    Lines[TotalLines] := nil;
+      Lines^[I] := Lines^[I + 1];
+    Lines^[TotalLines] := nil;
     Dec(TotalLines);
     if CurRow > TotalLines then
       CurRow := TotalLines;
@@ -349,9 +422,8 @@ begin
     UncutLine := False;
     Exit;
   end;
-  if TotalLines >= MaxLines then
+  if not EnsureLineCap(TotalLines + 1) then
   begin
-    StatusMsg := '[ Max lines reached ]';
     UncutLine := False;
     Exit;
   end;
@@ -367,8 +439,8 @@ begin
   end;
 
   for I := TotalLines downto CurRow do
-    Lines[I + 1] := Lines[I];
-  Lines[CurRow] := P;
+    Lines^[I + 1] := Lines^[I];
+  Lines^[CurRow] := P;
   Inc(TotalLines);
 
   Inc(CurRow);

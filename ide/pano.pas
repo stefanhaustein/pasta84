@@ -4,15 +4,15 @@ program Pano;
 
 {$ifdef FPC}
 {$mode tp}
-uses Crt;
+uses Crt, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$endif}
 
 {$i ide_proto.inc}
 
 const
-  MaxLines   = 1000;
-  ViewTop    = 2;
-  HorizStep  = 20;
+  InitLineCap = 64;
+  ViewTop     = 2;
+  HorizStep   = 20;
 
 {$ifdef FPC}
   ErrFileNotFound = 2;
@@ -42,17 +42,22 @@ const
   evEsc     = 18;
   evCancel  = 19;
   evCompile = 20;
-  evRun     = 21;
+  evRun      = 21;
+  evOpen     = 22;
+  evMainFile = 23;
 
 type
   PString = ^String;
+  TLineArray = array[1..1] of PString;
+  PLineArray = ^TLineArray;
 
 var
   ScrCols, ScrRows, VisCols: Integer;
   ViewRows, HalfPage: Integer;
-  StatusRow: Integer;
-  Lines: array[1..MaxLines] of PString;
-  FileName: TFileName;
+  TabRow, StatusRow: Integer;
+  Lines: PLineArray;
+  LineCap: Integer;
+  FileName, MainFile: TFileName;
   CurLine: String;
   CurLineDirty: Boolean;
   CutLine: String;
@@ -70,7 +75,7 @@ var
 {$ifdef FPC}
 function MaxAvail: LongInt;
 begin
-  MaxAvail := 65536;
+  MaxAvail := 10000000;
 end;
 
 procedure DefragMem;
@@ -95,6 +100,7 @@ begin
     #8:   DecodeCommonKey := evBacksp;
     #9:   DecodeCommonKey := evTab;
     #11:  DecodeCommonKey := evCut;
+    #12:  DecodeCommonKey := evOpen;
     #13:  DecodeCommonKey := evEnter;
     #15:  DecodeCommonKey := evWrite;
     #21:  DecodeCommonKey := evUncut;
@@ -153,7 +159,25 @@ end;
 function UpdateLayout: Boolean;
 var
   NewCols, NewRows: Integer;
+{$ifdef FPC}{$ifdef UNIX}
+  WS: TWinSize;
+{$endif}{$endif}
 begin
+{$ifdef FPC}{$ifdef UNIX}
+  if FpIOCtl(1, TIOCGWINSZ, Addr(WS)) = 0 then
+  begin
+    if (WS.ws_col > 0) and (WS.ws_row > 0) then
+    begin
+      if (WS.ws_col <> ScreenWidth) or (WS.ws_row <> ScreenHeight) then
+      begin
+        ScreenWidth := WS.ws_col;
+        ScreenHeight := WS.ws_row;
+        if (WS.ws_col <= 255) and (WS.ws_row <= 255) then
+          Window(1, 1, WS.ws_col, WS.ws_row);
+      end;
+    end;
+  end;
+{$endif}{$endif}
   NewCols := ScreenWidth;
   NewRows := ScreenHeight;
   if NewCols < 20 then NewCols := 20;
@@ -166,24 +190,28 @@ begin
   ScrCols := NewCols;
   ScrRows := NewRows;
   VisCols := ScrCols - 1;
-  ViewRows := ScrRows - 2;
+  ViewRows := ScrRows - 3;
   HalfPage := ViewRows div 2;
   if HalfPage < 1 then HalfPage := 1;
+  TabRow := ScrRows - 1;
   StatusRow := ScrRows;
   UpdateLayout := True;
 end;
 
 procedure HandleEvent(Ev: Integer; Ch: Char);
 var
-  NeedViewport, NeedRow, Joined, Ok, PrevErr: Boolean;
+  NeedViewport, NeedRow, Joined, Ok, PrevErr, PrevMod: Boolean;
   Spaces, K, Step, Target, NextEv: Integer;
   PrevStatus: TStatusMsg;
+  PrevFile: TFileName;
 begin
   if Ev = evNone then Exit;
   NeedViewport := False;
   NeedRow := False;
   PrevStatus := StatusMsg;
   PrevErr := StatusError;
+  PrevFile := FileName;
+  PrevMod := Modified;
 
   case Ev of
     evUp:
@@ -257,10 +285,15 @@ begin
         NeedViewport := True;
     evWrite:
       DoWriteOut;
+    evOpen:
+      if DoOpenFile then
+        NeedViewport := True;
     evCompile:
       if HasIdeRunner then DoIdeAction('C');
     evRun:
       if HasIdeRunner then DoIdeAction('R');
+    evMainFile:
+      if HasIdeRunner then DoMainFile;
     evEsc:
       begin
         NextEv := RunMenu(0);
@@ -297,15 +330,18 @@ begin
     DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
   if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
     DrawStatus;
+  if (FileName <> PrevFile) or (Modified <> PrevMod) then
+    DrawTabBar
+  else if not KeyPressed then
+    DrawTabPos
+  else
+    HdrPosDirty := True;
   if not KeyPressed then
   begin
-    DrawStatusPos;
     SetEditorColors;
     PlaceCursor;
     CursorOn;
-  end
-  else
-    HdrPosDirty := True;
+  end;
 end;
 
 procedure InitEditor;
@@ -314,8 +350,11 @@ begin
   ScrRows := 0;
   UpdateLayout;
 
+  Lines := nil;
+  LineCap := 0;
   InitBuffer;
   FileName := '';
+  MainFile := '';
   Running := True;
   StatusMsg := '';
   StatusError := False;
@@ -331,6 +370,9 @@ var
   Ch: Char;
 
 begin
+{$ifdef FPC}{$ifdef UNIX}
+  Write(#27'[?1049h');
+{$endif}{$endif}
   InitEditor;
   DrawAll;
   IdleTicks := 0;
@@ -341,7 +383,7 @@ begin
       if HdrPosDirty then
       begin
         CursorOff;
-        DrawStatusPos;
+        DrawTabPos;
         SetEditorColors;
         PlaceCursor;
         CursorOn;
@@ -367,4 +409,7 @@ begin
   TextBackground(Black);
   ClrScr;
   CursorOn;
+{$ifdef FPC}{$ifdef UNIX}
+  Write(#27'[?1049l');
+{$endif}{$endif}
 end.

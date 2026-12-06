@@ -85,7 +85,8 @@ end;
 
 procedure DrawHeaderBar(ActiveMenu: Integer);
 var
-  BarW, Gap: Integer;
+  BarW, Gap, MaxRight: Integer;
+  RightS: String;
 begin
   BarW := MenuBarWidth;
   GotoXY(1, 1);
@@ -95,14 +96,31 @@ begin
   if HasIdeRunner then
     WriteMenuTitle(3, ActiveMenu, ' Run ');
   SetChromeColors;
-  if VisCols - BarW >= 10 then
+
+  if MainFile <> '' then
+    RightS := 'Main: ' + MainFile
+  else
+    RightS := 'Esc:Menu';
+
+  MaxRight := VisCols - BarW - 1;
+  if MaxRight < 0 then MaxRight := 0;
+  if Length(RightS) > MaxRight then
+    RightS := Copy(RightS, 1, MaxRight);
+
+  if (Length(RightS) > 0) and (VisCols - BarW >= Length(RightS) + 1) then
   begin
-    Gap := ScrCols - BarW - 9;
+    Gap := VisCols - BarW - Length(RightS);
     WriteSpaces(Gap);
-    Write('Esc:Menu ');
-  end
+    Write(RightS);
+  end;
+{$ifdef FPC}
+  ClrEol;
+{$else}
+  if (Length(RightS) > 0) and (VisCols - BarW >= Length(RightS) + 1) then
+    WriteSpaces(1)
   else
     WriteSpaces(ScrCols - BarW);
+{$endif}
   SetBarColors;
 end;
 
@@ -111,32 +129,16 @@ begin
   DrawHeaderBar(-1);
 end;
 
-procedure DrawStatus;
+procedure DrawTabBar;
 var
   RightWidth, LeftLen, MaxLeftLen, Gap: Integer;
   LeftText: String;
 begin
-  GotoXY(1, StatusRow);
-  if StatusError then
-  begin
-    SetErrorColors;
-    if Length(StatusMsg) > VisCols then
-      Write(Copy(StatusMsg, 1, VisCols))
-    else
-      Write(StatusMsg);
-    ClrEol;
-    LastRightWidth := 0;
-    HdrPosDirty := False;
-    Exit;
-  end;
-
   RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
   if Modified then
     Inc(RightWidth, 2);
 
-  if StatusMsg <> '' then
-    LeftText := StatusMsg
-  else if FileName <> '' then
+  if FileName <> '' then
     LeftText := FileName
   else
     LeftText := '[New Buffer]';
@@ -150,7 +152,8 @@ begin
   Gap := VisCols - 2 - LeftLen - RightWidth;
   if Gap < 1 then Gap := 1;
 
-  SetBarColors;
+  GotoXY(1, TabRow);
+  SetChromeColors;
   Write(' ');
   if Length(LeftText) > LeftLen then
     Write(Copy(LeftText, 1, LeftLen))
@@ -161,25 +164,24 @@ begin
     Write('* ');
   Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
   ClrEol;
+  SetBarColors;
   LastRightWidth := RightWidth;
   HdrPosDirty := False;
 end;
 
-procedure DrawStatusPos;
+procedure DrawTabPos;
 var
   RightWidth, LeftLen, Span: Integer;
 begin
-  if StatusError or (LastRightWidth <= 0) then
+  if LastRightWidth <= 0 then
   begin
-    DrawStatus;
+    DrawTabBar;
     Exit;
   end;
   RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
   if Modified then
     Inc(RightWidth, 2);
-  if StatusMsg <> '' then
-    LeftLen := Length(StatusMsg)
-  else if FileName <> '' then
+  if FileName <> '' then
     LeftLen := Length(FileName)
   else
     LeftLen := 12;
@@ -188,18 +190,33 @@ begin
     Span := LastRightWidth;
   if 3 + LeftLen + Span > VisCols then
   begin
-    DrawStatus;
+    DrawTabBar;
     Exit;
   end;
-  GotoXY(VisCols - Span, StatusRow);
-  SetBarColors;
+  GotoXY(VisCols - Span, TabRow);
+  SetChromeColors;
   WriteSpaces(Span - RightWidth);
   if Modified then
     Write('* ');
   Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
   ClrEol;
+  SetBarColors;
   LastRightWidth := RightWidth;
   HdrPosDirty := False;
+end;
+
+procedure DrawStatus;
+begin
+  GotoXY(1, StatusRow);
+  if StatusError then
+    SetErrorColors
+  else
+    SetBarColors;
+  if Length(StatusMsg) > VisCols then
+    Write(Copy(StatusMsg, 1, VisCols))
+  else
+    Write(StatusMsg);
+  ClrEol;
 end;
 
 procedure WriteSlice(var S: String);
@@ -222,8 +239,8 @@ begin
   SetEditorColors;
   if FileRow = CurRow then
     WriteSlice(CurLine)
-  else if (FileRow >= 1) and (FileRow <= TotalLines) and (Lines[FileRow] <> nil) then
-    WriteSlice(Lines[FileRow]^);
+  else if (FileRow >= 1) and (FileRow <= TotalLines) and (Lines <> nil) and (Lines^[FileRow] <> nil) then
+    WriteSlice(Lines^[FileRow]^);
   ClrEol;
 end;
 
@@ -253,6 +270,7 @@ begin
   CursorOff;
   DrawHeader;
   DrawViewport;
+  DrawTabBar;
   DrawStatus;
   SetEditorColors;
   PlaceCursor;
@@ -262,7 +280,8 @@ end;
 function GetMenuStr(Idx: Integer): String;
 begin
   case Idx of
-    0: GetMenuStr := Chr(evWrite)   + 'Write Out (^O)|' +
+    0: GetMenuStr := Chr(evOpen)    + 'Open...   (^L)|' +
+                     Chr(evWrite)   + 'Write Out (^O)|' +
                      Chr(evExit)    + 'Exit      (^X)';
     1: GetMenuStr := Chr(evCut)     + 'Cut Line  (^K)|' +
                      Chr(evUncut)   + 'Uncut     (^U)|' +
@@ -271,8 +290,9 @@ begin
                      Chr(evEnd)     + 'End Ln    (^E)|' +
                      Chr(evPgUp)    + 'Prev Page (^Y)|' +
                      Chr(evPgDn)    + 'Next Page (^V)';
-    3: GetMenuStr := Chr(evCompile) + 'Build     (^B)|' +
-                     Chr(evRun)     + 'Run       (^R)';
+    3: GetMenuStr := Chr(evCompile)  + 'Build     (^B)|' +
+                     Chr(evRun)      + 'Run       (^R)|' +
+                     Chr(evMainFile) + 'Main File...';
   else
     GetMenuStr := '';
   end;
@@ -627,6 +647,193 @@ begin
   CursorOn;
   PromptBox := Res;
 end;
+
+{$ifdef FPC}
+function OpenFileBox(var OutName: TFileName): Boolean;
+const
+  MaxDirEntries = 128;
+var
+  Entries: array[0..127] of String[32];
+  Count, W, H, X, Y, ListRows, Sel, TopIdx, I, Ev: Integer;
+  CurDir, DirName: String;
+  Ch, UpCh: Char;
+  Res: Boolean;
+
+  procedure LoadEntries;
+  var
+    SR: SearchRec;
+  begin
+    Count := 0;
+    GetDir(0, CurDir);
+    FindFirst('*', Directory, SR);
+    while (DosError = 0) and (Count < MaxDirEntries) do
+    begin
+      if ((SR.Attr and Directory) <> 0) and (SR.Name <> '.') then
+      begin
+        Entries[Count] := Copy(SR.Name, 1, 31) + '/';
+        Inc(Count);
+      end;
+      FindNext(SR);
+    end;
+    FindClose(SR);
+
+    FindFirst('*', AnyFile, SR);
+    while (DosError = 0) and (Count < MaxDirEntries) do
+    begin
+      if (SR.Attr and Directory) = 0 then
+      begin
+        Entries[Count] := Copy(SR.Name, 1, 32);
+        Inc(Count);
+      end;
+      FindNext(SR);
+    end;
+    FindClose(SR);
+  end;
+
+  procedure DrawList;
+  var
+    R, Idx, MaxNameW: Integer;
+    LineS, PathS: String;
+  begin
+    CursorOff;
+    MaxNameW := W - 4;
+    if MaxNameW < 4 then MaxNameW := 4;
+
+    PathS := CurDir;
+    if Length(PathS) > MaxNameW then
+      PathS := '...' + Copy(PathS, Length(PathS) - MaxNameW + 4, MaxNameW - 3);
+    GotoXY(X + 2, Y + 1);
+    SetChromeColors;
+    Write(PathS);
+    WriteSpaces(MaxNameW - Length(PathS));
+
+    for R := 0 to ListRows - 1 do
+    begin
+      Idx := TopIdx + R;
+      GotoXY(X + 2, Y + 2 + R);
+      if (Idx < Count) and (Idx = Sel) then
+        SetBarColors
+      else
+        SetChromeColors;
+      if Idx < Count then
+      begin
+        LineS := Copy(Entries[Idx], 1, MaxNameW);
+        Write(LineS);
+        WriteSpaces(MaxNameW - Length(LineS));
+      end
+      else
+        WriteSpaces(MaxNameW);
+    end;
+
+    GotoXY(X + 2, Y + H - 1);
+    SetChromeColors;
+    if W >= 26 then
+      Write('Enter:Open  Esc:Cancel');
+  end;
+
+begin
+  W := 44;
+  H := 15;
+  DrawBox(W, H, 'Open File', X, Y);
+  ListRows := H - 3;
+  if ListRows < 1 then ListRows := 1;
+
+  LoadEntries;
+  Sel := 0;
+  TopIdx := 0;
+  DrawList;
+
+  Res := False;
+  while True do
+  begin
+    Ev := ReadKeyEvent(Ch);
+    if (Ev = evEsc) or (Ev = evCancel) then
+      Break
+    else if (Ev = evUp) and (Sel > 0) then
+    begin
+      Dec(Sel);
+      if Sel < TopIdx then TopIdx := Sel;
+      DrawList;
+    end
+    else if (Ev = evDown) and (Sel < Count - 1) then
+    begin
+      Inc(Sel);
+      if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
+      DrawList;
+    end
+    else if (Ev = evPgUp) and (Sel > 0) then
+    begin
+      Dec(Sel, ListRows);
+      if Sel < 0 then Sel := 0;
+      if Sel < TopIdx then TopIdx := Sel;
+      DrawList;
+    end
+    else if (Ev = evPgDn) and (Sel < Count - 1) then
+    begin
+      Inc(Sel, ListRows);
+      if Sel >= Count then Sel := Count - 1;
+      if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
+      DrawList;
+    end
+    else if (Ev = evHome) and (Count > 0) then
+    begin
+      Sel := 0;
+      TopIdx := 0;
+      DrawList;
+    end
+    else if (Ev = evEnd) and (Count > 0) then
+    begin
+      Sel := Count - 1;
+      if Count > ListRows then TopIdx := Count - ListRows else TopIdx := 0;
+      DrawList;
+    end
+    else if Ev = evChar then
+    begin
+      UpCh := UpCase(Ch);
+      for I := 1 to Count do
+      begin
+        if UpCase(Entries[(Sel + I) mod Count][1]) = UpCh then
+        begin
+          Sel := (Sel + I) mod Count;
+          if Sel < TopIdx then TopIdx := Sel
+          else if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
+          DrawList;
+          Break;
+        end;
+      end;
+    end
+    else if (Ev = evEnter) and (Count > 0) then
+    begin
+      if Entries[Sel][Length(Entries[Sel])] = '/' then
+      begin
+        DirName := Copy(Entries[Sel], 1, Length(Entries[Sel]) - 1);
+        {$I-}
+        ChDir(DirName);
+        {$I+}
+        if IOResult = 0 then
+        begin
+          LoadEntries;
+          Sel := 0;
+          TopIdx := 0;
+          DrawList;
+        end;
+      end
+      else
+      begin
+        OutName := Copy(Entries[Sel], 1, 64);
+        Res := True;
+        Break;
+      end;
+    end;
+  end;
+
+  RestoreBox(Y, H);
+  SetEditorColors;
+  PlaceCursor;
+  CursorOn;
+  OpenFileBox := Res;
+end;
+{$endif}
 
 function EnsureVisible: Boolean;
 var
