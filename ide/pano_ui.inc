@@ -284,9 +284,11 @@ begin
                      Chr(evWrite)   + 'Save      (^O)|' +
                      Chr(evSaveAs)  + 'Save As...    |' +
                      Chr(evExit)    + 'Exit      (^X)';
-    1: GetMenuStr := Chr(evCut)     + 'Cut Line  (^K)|' +
-                     Chr(evUncut)   + 'Uncut     (^U)|' +
-                     Chr(evDel)     + 'Del Char  (^D)';
+    1: GetMenuStr := Chr(evCut)      + 'Cut Line  (^K)|' +
+                     Chr(evUncut)    + 'Uncut     (^U)|' +
+                     Chr(evDel)      + 'Del Char  (^D)|' +
+                     Chr(evFind)     + 'Find/Repl (^W)|' +
+                     Chr(evFindNext) + 'Find Next (^N)';
     2: GetMenuStr := Chr(evGoto)    + 'Goto Line (^G)|' +
                      Chr(evHome)    + 'Begin Ln  (^A)|' +
                      Chr(evEnd)     + 'End Ln    (^E)|' +
@@ -581,11 +583,34 @@ begin
   ConfirmBox := Res;
 end;
 
-function PromptBox(Title, LabelText: String; var Value: TFileName): Boolean;
+function PromptBoxEx(Title, LabelText, OkBtn, AltBtn: String; var Value: TFileName): Integer;
 var
-  W, H, X, Y, FieldW, VisStart, Ev: Integer;
+  W, H, X, Y, FieldW, VisStart, Ev, Btn, BtnCount, Res: Integer;
   Ch: Char;
-  Res: Boolean;
+
+  procedure DrawButtons;
+  begin
+    GotoXY(X + 2, Y + 3);
+    if AltBtn = '' then
+    begin
+      SetChromeColors;
+      if W >= 24 then
+        Write('Enter:OK  Esc:Cancel');
+      Exit;
+    end;
+    if Btn = 0 then SetBarColors else SetChromeColors;
+    Write(' ', OkBtn, ' ');
+    SetChromeColors;
+    Write('  ');
+    if Btn = 1 then SetBarColors else SetChromeColors;
+    Write(' ', AltBtn, ' ');
+    SetChromeColors;
+    Write('  ');
+    if Btn = 2 then SetBarColors else SetChromeColors;
+    Write(' Cancel ');
+    SetChromeColors;
+  end;
+
 begin
   W := 48;
   H := 5;
@@ -597,14 +622,13 @@ begin
   SetChromeColors;
   Write(LabelText);
 
-  GotoXY(X + 2, Y + 3);
-  SetChromeColors;
-  if W >= 24 then
-    Write('Enter:OK  Esc:Cancel');
+  Btn := 0;
+  if AltBtn = '' then BtnCount := 1 else BtnCount := 3;
+  DrawButtons;
 
   FieldW := W - 4;
   if FieldW < 4 then FieldW := 4;
-  Res := False;
+  Res := 0;
 
   while True do
   begin
@@ -623,12 +647,19 @@ begin
     Ev := ReadKeyEvent(Ch);
     if (Ev = evEsc) or (Ev = evExit) or (Ev = evCancel) then
     begin
-      Res := False;
+      Res := 0;
       Break;
+    end
+    else if (Ev = evTab) and (BtnCount > 1) then
+    begin
+      Btn := (Btn + 1) mod BtnCount;
+      DrawButtons;
     end
     else if Ev = evEnter then
     begin
-      Res := True;
+      if Btn = 0 then Res := 1
+      else if Btn = 1 then Res := 2
+      else Res := 0;
       Break;
     end
     else if Ev = evBacksp then
@@ -647,7 +678,12 @@ begin
   SetEditorColors;
   PlaceCursor;
   CursorOn;
-  PromptBox := Res;
+  PromptBoxEx := Res;
+end;
+
+function PromptBox(Title, LabelText: String; var Value: TFileName): Boolean;
+begin
+  PromptBox := PromptBoxEx(Title, LabelText, 'OK', '', Value) = 1;
 end;
 
 {$ifdef FPC}

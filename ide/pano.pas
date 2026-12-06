@@ -47,6 +47,8 @@ const
   evMainFile = 23;
   evSaveAs   = 24;
   evGoto     = 25;
+  evFind     = 26;
+  evFindNext = 27;
 
 type
   PString = ^String;
@@ -60,6 +62,7 @@ var
   Lines: PLineArray;
   LineCap: Integer;
   FileName, MainFile: TFileName;
+  SearchStr, ReplaceStr: TFileName;
   CurLine: String;
   CurLineDirty: Boolean;
   CutLine: String;
@@ -105,9 +108,11 @@ begin
     #11:  DecodeCommonKey := evCut;
     #12:  DecodeCommonKey := evOpen;
     #13:  DecodeCommonKey := evEnter;
+    #14:  DecodeCommonKey := evFindNext;
     #15:  DecodeCommonKey := evWrite;
     #21:  DecodeCommonKey := evUncut;
     #22:  DecodeCommonKey := evPgDn;
+    #23:  DecodeCommonKey := evFind;
     #24:  DecodeCommonKey := evExit;
     #25:  DecodeCommonKey := evPgUp;
     #31:  DecodeCommonKey := evGoto;
@@ -139,6 +144,7 @@ begin
         #80: Ev := evDown;
         #81: Ev := evPgDn;
         #83: Ev := evDel;
+        #61: Ev := evFindNext;
         #68: Ev := evEsc;
       else
         Ev := evNone;
@@ -302,6 +308,10 @@ begin
       if HasIdeRunner then DoMainFile;
     evGoto:
       DoGotoLine;
+    evFind:
+      DoFind;
+    evFindNext:
+      DoFindNext;
     evEsc:
       begin
         NextEv := RunMenu(0);
@@ -363,6 +373,8 @@ begin
   InitBuffer;
   FileName := '';
   MainFile := '';
+  SearchStr := '';
+  ReplaceStr := '';
   Running := True;
   StatusMsg := '';
   StatusError := False;

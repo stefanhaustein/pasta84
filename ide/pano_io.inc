@@ -356,6 +356,221 @@ begin
   GotoPos(Target, 1);
 end;
 
+function FindMatch(StartRow, StartCol: Integer; Wrap: Boolean;
+                   var OutRow, OutCol: Integer): Boolean;
+var
+  Row, Col, P, EndRow: Integer;
+  RowS: String;
+
+  function CheckRow(R, C: Integer): Boolean;
+  begin
+    if R = CurRow then
+      RowS := CurLine
+    else if (Lines <> nil) and (Lines^[R] <> nil) then
+      RowS := Lines^[R]^
+    else
+      RowS := '';
+    if C < 1 then C := 1;
+    if C <= Length(RowS) - Length(SearchStr) + 1 then
+    begin
+      if C = 1 then
+        P := Pos(SearchStr, RowS)
+      else
+      begin
+        P := Pos(SearchStr, Copy(RowS, C, Length(RowS) - C + 1));
+        if P > 0 then P := C + P - 1;
+      end;
+      if P > 0 then
+      begin
+        OutRow := R;
+        OutCol := P;
+        CheckRow := True;
+        Exit;
+      end;
+    end;
+    CheckRow := False;
+  end;
+
+begin
+  FindMatch := False;
+  if (SearchStr = '') or (TotalLines < 1) then Exit;
+  if StartRow < 1 then StartRow := 1;
+  if StartRow > TotalLines then StartRow := TotalLines;
+
+  for Row := StartRow to TotalLines do
+  begin
+    if Row = StartRow then Col := StartCol else Col := 1;
+    if CheckRow(Row, Col) then
+    begin
+      FindMatch := True;
+      Exit;
+    end;
+  end;
+
+  if Wrap then
+  begin
+    EndRow := StartRow;
+    for Row := 1 to EndRow do
+      if CheckRow(Row, 1) then
+      begin
+        FindMatch := True;
+        Exit;
+      end;
+  end;
+end;
+
+procedure RunReplaceLoop(MR, MC: Integer);
+var
+  Count, Ev, NextCol: Integer;
+  All, DoRep: Boolean;
+  Ch, UpCh: Char;
+  NumS: String[8];
+begin
+  Count := 0;
+  All := False;
+  while True do
+  begin
+    GotoPos(MR, MC);
+    if EnsureVisible then
+      DrawViewport;
+    DrawTabBar;
+
+    if not All then
+    begin
+      CursorOff;
+      GotoXY(1, StatusRow);
+      SetChromeColors;
+      Write('Replace? (Y)es (N)o (A)ll (Esc)');
+      ClrEol;
+      SetEditorColors;
+      PlaceCursor;
+      CursorOn;
+
+      DoRep := False;
+      while True do
+      begin
+        Ev := ReadKeyEvent(Ch);
+        if (Ev = evEsc) or (Ev = evCancel) then
+        begin
+          Str(Count, NumS);
+          StatusError := False;
+          StatusMsg := '[ Replaced ' + NumS + ' ]';
+          Exit;
+        end
+        else if Ev = evChar then
+        begin
+          UpCh := UpCase(Ch);
+          if UpCh = 'Y' then begin DoRep := True; Break; end
+          else if UpCh = 'N' then begin DoRep := False; Break; end
+          else if UpCh = 'A' then begin All := True; DoRep := True; Break; end
+          else if UpCh = 'C' then
+          begin
+            Str(Count, NumS);
+            StatusError := False;
+            StatusMsg := '[ Replaced ' + NumS + ' ]';
+            Exit;
+          end;
+        end;
+      end;
+    end
+    else
+      DoRep := True;
+
+    if DoRep then
+    begin
+      if Length(CurLine) - Length(SearchStr) + Length(ReplaceStr) > 255 then
+      begin
+        StatusError := True;
+        StatusMsg := '[ Line would exceed 255 chars ]';
+        Exit;
+      end;
+      Delete(CurLine, MC, Length(SearchStr));
+      Insert(ReplaceStr, CurLine, MC);
+      CurLineDirty := True;
+      Modified := True;
+      Inc(Count);
+      CursorOff;
+      DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
+      NextCol := MC + Length(ReplaceStr);
+    end
+    else
+      NextCol := MC + 1;
+
+    if not FindMatch(MR, NextCol, False, MR, MC) then
+      Break;
+  end;
+
+  Str(Count, NumS);
+  StatusError := False;
+  StatusMsg := '[ Replaced ' + NumS + ' ]';
+end;
+
+procedure DoFind;
+var
+  Btn, MR, MC: Integer;
+  WantReplace: Boolean;
+begin
+  Btn := PromptBoxEx('Find', 'Search for:', 'Find', 'Replace', SearchStr);
+  if Btn = 0 then
+  begin
+    StatusMsg := '[ Cancelled ]';
+    Exit;
+  end;
+
+  WantReplace := (Btn = 2);
+
+  if SearchStr = '' then Exit;
+
+  if not FindMatch(CurRow, CurCol + 1, not WantReplace, MR, MC) then
+  begin
+    if WantReplace and FindMatch(CurRow, CurCol, False, MR, MC) then
+    begin
+      { matched right at cursor }
+    end
+    else
+    begin
+      StatusError := True;
+      StatusMsg := '[ Not found ]';
+      Exit;
+    end;
+  end;
+
+  StatusError := False;
+  if not WantReplace then
+  begin
+    StatusMsg := '';
+    GotoPos(MR, MC);
+    Exit;
+  end;
+
+  if not PromptBox('Replace', 'Replace with:', ReplaceStr) then
+  begin
+    StatusMsg := '[ Cancelled ]';
+    Exit;
+  end;
+  RunReplaceLoop(MR, MC);
+end;
+
+procedure DoFindNext;
+var
+  MR, MC: Integer;
+begin
+  if SearchStr = '' then
+  begin
+    DoFind;
+    Exit;
+  end;
+  if not FindMatch(CurRow, CurCol + 1, True, MR, MC) then
+  begin
+    StatusError := True;
+    StatusMsg := '[ Not found ]';
+    Exit;
+  end;
+  StatusError := False;
+  StatusMsg := '';
+  GotoPos(MR, MC);
+end;
+
 procedure ResumeIdeState;
 var
   Req: TIdeRequest;
