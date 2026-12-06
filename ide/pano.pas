@@ -46,6 +46,7 @@ const
   evOpen     = 22;
   evMainFile = 23;
   evSaveAs   = 24;
+  evGoto     = 25;
 
 type
   PString = ^String;
@@ -98,6 +99,7 @@ begin
     #3:   DecodeCommonKey := evCancel;
     #4:   DecodeCommonKey := evDel;
     #5:   DecodeCommonKey := evEnd;
+    #7:   DecodeCommonKey := evGoto;
     #8:   DecodeCommonKey := evBacksp;
     #9:   DecodeCommonKey := evTab;
     #11:  DecodeCommonKey := evCut;
@@ -108,6 +110,7 @@ begin
     #22:  DecodeCommonKey := evPgDn;
     #24:  DecodeCommonKey := evExit;
     #25:  DecodeCommonKey := evPgUp;
+    #31:  DecodeCommonKey := evGoto;
     #127: DecodeCommonKey := evBacksp;
   else
     if (Ch >= #32) and (Ch <= #126) then
@@ -297,6 +300,8 @@ begin
       if HasIdeRunner then DoIdeAction('R');
     evMainFile:
       if HasIdeRunner then DoMainFile;
+    evGoto:
+      DoGotoLine;
     evEsc:
       begin
         NextEv := RunMenu(0);

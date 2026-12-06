@@ -330,8 +330,30 @@ begin
   begin
     CurCol := C;
     ClampCol;
-    EnsureVisible;
   end;
+end;
+
+procedure DoGotoLine;
+var
+  NumS: TFileName;
+  Target, Code: Integer;
+begin
+  NumS := '';
+  if not PromptBox('Goto Line', 'Line number:', NumS) then
+  begin
+    StatusMsg := '[ Cancelled ]';
+    Exit;
+  end;
+  Val(TrimSpaces(NumS), Target, Code);
+  if (Code <> 0) or (Target < 1) then
+  begin
+    StatusError := True;
+    StatusMsg := '[ Invalid line number ]';
+    Exit;
+  end;
+  StatusError := False;
+  StatusMsg := '';
+  GotoPos(Target, 1);
 end;
 
 procedure ResumeIdeState;
@@ -361,6 +383,7 @@ begin
     end
     else
       GotoPos(Req.Row, Req.Col);
+    EnsureVisible;
 
     StatusError := True;
     if HasErr and (ErrMsg <> '') then
@@ -371,6 +394,7 @@ begin
   else if Req.Act = 'OK' then
   begin
     GotoPos(Req.Row, Req.Col);
+    EnsureVisible;
     StatusMsg := '[ Built ' + Req.OutBin + ' ]';
   end;
 end;

@@ -287,7 +287,8 @@ begin
     1: GetMenuStr := Chr(evCut)     + 'Cut Line  (^K)|' +
                      Chr(evUncut)   + 'Uncut     (^U)|' +
                      Chr(evDel)     + 'Del Char  (^D)';
-    2: GetMenuStr := Chr(evHome)    + 'Begin Ln  (^A)|' +
+    2: GetMenuStr := Chr(evGoto)    + 'Goto Line (^G)|' +
+                     Chr(evHome)    + 'Begin Ln  (^A)|' +
                      Chr(evEnd)     + 'End Ln    (^E)|' +
                      Chr(evPgUp)    + 'Prev Page (^Y)|' +
                      Chr(evPgDn)    + 'Next Page (^V)';
