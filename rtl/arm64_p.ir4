@@ -1,0 +1,5 @@
+\ arm64_p.ir4 - macOS ARM64-specific PASTA/80 helpers (scrchar)
+
+fn pas_scrchar ( x :i y :i -> :i )
+  x drop y drop 32
+end

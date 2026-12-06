@@ -2,6 +2,7 @@
 .DS_Store
 __pycache__/
 *.pyc
+*.i4o
 /pasta80
 /pasta80.bin
 /pasta80.exe
