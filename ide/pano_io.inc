@@ -136,55 +136,6 @@ begin
   end;
 end;
 
-function PromptLine(Prompt: String; var Value: TFileName): Boolean;
-var
-  Ch: Char;
-  Ev, MaxLen, VisStart, PromptLen: Integer;
-begin
-  PromptLen := Length(Prompt);
-  MaxLen := VisCols - 1 - PromptLen;
-  if MaxLen < 1 then MaxLen := 1;
-
-  while True do
-  begin
-    CursorOff;
-    GotoXY(1, StatusRow);
-    SetChromeColors;
-    Write(Prompt);
-    SetBarColors;
-    if Length(Value) > MaxLen then
-      VisStart := Length(Value) - MaxLen + 1
-    else
-      VisStart := 1;
-    Write(' ', Copy(Value, VisStart, MaxLen));
-    ClrEol;
-    GotoXY(PromptLen + 2 + (Length(Value) - VisStart + 1), StatusRow);
-    CursorOn;
-
-    Ev := ReadKeyEvent(Ch);
-    if (Ev = evEsc) or (Ev = evExit) or (Ev = evCancel) then
-    begin
-      PromptLine := False;
-      Exit;
-    end
-    else if Ev = evEnter then
-    begin
-      PromptLine := True;
-      Exit;
-    end
-    else if Ev = evBacksp then
-    begin
-      if Length(Value) > 0 then
-        Delete(Value, Length(Value), 1);
-    end
-    else if Ev = evChar then
-    begin
-      if Length(Value) < 64 then
-        Value := Value + Ch;
-    end;
-  end;
-end;
-
 function SaveFile(Name: TFileName): Boolean;
 var
   F: Text;
@@ -255,7 +206,7 @@ var
   Name: TFileName;
 begin
   Name := FileName;
-  if not PromptLine('File Name to Write:', Name) then
+  if not PromptBox('Save As', 'File name:', Name) then
   begin
     StatusMsg := '[ Cancelled ]';
     DoWriteOut := False;
@@ -394,8 +345,7 @@ end;
 
 procedure DoExit;
 var
-  Ch: Char;
-  Ev: Integer;
+  Ans: Integer;
 begin
   if not Modified then
   begin
@@ -403,33 +353,13 @@ begin
     Exit;
   end;
 
-  CursorOff;
-  GotoXY(1, StatusRow);
-  SetChromeColors;
-  Write('Save modified buffer? (Y/N/ESC)');
-  SetBarColors;
-  Write(' ');
-  ClrEol;
-  CursorOn;
-
-  while True do
+  Ans := ConfirmBox('Unsaved Changes', 'Save modified buffer?');
+  if Ans = 1 then
   begin
-    Ev := ReadKeyEvent(Ch);
-    if (Ev = evChar) and (UpCase(Ch) = 'Y') then
-    begin
-      if DoWriteOut then QuitEditor;
-      Exit;
-    end
-    else if (Ev = evChar) and (UpCase(Ch) = 'N') then
-    begin
-      QuitEditor;
-      Exit;
-    end
-    else if (Ev = evEsc) or (Ev = evCancel) or
-            ((Ev = evChar) and (UpCase(Ch) = 'C')) then
-    begin
-      StatusMsg := '[ Cancelled ]';
-      Exit;
-    end;
-  end;
+    if DoWriteOut then QuitEditor;
+  end
+  else if Ans = 0 then
+    QuitEditor
+  else
+    StatusMsg := '[ Cancelled ]';
 end;
