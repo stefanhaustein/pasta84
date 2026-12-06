@@ -48,6 +48,7 @@ const
   evGoto     = 25;
   evFind     = 26;
   evFindNext = 27;
+  evNew      = 28;
 
 type
   PString = ^String;
@@ -295,6 +296,9 @@ begin
         NeedViewport := True;
     evWrite:
       DoWriteOut;
+    evNew:
+      if DoNewFile then
+        NeedViewport := True;
     evSaveAs:
       DoSaveAs;
     evOpen:

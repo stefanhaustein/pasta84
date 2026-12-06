@@ -620,28 +620,78 @@ begin
   Running := False;
 end;
 
+function ConfirmDiscard: Boolean;
+var
+  Ans: Integer;
+  Name: TFileName;
+begin
+  if not Modified then
+  begin
+    ConfirmDiscard := True;
+    Exit;
+  end;
+
+  if FileName = '' then
+  begin
+    Name := '';
+    while True do
+    begin
+      Ans := PromptBoxEx('Unsaved Changes', 'Save as:', 'Save', 'Discard', Name);
+      if Ans = 0 then
+      begin
+        StatusMsg := '[ Cancelled ]';
+        ConfirmDiscard := False;
+        Exit;
+      end
+      else if Ans = 2 then
+      begin
+        ConfirmDiscard := True;
+        Exit;
+      end;
+      Name := TrimSpaces(Name);
+      if Name <> '' then
+      begin
+        ConfirmDiscard := SaveFile(Name);
+        Exit;
+      end;
+    end;
+  end;
+
+  Ans := ConfirmBox('Unsaved Changes', 'Save modified buffer?');
+  if Ans = 1 then
+    ConfirmDiscard := SaveFile(FileName)
+  else if Ans = 0 then
+    ConfirmDiscard := True
+  else
+  begin
+    StatusMsg := '[ Cancelled ]';
+    ConfirmDiscard := False;
+  end;
+end;
+
+function DoNewFile: Boolean;
+begin
+  if not ConfirmDiscard then
+  begin
+    DoNewFile := False;
+    Exit;
+  end;
+  FreeAllLines;
+  EnsureLineCap(1);
+  FileName := '';
+  StatusError := False;
+  StatusMsg := '';
+  DoNewFile := True;
+end;
+
 function DoOpenFile: Boolean;
 var
   Name: TFileName;
-  Ans: Integer;
 begin
-  if Modified then
+  if not ConfirmDiscard then
   begin
-    Ans := ConfirmBox('Unsaved Changes', 'Save modified buffer?');
-    if Ans = 1 then
-    begin
-      if not DoWriteOut then
-      begin
-        DoOpenFile := False;
-        Exit;
-      end;
-    end
-    else if Ans < 0 then
-    begin
-      StatusMsg := '[ Cancelled ]';
-      DoOpenFile := False;
-      Exit;
-    end;
+    DoOpenFile := False;
+    Exit;
   end;
 
   Name := FileName;
@@ -671,22 +721,7 @@ begin
 end;
 
 procedure DoExit;
-var
-  Ans: Integer;
 begin
-  if not Modified then
-  begin
+  if ConfirmDiscard then
     QuitEditor;
-    Exit;
-  end;
-
-  Ans := ConfirmBox('Unsaved Changes', 'Save modified buffer?');
-  if Ans = 1 then
-  begin
-    if DoWriteOut then QuitEditor;
-  end
-  else if Ans = 0 then
-    QuitEditor
-  else
-    StatusMsg := '[ Cancelled ]';
 end;

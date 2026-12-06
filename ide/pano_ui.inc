@@ -280,7 +280,8 @@ end;
 function GetMenuStr(Idx: Integer): String;
 begin
   case Idx of
-    0: GetMenuStr := Chr(evOpen)    + 'Open...   (^L)|' +
+    0: GetMenuStr := Chr(evNew)     + 'New           |' +
+                     Chr(evOpen)    + 'Open...   (^L)|' +
                      Chr(evWrite)   + 'Save      (^O)|' +
                      Chr(evSaveAs)  + 'Save As...    |' +
                      Chr(evExit)    + 'Exit      (^X)';

@@ -346,7 +346,7 @@ function SplitLine: Boolean;
 var
   Head, Tail: String;
   HeadP: PString;
-  I: Integer;
+  I, Indent: Integer;
 begin
   if not EnsureLineCap(TotalLines + 1) then
   begin
@@ -359,6 +359,15 @@ begin
     Tail := Copy(CurLine, CurCol, Length(CurLine) - CurCol + 1)
   else
     Tail := '';
+
+  Indent := 0;
+  while (Indent < Length(Head)) and (Head[Indent + 1] = ' ') do
+    Inc(Indent);
+  if Indent + Length(Tail) > 255 then
+    Indent := 255 - Length(Tail);
+  if Indent < 0 then Indent := 0;
+  if Indent > 0 then
+    Tail := Copy(Head, 1, Indent) + Tail;
 
   if not AllocStr(Head, HeadP) then
   begin
@@ -377,7 +386,7 @@ begin
   Lines^[CurRow] := nil;
   CurLine := Tail;
   CurLineDirty := (Tail <> '');
-  CurCol := 1;
+  CurCol := Indent + 1;
   Modified := True;
   SplitLine := True;
 end;
