@@ -203,7 +203,7 @@ begin
     if not ReadIdeFile(IdeReq) then
       Break;
     SrcFile := IdeReq.Src;
-    OutBin := IdeReq.OutBin;
+    OutBin := ReplaceExt(SrcFile, BinExt);
     RunAfter := IdeReq.Act = 'R';
 
     Write(#12);
