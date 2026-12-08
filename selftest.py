@@ -214,6 +214,10 @@ def compile_pas_to_ir4(root, suite, workdir):
     src = os.path.join(root, "pasta84", "tests", f"{suite}.pas")
     dst_pas = os.path.join(workdir, f"{suite}.pas")
     shutil.copyfile(src, dst_pas)
+    shutil.copyfile(
+        os.path.join(root, "pasta84", "tests", "report.inc"),
+        os.path.join(workdir, "report.inc"),
+    )
     if suite == "more":
         shutil.copyfile(
             os.path.join(root, "pasta84", "tests", "more.inc"),

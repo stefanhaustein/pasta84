@@ -1,7 +1,5 @@
 { mcp_agon.inc - Agon MOSlet resident IDE runner config for mcp }
 
-{$l agon_p.ir4}
-
 const
   TestDir = '/pasta84/tests/';
   HostRoute = '                           Agon ---> Agon';

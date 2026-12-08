@@ -1181,6 +1181,8 @@ begin
   Erase(TestFile);
 end;
 
+{$i report.inc}
+
 begin
   {$ifdef SYS_ZXNEXT}
   SetCpuSpeed(3);
@@ -1218,12 +1220,7 @@ begin
   TestIOResult;
   TestCloseUnopened;
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

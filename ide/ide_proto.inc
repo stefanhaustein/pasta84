@@ -15,8 +15,13 @@ const
       BinExt          = '';
       HasUpperSidecar = False;
     {$else}
-      BinExt          = '.bin';
-      HasUpperSidecar = False;
+      {$ifdef SYS_WEB}
+        BinExt          = '.bc';
+        HasUpperSidecar = False;
+      {$else}
+        BinExt          = '.bin';
+        HasUpperSidecar = False;
+      {$endif}
     {$endif}
   {$endif}
 {$endif}

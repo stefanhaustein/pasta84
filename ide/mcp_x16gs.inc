@@ -1,7 +1,5 @@
 { mcp_x16gs.inc - Commander X16GS resident Bank $F0 IDE & selftest config }
 
-{$l x16gs_p.ir4}
-
 const
   TestDir = 'pasta84/tests/';
   HostRoute = '                          X16GS ---> X16GS';

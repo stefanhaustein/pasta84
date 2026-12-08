@@ -3668,6 +3668,8 @@ begin
   Assert(I = 13); // Lucky number
 end;
 
+{$i report.inc}
+
 begin
   {$ifdef SYS_ZXNEXT}
   SetCpuSpeed(3);
@@ -3776,12 +3778,7 @@ begin
 
   TestDirectives;
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

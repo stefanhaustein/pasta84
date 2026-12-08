@@ -348,6 +348,8 @@ begin
   Assert(Sum = 624);
 end;
 
+{$i report.inc}
+
 begin
   Trace := '';
 
@@ -362,12 +364,7 @@ begin
   TestChain;
   TestMaxDepth;
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

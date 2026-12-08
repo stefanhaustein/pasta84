@@ -429,7 +429,6 @@ type
   PIR4Chunk = ^TIR4Chunk;
   TIR4Chunk = record
     Text: String;
-    Fixed: Boolean;
     Next: PIR4Chunk;
   end;
 
@@ -822,8 +821,7 @@ type
     IsExternal: Boolean;                // External, to be resolved later
     SavedParams: PSymbol;               // Original parameters, forward-case only
     IrC, IrI, IrA, IrF: Integer;
-    IrVar: String;
-    IrVarType: String;
+    IrPromoted: Byte;
     IrEscaped: Boolean;
     WithC, WithI, WithA, WithF: Integer;
     LibMask: Integer;
@@ -834,6 +832,8 @@ type
   PIR4LocalFixup = ^TIR4LocalFixup;
   TIR4LocalFixup = record
     Chunk: PIR4Chunk;
+    Offset: Integer;
+    Len: Byte;
     Sym: PSymbol;
     Op: TIR4LocalOp;
     Next: PIR4LocalFixup;
@@ -2466,108 +2466,14 @@ begin
   IR4DeferredA2I := False;
 end;
 
-procedure FlushIR4Chunks;
-var
-  Tmp: PIR4Chunk;
+function IR4PromotedTypeStr(Sym: PSymbol): String;
 begin
-  while IR4Head <> nil do
-  begin
-    Write(Target, IR4Head^.Text);
-    Tmp := IR4Head^.Next;
-    Dispose(IR4Head);
-    IR4Head := Tmp;
-  end;
-  IR4Tail := nil;
-end;
-
-procedure IR4Out((* const *) S: String);
-var
-  Chunk: PIR4Chunk;
-  Fit: Integer;
-begin
-  if Length(S) = 0 then Exit;
-  if not IR4Buffering then
-  begin
-    Write(Target, S);
-    Exit;
-  end;
-  if (IR4Tail <> nil) and (not IR4Tail^.Fixed) and (Length(IR4Tail^.Text) < 255) then
-  begin
-    Fit := 255 - Length(IR4Tail^.Text);
-    if Fit >= Length(S) then
-    begin
-      IR4Tail^.Text := IR4Tail^.Text + S;
-      Exit;
-    end;
-    IR4Tail^.Text := IR4Tail^.Text + Copy(S, 1, Fit);
-    S := Copy(S, Fit + 1, 255);
-  end;
-  New(Chunk);
-  Chunk^.Text := S;
-  Chunk^.Fixed := False;
-  Chunk^.Next := nil;
-  if IR4Tail <> nil then
-    IR4Tail^.Next := Chunk
+  if Sym^.DataType = dtReal then
+    IR4PromotedTypeStr := ':f'
+  else if Sym^.DataType^.Kind = scPointerType then
+    IR4PromotedTypeStr := ':a'
   else
-    IR4Head := Chunk;
-  IR4Tail := Chunk;
-end;
-
-procedure IR4OutLn((* const *) S: String);
-begin
-  IR4Out(S);
-  IR4Out(#10);
-end;
-
-procedure EmitIR4LocalOp(Sym: PSymbol; Op: TIR4LocalOp);
-var
-  Chunk: PIR4Chunk;
-  Fix: PIR4LocalFixup;
-  S: String;
-begin
-  if Muted <> 0 then Exit;
-  if IR4DeferredA2I then EmitI('');
-  if not IR4LineOpen then
-  begin
-    IR4Out('  ');
-    IR4LineOpen := True;
-  end;
-  case Op of
-    lkRead: S := ' ' + Sym^.IrVar;
-    lkWrite: S := ' -> ' + Sym^.IrVar;
-    lkInc: S := ' 1 +-> ' + Sym^.IrVar;
-    lkDec: S := ' -1 +-> ' + Sym^.IrVar;
-    lkAddr: S := '';
-  end;
-  New(Chunk);
-  Chunk^.Text := S;
-  Chunk^.Fixed := True;
-  Chunk^.Next := nil;
-  if IR4Tail <> nil then
-    IR4Tail^.Next := Chunk
-  else
-    IR4Head := Chunk;
-  IR4Tail := Chunk;
-
-  New(Fix);
-  Fix^.Chunk := Chunk;
-  Fix^.Sym := Sym;
-  Fix^.Op := Op;
-  Fix^.Next := nil;
-  if IR4FixupTail <> nil then
-    IR4FixupTail^.Next := Fix
-  else
-    IR4FixupHead := Fix;
-  IR4FixupTail := Fix;
-end;
-
-function IR4MaxBytes(C, I, A, F: Integer): Integer;
-var
-  Res: Integer;
-begin
-  Res := C + 8 * (I + A + F);
-  if Res < 1 then Res := 1;
-  IR4MaxBytes := Res;
+    IR4PromotedTypeStr := ':i';
 end;
 
 function IR4TupleExprStr(C, I, A, F: Integer): String;
@@ -2604,6 +2510,186 @@ begin
     else AppendTerm('size_f ' + IntToStr(F) + ' *');
   end;
   IR4TupleExprStr := S;
+end;
+
+function ExpandIR4EscapedOp(P: PSymbol; Op: TIR4LocalOp): String;
+var
+  RAddr, LoadTok, StoreTok: String;
+begin
+  RAddr := '_locals';
+  if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
+    RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
+  if P^.DataType = dtReal then
+  begin
+    LoadTok := 'f@'; StoreTok := 'f!';
+  end
+  else if P^.DataType^.Kind = scPointerType then
+  begin
+    LoadTok := 'a@'; StoreTok := 'a!';
+  end
+  else
+  begin
+    LoadTok := '@'; StoreTok := '!';
+  end;
+  case Op of
+    lkAddr: ExpandIR4EscapedOp := ' ' + RAddr;
+    lkRead: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + LoadTok;
+    lkWrite: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + StoreTok;
+    lkInc: ExpandIR4EscapedOp := ' ' + RAddr + ' dup @ 1 + swap !';
+    lkDec: ExpandIR4EscapedOp := ' ' + RAddr + ' dup @ 1 - swap !';
+  end;
+end;
+
+procedure FlushIR4Chunks;
+var
+  Tmp: PIR4Chunk;
+  Fix: PIR4LocalFixup;
+  Pos, Len: Integer;
+begin
+  Fix := IR4FixupHead;
+  while IR4Head <> nil do
+  begin
+    if (Fix = nil) or (Fix^.Chunk <> IR4Head) then
+      Write(Target, IR4Head^.Text)
+    else
+    begin
+      Pos := 1;
+      Len := Length(IR4Head^.Text);
+      while (Fix <> nil) and (Fix^.Chunk = IR4Head) do
+      begin
+        if Fix^.Sym^.IrEscaped then
+        begin
+          if Fix^.Offset > Pos then
+            Write(Target, Copy(IR4Head^.Text, Pos, Fix^.Offset - Pos));
+          Write(Target, ExpandIR4EscapedOp(Fix^.Sym, Fix^.Op));
+          Pos := Fix^.Offset + Fix^.Len;
+        end;
+        Fix := Fix^.Next;
+      end;
+      if Pos <= Len then
+        Write(Target, Copy(IR4Head^.Text, Pos, Len - Pos + 1));
+    end;
+    Tmp := IR4Head^.Next;
+    Dispose(IR4Head);
+    IR4Head := Tmp;
+  end;
+  IR4Tail := nil;
+  ClearIR4Fixups;
+end;
+
+procedure IR4Out((* const *) S: String);
+var
+  Chunk: PIR4Chunk;
+  Fit: Integer;
+begin
+  if Length(S) = 0 then Exit;
+  if not IR4Buffering then
+  begin
+    Write(Target, S);
+    Exit;
+  end;
+  if (IR4Tail <> nil) and (Length(IR4Tail^.Text) < 255) then
+  begin
+    Fit := 255 - Length(IR4Tail^.Text);
+    if Fit >= Length(S) then
+    begin
+      IR4Tail^.Text := IR4Tail^.Text + S;
+      Exit;
+    end;
+    IR4Tail^.Text := IR4Tail^.Text + Copy(S, 1, Fit);
+    S := Copy(S, Fit + 1, 255);
+  end;
+  New(Chunk);
+  Chunk^.Text := S;
+  Chunk^.Next := nil;
+  if IR4Tail <> nil then
+    IR4Tail^.Next := Chunk
+  else
+    IR4Head := Chunk;
+  IR4Tail := Chunk;
+end;
+
+procedure IR4OutNoSplit((* const *) S: String);
+var
+  Chunk: PIR4Chunk;
+begin
+  if Length(S) = 0 then Exit;
+  if not IR4Buffering then
+  begin
+    Write(Target, S);
+    Exit;
+  end;
+  if (IR4Tail <> nil) and (255 - Length(IR4Tail^.Text) >= Length(S)) then
+  begin
+    IR4Tail^.Text := IR4Tail^.Text + S;
+    Exit;
+  end;
+  New(Chunk);
+  Chunk^.Text := S;
+  Chunk^.Next := nil;
+  if IR4Tail <> nil then
+    IR4Tail^.Next := Chunk
+  else
+    IR4Head := Chunk;
+  IR4Tail := Chunk;
+end;
+
+procedure IR4OutLn((* const *) S: String);
+begin
+  IR4Out(S);
+  IR4Out(#10);
+end;
+
+procedure EmitIR4LocalOp(Sym: PSymbol; Op: TIR4LocalOp);
+var
+  Fix: PIR4LocalFixup;
+  VName, S: String;
+  Off: Integer;
+begin
+  if Muted <> 0 then Exit;
+  if IR4DeferredA2I then EmitI('');
+  if not IR4LineOpen then
+  begin
+    IR4Out('  ');
+    IR4LineOpen := True;
+  end;
+  VName := '_lv' + IntToStr(Sym^.IrPromoted - 1);
+  case Op of
+    lkRead: S := ' ' + VName;
+    lkWrite: S := ' -> ' + VName;
+    lkInc: S := ' 1 +-> ' + VName;
+    lkDec: S := ' -1 +-> ' + VName;
+    lkAddr: S := '';
+  end;
+  if Length(S) > 0 then
+  begin
+    IR4OutNoSplit(S);
+    Off := Length(IR4Tail^.Text) - Length(S) + 1;
+  end
+  else
+    Off := Length(IR4Tail^.Text) + 1;
+
+  New(Fix);
+  Fix^.Chunk := IR4Tail;
+  Fix^.Offset := Off;
+  Fix^.Len := Length(S);
+  Fix^.Sym := Sym;
+  Fix^.Op := Op;
+  Fix^.Next := nil;
+  if IR4FixupTail <> nil then
+    IR4FixupTail^.Next := Fix
+  else
+    IR4FixupHead := Fix;
+  IR4FixupTail := Fix;
+end;
+
+function IR4MaxBytes(C, I, A, F: Integer): Integer;
+var
+  Res: Integer;
+begin
+  Res := C + 8 * (I + A + F);
+  if Res < 1 then Res := 1;
+  IR4MaxBytes := Res;
 end;
 
 function IsIR4ScalarType(DataType: PSymbol): Boolean;
@@ -2949,13 +3035,7 @@ begin
            ((P^.Tag = '') or (P^.Tag = 'RESULT')) and
            IsIR4ScalarType(P^.DataType) and (IR4PromotedCount < 96) then
         begin
-          P^.IrVar := '_lv' + IntToStr(IR4PromotedCount);
-          if P^.DataType = dtReal then
-            P^.IrVarType := ':f'
-          else if P^.DataType^.Kind = scPointerType then
-            P^.IrVarType := ':a'
-          else
-            P^.IrVarType := ':i';
+          P^.IrPromoted := IR4PromotedCount + 1;
           IR4PromotedSyms[IR4PromotedCount] := P;
           Inc(IR4PromotedCount);
         end
@@ -3050,8 +3130,7 @@ procedure EmitEpilogue(Sym: PSymbol);
 var
   P: PSymbol;
   Total, I: Integer;
-  RAddr, LoadTok, StoreTok: String;
-  Fix: PIR4LocalFixup;
+  RAddr: String;
 begin
   Emit(ExitTarget, '', '');
   if Sym = nil then
@@ -3065,7 +3144,7 @@ begin
         P := P^.Prev;
       if P <> nil then
       begin
-        if (P^.IrVar <> '') and (not P^.IrEscaped) then
+        if (P^.IrPromoted <> 0) and (not P^.IrEscaped) then
           EmitIR4LocalOp(P, lkRead)
         else
         begin
@@ -3111,38 +3190,6 @@ begin
       Inc(IR4MaxFrame.F, P^.DataType^.IrF);
     end;
   end;
-  Fix := IR4FixupHead;
-  while Fix <> nil do
-  begin
-    P := Fix^.Sym;
-    if P^.IrEscaped then
-    begin
-      RAddr := '_locals';
-      if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
-        RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
-      if P^.IrVarType = ':f' then
-      begin
-        LoadTok := 'f@'; StoreTok := 'f!';
-      end
-      else if P^.IrVarType = ':a' then
-      begin
-        LoadTok := 'a@'; StoreTok := 'a!';
-      end
-      else
-      begin
-        LoadTok := '@'; StoreTok := '!';
-      end;
-      case Fix^.Op of
-        lkAddr: Fix^.Chunk^.Text := ' ' + RAddr;
-        lkRead: Fix^.Chunk^.Text := ' ' + RAddr + ' ' + LoadTok;
-        lkWrite: Fix^.Chunk^.Text := ' ' + RAddr + ' ' + StoreTok;
-        lkInc: Fix^.Chunk^.Text := ' ' + RAddr + ' dup @ 1 + swap !';
-        lkDec: Fix^.Chunk^.Text := ' ' + RAddr + ' dup @ 1 - swap !';
-      end;
-    end;
-    Fix := Fix^.Next;
-  end;
-  ClearIR4Fixups;
   IR4Buffering := False;
   EmitStrings(nil);
   EmitPendingIR4Libs;
@@ -3154,7 +3201,7 @@ begin
   end;
   for I := 0 to IR4PromotedCount - 1 do
     if not IR4PromotedSyms[I]^.IrEscaped then
-      IR4OutLn('  var ' + IR4PromotedSyms[I]^.IrVar + ' ' + IR4PromotedSyms[I]^.IrVarType);
+      IR4OutLn('  var _lv' + IntToStr(I) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
   FlushIR4Chunks;
@@ -3173,7 +3220,7 @@ begin
   CurLevel := Level;
   with Sym^ do
   begin
-    if IrVar <> '' then
+    if IrPromoted <> 0 then
     begin
       if Muted = 0 then
       begin
@@ -3222,7 +3269,7 @@ end;
 function IsSimpleLocalScalar(Sym: PSymbol): Boolean;
 begin
   with Sym^ do
-    IsSimpleLocalScalar := (IrVar <> '') and (not IrEscaped) and
+    IsSimpleLocalScalar := (IrPromoted <> 0) and (not IrEscaped) and
       (Value2 = 0) and (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
       not IsRef;
 end;
@@ -3553,7 +3600,7 @@ begin
   else if DataType = dtChar then
   begin
     IR4NeedLib(IR4LibStdio);
-    EmitI('xemit');
+    EmitI('emit');
   end
   else if DataType^.Kind = scStringType then
   begin

@@ -19,6 +19,8 @@ begin
   WriteLn('Sound off');
 end;
 
+{$i report.inc}
+
 begin
   Delay(1000);
 
@@ -31,12 +33,7 @@ begin
   PlayAndWait(523, 1000);
   Assert(True);
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   Delay(1000);
 

@@ -23,7 +23,7 @@ fn pas_strlen ( s :a -> :i )
 end
 
 fn pas_outc ( c :i )
-  __pas_gfx_active 0 = if c xemit else c __pas_gfx_outc_fn ( :i ) then
+  __pas_gfx_active 0 = if c emit else c __pas_gfx_outc_fn ( :i ) then
 end
 
 fn pas_prints ( s :a )

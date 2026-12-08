@@ -70,27 +70,6 @@ begin
     ResetSuite(Suites[I]);
 end;
 
-function StrStarts(var S: String; Prefix: TStr64): Boolean;
-var
-  I, LP: Integer;
-begin
-  LP := Length(Prefix);
-  if Length(S) < LP then
-  begin
-    StrStarts := False;
-    Exit;
-  end;
-  for I := 1 to LP do
-  begin
-    if S[I] <> Prefix[I] then
-    begin
-      StrStarts := False;
-      Exit;
-    end;
-  end;
-  StrStarts := True;
-end;
-
 function ParseTailInt(var S: String; StartIdx: Integer; var Val: Integer): Boolean;
 var
   I, L, N: Integer;
@@ -112,75 +91,46 @@ begin
   ParseTailInt := Found;
 end;
 
-function ScrChar(X, Y: Integer): Char; external 'pas_scrchar';
-
-procedure ReadScreenRow(Row, MaxCols: Integer; var S: String);
+procedure PrepareResultFile;
 var
-  Col, Spaces, Len, LastNonSpace: Integer;
-  Ch: Char;
+  ResFile: Text;
 begin
-  Ch := ScrChar(0, Row);
-  if (Ch = ' ') or (Ch = #0) then
-  begin
-    SetLength(S, 0);
-    Exit;
-  end;
-
-  Len := 0;
-  LastNonSpace := 0;
-  Spaces := 0;
-  for Col := 0 to MaxCols - 1 do
-  begin
-    if Col > 0 then Ch := ScrChar(Col, Row);
-    if Ch = #0 then Ch := ' ';
-    if Ch = ' ' then
-    begin
-      Inc(Spaces);
-      if Spaces > 3 then Break;
-    end
-    else
-      Spaces := 0;
-    if Len < 80 then
-    begin
-      Inc(Len);
-      S[Len] := Ch;
-      if Ch <> ' ' then
-        LastNonSpace := Len;
-    end;
-  end;
-  SetLength(S, LastNonSpace);
+  {$i-}
+  Assign(ResFile, 'SELFTEST.RES');
+  Rewrite(ResFile);
+  if IOResult = 0 then
+    Close(ResFile);
+  if IOResult <> 0 then ;
+  {$i+}
 end;
 
-procedure ScanScreenAssertions(var Passed, Failed: Integer; var Ok: Boolean);
+procedure ReadResultFile(var Passed, Failed: Integer; var Ok: Boolean);
 var
-  Row, V: Integer;
-  Line: String;
+  ResFile: Text;
+  Line1, Line2: String;
   GotP, GotF: Boolean;
 begin
-  GotP := False;
-  GotF := False;
+  Ok := False;
   Passed := 0;
   Failed := 0;
-  for Row := 0 to 59 do
+  {$i-}
+  Assign(ResFile, 'SELFTEST.RES');
+  Reset(ResFile);
+  if IOResult <> 0 then
   begin
-    ReadScreenRow(Row, 80, Line);
-    if StrStarts(Line, 'Passed assertions:') then
-    begin
-      if ParseTailInt(Line, 19, V) then
-      begin
-        Passed := V;
-        GotP := True;
-      end;
-    end
-    else if StrStarts(Line, 'Failed assertions:') then
-    begin
-      if ParseTailInt(Line, 19, V) then
-      begin
-        Failed := V;
-        GotF := True;
-      end;
-    end;
+    {$i+}
+    Exit;
   end;
+  Line1 := '';
+  Line2 := '';
+  if not Eof(ResFile) then ReadLn(ResFile, Line1);
+  if not Eof(ResFile) then ReadLn(ResFile, Line2);
+  Close(ResFile);
+  Erase(ResFile);
+  if IOResult <> 0 then ;
+  {$i+}
+  GotP := ParseTailInt(Line1, 1, Passed);
+  GotF := ParseTailInt(Line2, 1, Failed);
   Ok := GotP and GotF and ((Passed + Failed) > 0);
 end;
 
@@ -259,6 +209,7 @@ begin
     Params := 'TIC TAC     TOE'
   else
     SetLength(Params, 0);
+  PrepareResultFile;
   StartSuiteTimer;
   RunBin(OutBin, '', Params);
   Suites[Idx].RunDSec := ReadSuiteDSec;
@@ -266,7 +217,7 @@ begin
   if HasUpperSidecar then
     DeleteIfExists(Sidecar);
 
-  ScanScreenAssertions(P, F, Ok);
+  ReadResultFile(P, F, Ok);
   if Ok then
   begin
     Suites[Idx].Ran := True;
@@ -311,11 +262,11 @@ begin
   SingleOnly := False;
   WaitKey := False;
   SetLength(Filter, 0);
-  for I := 2 to ParamCount do
+  for I := 1 to ParamCount do
   begin
     if ParamStr(I) = '--wait' then
       WaitKey := True
-    else
+    else if ParamStr(I) <> '--selftest' then
     begin
       SingleOnly := True;
       Filter := ParamStr(I);

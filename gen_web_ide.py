@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Stage the PASTA/80 web IDE VFS bundle into docs/web/ide_vfs.js."""
+
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+
+def add_dir(vfs_map, vfs_prefix, host_dir):
+    for root, _, files in os.walk(host_dir):
+        rel_root = os.path.relpath(root, host_dir)
+        for name in sorted(files):
+            if not name.endswith(".ir4"):
+                continue
+            hp = os.path.join(root, name)
+            vp = vfs_prefix if rel_root == "." else f"{vfs_prefix}/{rel_root}"
+            vp = f"{vp}/{name}".replace("\\", "/")
+            with open(hp, "rb") as f:
+                vfs_map[vp] = base64.b64encode(f.read()).decode("ascii")
+
+
+def main():
+    pasta_dir = os.path.dirname(os.path.abspath(__file__))
+    root_dir = os.path.dirname(pasta_dir)
+    pasta80 = os.path.join(pasta_dir, "pasta80")
+    ir4c = os.path.join(root_dir, "build", "ir4c")
+    rtl_dir = os.path.join(pasta_dir, "rtl")
+    ide_dir = os.path.join(pasta_dir, "ide")
+    examples_dir = os.path.join(pasta_dir, "examples")
+    web_build = os.path.join(root_dir, "build", "web")
+    out_dir = os.path.join(root_dir, "docs", "web")
+
+    for req in (
+        pasta80,
+        ir4c,
+        os.path.join(web_build, "ir4c.bc"),
+        os.path.join(web_build, "pasta80.bc"),
+    ):
+        if not os.path.exists(req):
+            print(f"Error: {req} not found. Run 'make && make web' first.", file=sys.stderr)
+            return 1
+
+    os.makedirs(out_dir, exist_ok=True)
+    vfs_map = {}
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for name, src in (
+            ("mcp.bc", os.path.join(ide_dir, "mcp_web.pas")),
+            ("pano.bc", os.path.join(ide_dir, "pano.pas")),
+        ):
+            r1 = subprocess.run([pasta80, "--release", src], capture_output=True, text=True)
+            if r1.returncode != 0:
+                print(f"pasta80 failed for {src}:\n{r1.stdout}{r1.stderr}", file=sys.stderr)
+                return r1.returncode
+            ir4_path = os.path.splitext(src)[0] + ".ir4"
+            bc_path = os.path.join(tmpdir, name)
+            r2 = subprocess.run(
+                [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", bc_path, ir4_path],
+                capture_output=True,
+                text=True,
+            )
+            if r2.returncode != 0:
+                print(f"ir4c failed for {ir4_path}:\n{r2.stdout}{r2.stderr}", file=sys.stderr)
+                return r2.returncode
+            with open(bc_path, "rb") as f:
+                vfs_map[f"/bin/{name}"] = base64.b64encode(f.read()).decode("ascii")
+
+    for name in ("pasta80.bc", "ir4c.bc"):
+        with open(os.path.join(web_build, name), "rb") as f:
+            vfs_map[f"/bin/{name}"] = base64.b64encode(f.read()).decode("ascii")
+
+    add_dir(vfs_map, "/lib", os.path.join(root_dir, "lib"))
+    add_dir(vfs_map, "/pasta84/rtl", rtl_dir)
+
+    for ex in ("fibo.pas", "hello.pas"):
+        p = os.path.join(examples_dir, ex)
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                vfs_map[f"/{ex}"] = base64.b64encode(f.read()).decode("ascii")
+
+    out_js = os.path.join(out_dir, "ide_vfs.js")
+    with open(out_js, "w", encoding="ascii") as f:
+        f.write("window.IR4_IDE_VFS = ")
+        json.dump(vfs_map, f, separators=(",", ":"))
+        f.write(";\n")
+    print(f"Built {os.path.relpath(out_js, root_dir)} ({os.path.getsize(out_js)} bytes, {len(vfs_map)} files)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -594,6 +594,7 @@ begin
         MainFile := Req.Src;
       if (ErrSrc <> '') and (ErrSrc <> FileName) then
         LoadFile(ErrSrc);
+      ErrorRow := ErrRow;
       GotoPos(ErrRow, ErrCol);
     end
     else

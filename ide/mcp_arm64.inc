@@ -1,7 +1,5 @@
 { mcp_arm64.inc - macOS ARM64 JIT IDE runner config for mcp }
 
-{$l arm64_p.ir4}
-
 const
   TestDir = 'pasta84/tests/';
   HostRoute = '                          ARM64 ---> ARM64';

@@ -7,6 +7,8 @@ program Params;
 var
   I, J: Integer;
 
+{$i report.inc}
+
 begin
   I := ParamCount;
 
@@ -30,12 +32,7 @@ begin
   Assert(ParamStr(3) = 'TOE');
   Assert(ParamStr(4) = '');
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

@@ -236,7 +236,10 @@ end;
 procedure DrawViewportRow(ScreenRow, FileRow: Integer);
 begin
   GotoXY(1, ScreenRow);
-  SetEditorColors;
+  if (ErrorRow > 0) and (FileRow = ErrorRow) then
+    SetErrorColors
+  else
+    SetEditorColors;
   if FileRow = CurRow then
     WriteSlice(CurLine)
   else if (FileRow >= 1) and (FileRow <= TotalLines) and (Lines <> nil) and (Lines^[FileRow] <> nil) then

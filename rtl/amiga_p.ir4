@@ -1,6 +1,0 @@
-\ amiga_p.ir4 - Amiga-specific PASTA/80 helpers (scrchar)
-
-\ Fallback stub for selftest.inc (AmigaOS console.device has no direct screen-RAM read)
-fn pas_scrchar ( x :i y :i -> :i )
-  x drop y drop 32
-end

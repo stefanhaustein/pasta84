@@ -73,6 +73,7 @@ var
   Modified: Boolean;
   StatusMsg: TStatusMsg;
   StatusError: Boolean;
+  ErrorRow: Integer;
   Running: Boolean;
   HasIdeRunner: Boolean;
   LastRightWidth: Integer;
@@ -342,6 +343,12 @@ begin
     Exit;
   end;
 
+  if (ErrorRow <> 0) and (NeedRow or NeedViewport) then
+  begin
+    ErrorRow := 0;
+    NeedViewport := True;
+  end;
+
   if EnsureVisible then
     NeedViewport := True;
 
@@ -386,6 +393,7 @@ begin
   HasIdeRunner := False;
   StatusMsg := '';
   StatusError := False;
+  ErrorRow := 0;
 
   LoadArg := '';
   for I := 1 to ParamCount do

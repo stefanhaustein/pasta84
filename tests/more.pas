@@ -268,6 +268,8 @@ begin
   Assert(I = 10);
 end;
 
+{$i report.inc}
+
 begin
   TestUnaryOnSubranges;
   TestIncDecOnSubranges;
@@ -280,12 +282,7 @@ begin
   TestConstAliases;
   TestIncludeDirective;
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

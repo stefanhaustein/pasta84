@@ -1,7 +1,5 @@
 { mcp_amiga.inc - AmigaOS CLI IDE runner config for mcp }
 
-{$l amiga_p.ir4}
-
 const
   TestDir = 'DH0:tests/';
   HostRoute = '                           Amiga ---> Amiga';

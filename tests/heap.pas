@@ -300,6 +300,8 @@ begin
 end;
 {$endif}
 
+{$i report.inc}
+
 begin
   {$ifdef SYS_ZXNEXT}
   SetCpuSpeed(3);
@@ -348,12 +350,7 @@ begin
   TestCompact;
   {$endif}
 
-  WriteLn;
-  WriteLn('************************');
-  WriteLn('Passed assertions: ', AssertPassed);
-  WriteLn('Failed assertions: ', AssertFailed);
-  WriteLn('************************');
-  WriteLn;
+  ReportAssertions;
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

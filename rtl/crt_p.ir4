@@ -82,7 +82,7 @@ fn pas_readkey ( -> :i )
     0 -> __pas_key_buf
     k return
   then
-  xkey -> k
+  key -> k
   k 255 > if
     k 8 >> -> __pas_key_buf
     0 return

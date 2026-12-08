@@ -194,6 +194,7 @@ begin
   ColOffset := 0;
   CurLine := '';
   CurLineDirty := False;
+  ErrorRow := 0;
   CutLine := '';
   HasCut := False;
   Modified := False;
