@@ -11,9 +11,12 @@ var
   ILatBuf: array[0..4095] of Byte;
   ILonBuf: array[0..4095] of Byte;
   SprBuf: array[0..4095] of Byte;
+  TileBuf: array[0..4095] of Byte;
   BallPal: array[0..1] of Byte;
   ShadowPal: array[0..0] of Byte;
-  NumFrames, ShadowSpr, BallSpr: Integer;
+  TileW, TileH, BallCols, BallRows, BallTiles: Integer;
+  ShadCols, ShadRows, ShadTiles, ShadSkipX: Integer;
+  MaxFrames, NumFrames, LonStep, ShadSprBase, BallSprBase: Integer;
 
 procedure DrawLine(X1, Y1, X2, Y2: Integer);
 begin
@@ -148,9 +151,36 @@ begin
   end;
 end;
 
+function UploadTile(ImgId, SrcX, SrcY: Integer; UseBallPal: Boolean): Boolean;
+var
+  R, C, SIdx, DIdx: Integer;
+begin
+  DIdx := 0;
+  for R := 0 to TileH - 1 do
+  begin
+    if SrcY + R < 64 then
+      SIdx := (SrcY + R) * 64 + SrcX
+    else
+      SIdx := -1;
+    for C := 0 to TileW - 1 do
+    begin
+      if (SIdx >= 0) and (SrcX + C < 64) then
+        TileBuf[DIdx] := SprBuf[SIdx + C]
+      else
+        TileBuf[DIdx] := 0;
+      Inc(DIdx);
+    end;
+  end;
+  if UseBallPal then
+    UploadTile := DefineSprite(ImgId, TileW, TileH, TileBuf, BallPal, 2)
+  else
+    UploadTile := DefineSprite(ImgId, TileW, TileH, TileBuf, ShadowPal, 1);
+end;
+
 procedure UploadBallFrame(Frame: Integer);
 var
-  Idx, ILat, ILon: Integer;
+  Idx, ILat, ILon, R, C, ImgId: Integer;
+  Ok: Boolean;
 begin
   for Idx := 0 to 4095 do
   begin
@@ -159,20 +189,29 @@ begin
       SprBuf[Idx] := 0
     else
     begin
-      ILon := (ILonBuf[Idx] + (Frame shl 1)) shr 3;
+      ILon := (ILonBuf[Idx] + Frame * LonStep) shr 3;
       if ((ILat + ILon) and 1) = 0 then
         SprBuf[Idx] := 2
       else
         SprBuf[Idx] := 1;
     end;
   end;
-  if DefineSprite(Frame + 1, 64, 64, SprBuf, BallPal, 2) then
+  ImgId := ShadTiles + Frame * BallTiles;
+  Ok := True;
+  for R := 0 to BallRows - 1 do
+    for C := 0 to BallCols - 1 do
+    begin
+      if not UploadTile(ImgId, C * TileW, R * TileH, True) then
+        Ok := False;
+      Inc(ImgId);
+    end;
+  if Ok then
     Inc(NumFrames);
 end;
 
 procedure UploadShadow;
 var
-  Idx, Py, Px, Y, X: Integer;
+  Idx, Py, Px, Y, X, R, C: Integer;
 begin
   Idx := 0;
   for Py := 0 to 63 do
@@ -188,8 +227,14 @@ begin
       Inc(Idx);
     end;
   end;
-  if DefineSprite(0, 64, 64, SprBuf, ShadowPal, 1) then
-    SetSprite(ShadowSpr, 0);
+  Idx := 0;
+  for R := 0 to ShadRows - 1 do
+    for C := 0 to ShadCols - 1 do
+    begin
+      if UploadTile(Idx, ShadSkipX + C * TileW, R * TileH, False) then
+        SetSprite(ShadSprBase + Idx, Idx);
+      Inc(Idx);
+    end;
 end;
 
 procedure SetupSprites;
@@ -203,24 +248,76 @@ begin
   PrecomputeSphere;
   UploadShadow;
   DrawGridStep(0);
-  for F := 0 to 7 do
+  for F := 0 to MaxFrames - 1 do
   begin
     UploadBallFrame(F);
     DrawGridStep(F + 1);
   end;
 end;
 
+procedure MoveGrid(BaseSpr, BaseX, BaseY, Cols, Rows: Integer);
+var
+  R, C, Spr: Integer;
+begin
+  Spr := BaseSpr;
+  for R := 0 to Rows - 1 do
+    for C := 0 to Cols - 1 do
+    begin
+      MoveSprite(Spr, BaseX + C * TileW, BaseY + R * TileH);
+      Inc(Spr);
+    end;
+end;
+
+procedure ShowGrid(BaseSpr, Count: Integer; Visible: Boolean);
+var
+  I: Integer;
+begin
+  for I := 0 to Count - 1 do
+    ShowSprite(BaseSpr + I, Visible);
+end;
+
+procedure SetBallFrame(Frame: Integer);
+var
+  I, BaseImg: Integer;
+begin
+  BaseImg := ShadTiles + Frame * BallTiles;
+  for I := 0 to BallTiles - 1 do
+    SetSprite(BallSprBase + I, BaseImg + I);
+end;
+
 var
   X, Y8, Vx, Vy, Tick, F, Floor8: Integer;
 begin
-  if (SpriteMaxWidth < 64) or (SpriteMaxHeight < 64) or (SpriteCount < 2) then
+  if (SpriteMaxWidth <= 0) or (SpriteMaxHeight <= 0) then
   begin
-    WriteLn('Insufficient sprite size/count (need 64x64, 2 sprites)');
+    WriteLn('No hardware sprite support');
     Halt;
   end;
 
-  ShadowSpr := 1;
-  BallSpr := 0;
+  if SpriteMaxWidth < 64 then TileW := SpriteMaxWidth else TileW := 64;
+  if SpriteMaxHeight < 64 then TileH := SpriteMaxHeight else TileH := 64;
+
+  BallCols := (64 + TileW - 1) div TileW;
+  BallRows := (64 + TileH - 1) div TileH;
+  BallTiles := BallCols * BallRows;
+
+  ShadCols := (42 + TileW - 1) div TileW;
+  ShadRows := BallRows;
+  ShadTiles := ShadCols * ShadRows;
+  ShadSkipX := 64 - ShadCols * TileW;
+
+  MaxFrames := (SpriteImgCount - ShadTiles) div BallTiles;
+  if MaxFrames > 8 then MaxFrames := 8;
+
+  if (SpriteCount < BallTiles + ShadTiles) or (MaxFrames < 1) then
+  begin
+    WriteLn('Insufficient sprite count/images');
+    Halt;
+  end;
+
+  LonStep := 16 div MaxFrames;
+  BallSprBase := 0;
+  ShadSprBase := BallTiles;
   SetGraphMode(2);
   DrawGridBg;
   SetupSprites;
@@ -230,12 +327,12 @@ begin
   Vx := 1;
   Vy := 0;
   Tick := 0;
-  F := 1;
-  SetSprite(BallSpr, 1);
-  MoveSprite(ShadowSpr, X + 10, (Y8 shr 4) - 2);
-  MoveSprite(BallSpr, X, Y8 shr 4);
-  ShowSprite(ShadowSpr, True);
-  ShowSprite(BallSpr, True);
+  F := 0;
+  SetBallFrame(F);
+  MoveGrid(ShadSprBase, X + 10 + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
+  MoveGrid(BallSprBase, X, Y8 shr 4, BallCols, BallRows);
+  ShowGrid(ShadSprBase, ShadTiles, True);
+  ShowGrid(BallSprBase, BallTiles, True);
 
   Floor8 := (GraphHeight - 76) shl 4;
   while not KeyPressed do
@@ -265,23 +362,23 @@ begin
     begin
       if Vx > 0 then
       begin
-        if F = 1 then F := NumFrames else Dec(F);
+        if F = 0 then F := NumFrames - 1 else Dec(F);
       end
       else
       begin
-        if F >= NumFrames then F := 1 else Inc(F);
+        if F >= NumFrames - 1 then F := 0 else Inc(F);
       end;
-      SetSprite(BallSpr, F);
+      SetBallFrame(F);
     end;
-    MoveSprite(ShadowSpr, X + 10, (Y8 shr 4) - 2);
-    MoveSprite(BallSpr, X, Y8 shr 4);
+    MoveGrid(ShadSprBase, X + 10 + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
+    MoveGrid(BallSprBase, X, Y8 shr 4, BallCols, BallRows);
     WaitVSync;
     SfxTick;
     Inc(Tick);
   end;
 
   SfxStop(0);
-  ShowSprite(ShadowSpr, False);
-  ShowSprite(BallSpr, False);
+  ShowGrid(ShadSprBase, ShadTiles, False);
+  ShowGrid(BallSprBase, BallTiles, False);
   SetGraphMode(0);
 end.

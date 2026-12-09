@@ -39,9 +39,9 @@ end;
 procedure WriteDSecCol(DSec: Integer);
 begin
   if DSec < 0 then
-    Write('       ???')
+    Write('      ???')
   else
-    Write((DSec div 10):7, '.', (DSec mod 10), 's');
+    Write((DSec div 10):6, '.', (DSec mod 10), 's');
 end;
 
 procedure ResetSuite(var S: TSuite);
@@ -182,9 +182,9 @@ end;
 procedure WriteSuiteRow(var S: TSuite; RowTotal: Integer);
 begin
   if S.Ran then
-    Write(S.Name:8, (S.Passed + S.Failed):10, S.Passed:10, S.Failed:10)
+    Write(S.Name:8, (S.Passed + S.Failed):9, S.Passed:9, S.Failed:9)
   else
-    Write(S.Name:8, '       ???       ???       ???');
+    Write(S.Name:8, '      ???      ???      ???');
   WriteDSecCol(S.PastaDSec);
   WriteDSecCol(S.Ir4cDSec);
   WriteDSecCol(S.RunDSec);
@@ -235,8 +235,8 @@ begin
   WriteLn;
   WriteLn(HostRoute);
   WriteLn;
-  WriteLn('   Tests     Cases    Passed    Failed  PASTA/80      ir4c       Run     Total');
-  WriteLn('--------  --------  --------  --------  --------  --------  --------  --------');
+  WriteLn('   Tests    Cases   Passed   Failed PASTA/80     ir4c      Run    Total');
+  WriteLn('-------- -------- -------- -------- -------- -------- -------- --------');
 
   TotalP := 0;
   TotalF := 0;
@@ -269,8 +269,8 @@ begin
     end;
   end;
 
-  WriteLn('--------  --------  --------  --------  --------  --------  --------  --------');
-  Write('Total':8, (TotalP + TotalF):10, TotalP:10, TotalF:10);
+  WriteLn('-------- -------- -------- -------- -------- -------- -------- --------');
+  Write('Total':8, (TotalP + TotalF):9, TotalP:9, TotalF:9);
   WriteDSecCol(TotalPasta);
   WriteDSecCol(TotalIr4c);
   WriteDSecCol(TotalRun);
