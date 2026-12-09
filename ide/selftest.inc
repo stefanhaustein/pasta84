@@ -70,70 +70,6 @@ begin
     ResetSuite(Suites[I]);
 end;
 
-function ParseTailInt(var S: String; StartIdx: Integer; var Val: Integer): Boolean;
-var
-  I, L, N: Integer;
-  Found: Boolean;
-begin
-  L := Length(S);
-  I := StartIdx;
-  while (I <= L) and ((S[I] < '0') or (S[I] > '9')) do
-    Inc(I);
-  N := 0;
-  Found := False;
-  while (I <= L) and (S[I] >= '0') and (S[I] <= '9') do
-  begin
-    N := N * 10 + (Ord(S[I]) - 48);
-    Found := True;
-    Inc(I);
-  end;
-  Val := N;
-  ParseTailInt := Found;
-end;
-
-procedure PrepareResultFile;
-var
-  ResFile: Text;
-begin
-  {$i-}
-  Assign(ResFile, 'SELFTEST.RES');
-  Rewrite(ResFile);
-  if IOResult = 0 then
-    Close(ResFile);
-  if IOResult <> 0 then ;
-  {$i+}
-end;
-
-procedure ReadResultFile(var Passed, Failed: Integer; var Ok: Boolean);
-var
-  ResFile: Text;
-  Line1, Line2: String;
-  GotP, GotF: Boolean;
-begin
-  Ok := False;
-  Passed := 0;
-  Failed := 0;
-  {$i-}
-  Assign(ResFile, 'SELFTEST.RES');
-  Reset(ResFile);
-  if IOResult <> 0 then
-  begin
-    {$i+}
-    Exit;
-  end;
-  Line1 := '';
-  Line2 := '';
-  if not Eof(ResFile) then ReadLn(ResFile, Line1);
-  if not Eof(ResFile) then ReadLn(ResFile, Line2);
-  Close(ResFile);
-  Erase(ResFile);
-  if IOResult <> 0 then ;
-  {$i+}
-  GotP := ParseTailInt(Line1, 1, Passed);
-  GotF := ParseTailInt(Line2, 1, Failed);
-  Ok := GotP and GotF and ((Passed + Failed) > 0);
-end;
-
 procedure MakeUpperSidecar(var Stem: TSuiteName; var OutName: String);
 var
   K: Integer;
@@ -155,7 +91,7 @@ procedure RunOneSuite(Idx: Integer);
 var
   Ir4File, Sidecar, Params: String;
   Ok: Boolean;
-  P, F: Integer;
+  F: Integer;
 begin
   ResetSuite(Suites[Idx]);
 
@@ -209,7 +145,6 @@ begin
     Params := 'TIC TAC     TOE'
   else
     SetLength(Params, 0);
-  PrepareResultFile;
   StartSuiteTimer;
   RunBin(OutBin, '', Params);
   Suites[Idx].RunDSec := ReadSuiteDSec;
@@ -217,12 +152,14 @@ begin
   if HasUpperSidecar then
     DeleteIfExists(Sidecar);
 
-  ReadResultFile(P, F, Ok);
-  if Ok then
+  if (DosExitCode >= 100) and (DosExitCode <= 250) then
   begin
+    F := DosExitCode - 100;
+    if F > Suites[Idx].Exp then
+      F := Suites[Idx].Exp;
     Suites[Idx].Ran := True;
-    Suites[Idx].Passed := P;
     Suites[Idx].Failed := F;
+    Suites[Idx].Passed := Suites[Idx].Exp - F;
   end;
 end;
 

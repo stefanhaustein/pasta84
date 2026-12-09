@@ -32,10 +32,9 @@ begin
   Assert(True);
   PlayAndWait(523, 1000);
   Assert(True);
+  Delay(1000);
 
   ReportAssertions;
-
-  Delay(1000);
 
   {$ifdef OPT_PRINTER}
     {$ifdef SYS_AGON}

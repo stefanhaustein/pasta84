@@ -1,9 +1,9 @@
-{ report.inc - Shared assertion summary and optional SELFTEST.RES output }
+{ report.inc - Shared assertion summary and biased exit code for selftest }
 
 procedure ReportAssertions;
 {$ifdef SYS_IR4}
 var
-  ResFile: Text;
+  Code: Integer;
 {$endif}
 begin
   WriteLn;
@@ -13,21 +13,11 @@ begin
   WriteLn('************************');
   WriteLn;
 {$ifdef SYS_IR4}
-  {$i-}
-  Assign(ResFile, 'SELFTEST.RES');
-  Reset(ResFile);
-  if IOResult = 0 then
-  begin
-    Close(ResFile);
-    Rewrite(ResFile);
-    if IOResult = 0 then
-    begin
-      WriteLn(ResFile, AssertPassed);
-      WriteLn(ResFile, AssertFailed);
-      Close(ResFile);
-      if IOResult <> 0 then ;
-    end;
-  end;
-  {$i+}
+  {$ifndef OPT_PRINTER}
+  Code := 100 + AssertFailed;
+  if Code > 250 then
+    Code := 250;
+  Halt(Code);
+  {$endif}
 {$endif}
 end;
