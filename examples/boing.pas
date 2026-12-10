@@ -16,7 +16,8 @@ var
   ShadowPal: array[0..0] of Byte;
   TileW, TileH, BallCols, BallRows, BallTiles: Integer;
   ShadCols, ShadRows, ShadTiles, ShadSkipX: Integer;
-  MaxFrames, NumFrames, LonStep, ShadSprBase, BallSprBase: Integer;
+  MaxFrames, NumFrames, ShadSprBase, BallSprBase: Integer;
+  Margin, GridRight, HalfW, BallSize, BallLeft, BallRight: Integer;
 
 procedure DrawLine(X1, Y1, X2, Y2: Integer);
 begin
@@ -32,7 +33,7 @@ end;
 
 procedure DrawHStep(Py: Integer);
 var
-  Idx, YBot, Dy, Y: Integer;
+  Idx, YBot, Dy, Y, Ext: Integer;
 begin
   if (Py and 3) <> 0 then Exit;
   SetColor(Magenta);
@@ -42,32 +43,36 @@ begin
   if Idx < 11 then
   begin
     Y := 16 + Idx * Dy;
-    DrawLine(40, Y, 280, Y);
+    DrawLine(Margin, Y, GridRight, Y);
   end
   else if Idx = 11 then
   begin
-    DrawLine(30, YBot + 3, 290, YBot + 3);
-    DrawLine(18, YBot + 7, 302, YBot + 7);
-    DrawLine(4, YBot + 12, 316, YBot + 12);
+    Ext := Margin div 4;
+    DrawLine(Margin - Ext, YBot + 3, GridRight + Ext, YBot + 3);
+    Ext := (Margin * 11) div 20;
+    DrawLine(Margin - Ext, YBot + 7, GridRight + Ext, YBot + 7);
+    Ext := (Margin * 9) div 10;
+    DrawLine(Margin - Ext, YBot + 12, GridRight + Ext, YBot + 12);
   end;
 end;
 
 procedure DrawGridStep(Step: Integer);
 var
-  YBot, X: Integer;
+  YBot, X, Sub: Integer;
 begin
   SetColor(Magenta);
   YBot := GraphHeight - 24;
-  X := 40 + Step * 40;
-  if X <= 280 then
+  X := Margin + Step * Margin;
+  Sub := Margin shr 1;
+  if X <= GridRight then
   begin
     DrawLine(X, 16, X, YBot);
-    DrawLine(X, YBot, 160 + ((X - 160) * 13) div 10, YBot + 12);
-    Inc(X, 20);
-    if X <= 280 then
+    DrawLine(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
+    Inc(X, Sub);
+    if X <= GridRight then
     begin
       DrawLine(X, 16, X, YBot);
-      DrawLine(X, YBot, 160 + ((X - 160) * 13) div 10, YBot + 12);
+      DrawLine(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
     end;
   end;
 end;
@@ -123,13 +128,13 @@ procedure PrecomputeSphere;
 var
   Idx, Py, Px, Fy, Fx, R2, Fz, Tx, Ty, Ryz: Integer;
 begin
-  Idx := 0;
-  for Py := 0 to 63 do
+  for Py := 0 to BallSize - 1 do
   begin
-    Fy := Py - 32;
-    for Px := 0 to 63 do
+    Fy := ((Py * 64) div BallSize) - 32;
+    Idx := Py * 64;
+    for Px := 0 to BallSize - 1 do
     begin
-      Fx := Px - 32;
+      Fx := ((Px * 64) div BallSize) - 32;
       R2 := Fx * Fx + Fy * Fy;
       if R2 >= 1024 then
       begin
@@ -158,13 +163,13 @@ begin
   DIdx := 0;
   for R := 0 to TileH - 1 do
   begin
-    if SrcY + R < 64 then
+    if SrcY + R < BallSize then
       SIdx := (SrcY + R) * 64 + SrcX
     else
       SIdx := -1;
     for C := 0 to TileW - 1 do
     begin
-      if (SIdx >= 0) and (SrcX + C < 64) then
+      if (SIdx >= 0) and (SrcX + C < BallSize) then
         TileBuf[DIdx] := SprBuf[SIdx + C]
       else
         TileBuf[DIdx] := 0;
@@ -189,7 +194,7 @@ begin
       SprBuf[Idx] := 0
     else
     begin
-      ILon := (ILonBuf[Idx] + Frame * LonStep) shr 3;
+      ILon := (ILonBuf[Idx] + (Frame * 16) div MaxFrames) shr 3;
       if ((ILat + ILon) and 1) = 0 then
         SprBuf[Idx] := 2
       else
@@ -213,13 +218,13 @@ procedure UploadShadow;
 var
   Idx, Py, Px, Y, X, R, C: Integer;
 begin
-  Idx := 0;
-  for Py := 0 to 63 do
+  for Py := 0 to BallSize - 1 do
   begin
-    Y := Py - 32;
-    for Px := 0 to 63 do
+    Y := ((Py * 64) div BallSize) - 32;
+    Idx := Py * 64;
+    for Px := 0 to BallSize - 1 do
     begin
-      X := Px - 32;
+      X := ((Px * 64) div BallSize) - 32;
       if (X * X + Y * Y >= 1024) or (((Px + Py) and 1) <> 0) then
         SprBuf[Idx] := 0
       else
@@ -286,7 +291,7 @@ begin
 end;
 
 var
-  X, Y8, Vx, Vy, Tick, F, Floor8: Integer;
+  X, Y8, Vx, Vy, Tick, F, Floor8, ShadOffX: Integer;
 begin
   if (SpriteMaxWidth <= 0) or (SpriteMaxHeight <= 0) then
   begin
@@ -294,59 +299,67 @@ begin
     Halt;
   end;
 
-  if SpriteMaxWidth < 64 then TileW := SpriteMaxWidth else TileW := 64;
-  if SpriteMaxHeight < 64 then TileH := SpriteMaxHeight else TileH := 64;
+  SetGraphMode(2);
+  Margin := GraphWidth div 8;
+  HalfW := GraphWidth div 2;
+  GridRight := GraphWidth - Margin;
+  if GraphWidth < 320 then BallSize := 48 else BallSize := 64;
+  BallLeft := Margin - 10;
+  BallRight := GridRight - BallSize;
+  ShadOffX := (BallSize * 10) div 64;
 
-  BallCols := (64 + TileW - 1) div TileW;
-  BallRows := (64 + TileH - 1) div TileH;
+  if SpriteMaxWidth < BallSize then TileW := SpriteMaxWidth else TileW := BallSize;
+  if SpriteMaxHeight < BallSize then TileH := SpriteMaxHeight else TileH := BallSize;
+
+  BallCols := (BallSize + TileW - 1) div TileW;
+  BallRows := (BallSize + TileH - 1) div TileH;
   BallTiles := BallCols * BallRows;
 
-  ShadCols := (42 + TileW - 1) div TileW;
+  ShadCols := ((BallSize * 42) div 64 + TileW - 1) div TileW;
   ShadRows := BallRows;
   ShadTiles := ShadCols * ShadRows;
-  ShadSkipX := 64 - ShadCols * TileW;
+  ShadSkipX := BallSize - ShadCols * TileW;
 
   MaxFrames := (SpriteImgCount - ShadTiles) div BallTiles;
   if MaxFrames > 8 then MaxFrames := 8;
 
   if (SpriteCount < BallTiles + ShadTiles) or (MaxFrames < 1) then
   begin
+    SetGraphMode(0);
     WriteLn('Insufficient sprite count/images');
     Halt;
   end;
 
-  LonStep := 16 div MaxFrames;
   BallSprBase := 0;
   ShadSprBase := BallTiles;
-  SetGraphMode(2);
   DrawGridBg;
   SetupSprites;
 
-  X := 40;
+  X := Margin;
   Y8 := 400;
   Vx := 1;
   Vy := 0;
   Tick := 0;
   F := 0;
   SetBallFrame(F);
-  MoveGrid(ShadSprBase, X + 10 + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
+  MoveGrid(ShadSprBase, X + ShadOffX + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
   MoveGrid(BallSprBase, X, Y8 shr 4, BallCols, BallRows);
   ShowGrid(ShadSprBase, ShadTiles, True);
   ShowGrid(BallSprBase, BallTiles, True);
 
-  Floor8 := (GraphHeight - 76) shl 4;
+  Floor8 := (GraphHeight - 12 - BallSize) shl 4;
   while not KeyPressed do
   begin
     Inc(X, Vx);
-    if X < 30 then
+    if X < BallLeft then
     begin
-      X := 30;
+      X := BallLeft;
       Vx := 1;
       SfxPlay(0, 180, 10, 2, 60);
     end;
-    if X > 216 then
+    if X > BallRight then
     begin
-      X := 216;
+      X := BallRight;
       Vx := -1;
       SfxPlay(0, 180, 10, 2, 60);
     end;
@@ -358,6 +371,7 @@ begin
       Vy := -54;
       SfxPlay(0, 120, 14, 2, 110);
     end;
+    WaitVSync;
     if (Tick and 1) = 0 then
     begin
       if Vx > 0 then
@@ -370,9 +384,8 @@ begin
       end;
       SetBallFrame(F);
     end;
-    MoveGrid(ShadSprBase, X + 10 + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
+    MoveGrid(ShadSprBase, X + ShadOffX + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
     MoveGrid(BallSprBase, X, Y8 shr 4, BallCols, BallRows);
-    WaitVSync;
     SfxTick;
     Inc(Tick);
   end;
