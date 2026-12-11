@@ -1,6 +1,8 @@
 program Bricks;
 
 {$A+,U-}
+{$i sprites.pas}
+{$i sound.pas}
 
 var
   Grid: array[0..49] of Byte;

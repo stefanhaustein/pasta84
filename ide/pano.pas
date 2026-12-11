@@ -3,14 +3,13 @@ program Pano;
 {$A+,U-}
 
 {$ifdef FPC}
-{$mode tp}
-uses Crt, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
+uses Crt, SysUtils, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$else}
 {$i dos.pas}
 {$i sysutils.pas}
 {$endif}
 
-{$i ide_proto.inc}
+{$i handoff.inc}
 
 const
   InitLineCap = 64;

@@ -2,8 +2,8 @@ program Selftest;
 
 {$A+,U-}
 
-{$i runner_common.inc}
-{$i runner_exec.inc}
+{$i ide/runner_common.inc}
+{$i ide/runner_exec.inc}
 
 const
   NumSuites = 7;
@@ -118,10 +118,10 @@ begin
   Ir4File := ReplaceExt(SrcFile, '.ir4');
   OutBin := Suites[Idx].Name + ExeExt;
   MakeUpperSidecar(Suites[Idx].Name, Sidecar);
-  DeleteIfExists(Ir4File);
-  DeleteIfExists(OutBin);
+  DeleteFile(Ir4File);
+  DeleteFile(OutBin);
   if HasBinSidecar then
-    DeleteIfExists(Sidecar);
+    DeleteFile(Sidecar);
 
   StartSuiteTimer;
   WriteLn('Building ', Suites[Idx].Name, '...');
@@ -136,7 +136,7 @@ begin
   StartSuiteTimer;
   Ok := RunIr4c(Ir4File);
   Suites[Idx].Ir4cDSec := ReadSuiteDSec;
-  DeleteIfExists(Ir4File);
+  DeleteFile(Ir4File);
   if not Ok then
   begin
     WriteLn('IR4 compile failed: ', Suites[Idx].Name);
@@ -151,9 +151,9 @@ begin
   StartSuiteTimer;
   RunBin(OutBin, '', Params);
   Suites[Idx].RunDSec := ReadSuiteDSec;
-  DeleteIfExists(OutBin);
+  DeleteFile(OutBin);
   if HasBinSidecar then
-    DeleteIfExists(Sidecar);
+    DeleteFile(Sidecar);
 
   if (DosExitCode >= 100) and (DosExitCode <= 250) then
   begin
@@ -301,7 +301,6 @@ procedure RunSelfTest;
 var
   SingleOnly, WaitKey: Boolean;
   Filter: String;
-  Dummy: Char;
 begin
   InitTargetConfig;
   InitSuites;
@@ -309,7 +308,7 @@ begin
   if WaitKey then
   begin
     WriteLn('Press any key to start selftest...');
-    Dummy := ReadKey;
+    ReadKey;
   end;
 
   RunSuites(SingleOnly, Filter);
@@ -318,7 +317,7 @@ begin
   if WaitKey then
   begin
     WriteLn('Press any key to exit...');
-    Dummy := ReadKey;
+    ReadKey;
   end;
 end;
 

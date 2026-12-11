@@ -442,7 +442,6 @@ const
   IR4LibGraph = 64;
   IR4LibSound = 128;
   IR4LibStdio = 256;
-  IR4LibExec  = 512;
 
 var
   Release: Boolean;
@@ -1501,7 +1500,6 @@ begin
   NewExt0(scFunc, 'ElapsedDSec', dtInteger, 'pas_timer_dsec', IR4LibSys);
   NewExt0(scFunc, 'ParamCount', dtByte, 'pas_paramcount', IR4LibSys);
   NewExt1(scFunc, 'ParamStr', dtByte, False, dtString, 'pas_paramstr', IR4LibSys);
-  NewExt2(scFunc, 'SysExec', dtString, False, dtString, False, dtInteger, 'pas_sysexec', IR4LibExec);
 
   NewExt2(scProc, 'Plot', dtInteger, False, dtInteger, False, nil, 'pas_plot', IR4LibGraph);
   NewExt2(scFunc, 'Point', dtInteger, False, dtInteger, False, dtBoolean, 'pas_point', IR4LibGraph);
@@ -1515,26 +1513,9 @@ begin
   NewExt0(scFunc, 'GraphHeight', dtInteger, 'gfxheight', IR4LibGraph);
   NewExt0(scProc, 'WaitVSync', nil, 'gfxvsync', IR4LibGraph);
 
-  NewExt0(scFunc, 'SpriteCount', dtInteger, 'pas_spr_count', IR4LibGraph);
-  NewExt0(scFunc, 'SpriteImgCount', dtInteger, 'pas_spr_imgcount', IR4LibGraph);
-  NewExt0(scFunc, 'SpriteMaxWidth', dtInteger, 'pas_spr_maxw', IR4LibGraph);
-  NewExt0(scFunc, 'SpriteMaxHeight', dtInteger, 'pas_spr_maxh', IR4LibGraph);
-  Sym := NewExt3(scFunc, 'DefineSprite', dtInteger, False, dtInteger, False, dtInteger, False, dtBoolean, 'pas_spr_define', IR4LibGraph);
-  AddExtParam(Sym, nil, True);
-  AddExtParam(Sym, nil, True);
-  AddExtParam(Sym, dtInteger, False);
-  NewExt2(scProc, 'SetSprite', dtInteger, False, dtInteger, False, nil, 'sprset', IR4LibGraph);
-  NewExt3(scProc, 'MoveSprite', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'sprpos', IR4LibGraph);
-  NewExt2(scProc, 'ShowSprite', dtInteger, False, dtBoolean, False, nil, 'pas_spr_show', IR4LibGraph);
-
   NewExt1(scProc, 'Sound', dtInteger, False, nil, 'pas_sound', IR4LibSound);
   NewExt0(scProc, 'NoSound', nil, 'pas_nosound', IR4LibSound);
   NewExt2(scProc, 'SoundMs', dtInteger, False, dtInteger, False, nil, 'pas_soundms', IR4LibSound);
-  Sym := NewExt3(scProc, 'SfxPlay', dtInteger, False, dtInteger, False, dtInteger, False, nil, 'sfxplay', IR4LibSound);
-  AddExtParam(Sym, dtInteger, False);
-  AddExtParam(Sym, dtInteger, False);
-  NewExt1(scProc, 'SfxStop', dtInteger, False, nil, 'sfxstop', IR4LibSound);
-  NewExt0(scProc, 'SfxTick', nil, 'sfxtick', IR4LibSound);
 
   NewExt1(scFunc, 'Length', dtString, False, dtInteger, 'pas_strlen', IR4LibStr);
   NewExt3(scFunc, 'Copy', dtString, False, dtInteger, False, dtInteger, False, dtString, 'pas_copy', IR4LibStr);
@@ -2859,7 +2840,6 @@ begin
   if (Pending and IR4LibFiles) <> 0 then IR4OutLn('require "files_p.ir4"');
   if (Pending and IR4LibGraph) <> 0 then IR4OutLn('require "graph_p.ir4"');
   if (Pending and IR4LibSound) <> 0 then IR4OutLn('require "sound_p.ir4"');
-  if (Pending and IR4LibExec)  <> 0 then IR4OutLn('require "sysexec_p.ir4"');
   IR4EmittedLibs := IR4EmittedLibs or Pending;
 end;
 

@@ -1,6 +1,7 @@
 program IdeSeamTest;
 
-{$i ../ide/ide_proto.inc}
+{$i ../rtl/sysutils.pas}
+{$i ../ide/handoff.inc}
 
 var
   Passed, Failed: Integer;
@@ -29,14 +30,14 @@ procedure TestIdeFileRoundTrip;
 var
   W, R: TIdeRequest;
 begin
-  DeleteIfExists(TmpFile);
+  DeleteFile(TmpFile);
   Check(not FileExists(TmpFile), 'tmp deleted');
   W.Act := 'R';
   W.Src := 'demo.pas';
   W.OutBin := 'demo.bin';
   W.Row := 42;
   W.Col := 7;
-  Check(WriteIdeFile(W), 'write tmp');
+  WriteIdeFile(W);
   Check(FileExists(TmpFile), 'tmp exists');
   Check(ReadIdeFile(R), 'read tmp');
   Check(R.Act = 'R', 'act roundtrip');
@@ -44,7 +45,7 @@ begin
   Check(R.OutBin = 'demo.bin', 'outbin roundtrip');
   Check(R.Row = 42, 'row roundtrip');
   Check(R.Col = 7, 'col roundtrip');
-  DeleteIfExists(TmpFile);
+  DeleteFile(TmpFile);
   Check(not FileExists(TmpFile), 'tmp cleaned');
 end;
 

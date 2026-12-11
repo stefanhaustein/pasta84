@@ -278,11 +278,7 @@ begin
   Req.OutBin := ReplaceExt(BuildSrc, ExeExt);
   Req.Row := CurRow;
   Req.Col := CurCol;
-  if not WriteIdeFile(Req) then
-  begin
-    StatusMsg := '[ Cannot write PANO.TMP ]';
-    Exit;
-  end;
+  WriteIdeFile(Req);
   Running := False;
 end;
 
@@ -580,7 +576,7 @@ var
   HasErr: Boolean;
 begin
   if not ReadIdeFile(Req) then Exit;
-  DeleteIfExists(TmpFile);
+  DeleteFile(TmpFile);
 
   if (FileName = '') and (Req.Src <> '') then
     LoadFile(Req.Src);
@@ -617,7 +613,7 @@ end;
 
 procedure QuitEditor;
 begin
-  if HasIdeRunner then DeleteIfExists(TmpFile);
+  if HasIdeRunner then DeleteFile(TmpFile);
   Running := False;
 end;
 

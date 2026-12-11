@@ -11,3 +11,36 @@ type
 function GetMSCount: Integer; external 'pas_getmscount';
 function ExeExt: String; external 'pas_exeext';
 function HasSystemTarget(T: TSystemTarget): Boolean; external 'pas_has_target';
+
+function FileExists(Name: String): Boolean;
+var
+  T: Text;
+  Err: Byte;
+begin
+  {$I-}
+  Assign(T, Name);
+  Reset(T);
+  Err := IOResult;
+  if Err = 0 then
+  begin
+    Close(T);
+    Err := IOResult;
+    FileExists := True;
+  end
+  else
+    FileExists := False;
+  {$I+}
+end;
+
+function DeleteFile(Name: String): Boolean;
+var
+  T: Text;
+  Err: Byte;
+begin
+  {$I-}
+  Assign(T, Name);
+  Erase(T);
+  Err := IOResult;
+  {$I+}
+  DeleteFile := Err = 0;
+end;

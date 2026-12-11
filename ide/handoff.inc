@@ -1,4 +1,4 @@
-{ ide_proto.inc - Shared PANO.TMP / PANO.ERR protocol and filename helpers }
+{ handoff.inc - Shared PANO.TMP / PANO.ERR handoff protocol and filename helpers }
 
 const
   TmpFile = 'PANO.TMP';
@@ -14,38 +14,6 @@ type
     Row: Integer;
     Col: Integer;
   end;
-
-function FileExists(Name: String): Boolean;
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, Name);
-  Reset(T);
-  Err := IOResult;
-  if Err = 0 then
-  begin
-    Close(T);
-    Err := IOResult;
-    FileExists := True;
-  end
-  else
-    FileExists := False;
-  {$I+}
-end;
-
-procedure DeleteIfExists(Name: String);
-var
-  T: Text;
-  Err: Byte;
-begin
-  {$I-}
-  Assign(T, Name);
-  Erase(T);
-  Err := IOResult;
-  {$I+}
-end;
 
 function ReplaceExt(Name, NewExt: String): String;
 var
@@ -103,28 +71,18 @@ begin
   ReadIdeFile := (Err = 0) and (Req.Src <> '');
 end;
 
-function WriteIdeFile(var Req: TIdeRequest): Boolean;
+procedure WriteIdeFile(var Req: TIdeRequest);
 var
   T: Text;
-  Err: Byte;
 begin
-  DeleteIfExists(TmpFile);
-  {$I-}
   Assign(T, TmpFile);
   Rewrite(T);
-  Err := IOResult;
-  if Err = 0 then
-  begin
-    WriteLn(T, Req.Act);
-    WriteLn(T, Req.Src);
-    WriteLn(T, Req.OutBin);
-    WriteLn(T, Req.Row);
-    WriteLn(T, Req.Col);
-    Close(T);
-    Err := IOResult;
-  end;
-  {$I+}
-  WriteIdeFile := Err = 0;
+  WriteLn(T, Req.Act);
+  WriteLn(T, Req.Src);
+  WriteLn(T, Req.OutBin);
+  WriteLn(T, Req.Row);
+  WriteLn(T, Req.Col);
+  Close(T);
 end;
 
 function ParseErrorLine(S: String; var ErrFile: TFileName;

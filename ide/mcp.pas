@@ -5,9 +5,6 @@ program Mcp;
 {$i runner_common.inc}
 {$i runner_exec.inc}
 
-var
-  Dummy: Char;
-
 procedure ParseIdeArgs(var WaitAfterCompile: Boolean);
 var
   I: Integer;
@@ -29,13 +26,13 @@ procedure CleanOutputs;
 var
   Sidecar: String;
 begin
-  DeleteIfExists(OutBin);
+  DeleteFile(OutBin);
   if HasBinSidecar then
   begin
     Sidecar := ReplaceExt(SrcFile, '.BIN');
-    DeleteIfExists(Sidecar);
+    DeleteFile(Sidecar);
   end;
-  DeleteIfExists(ErrFile);
+  DeleteFile(ErrFile);
 end;
 
 function BuildSource: Boolean;
@@ -46,7 +43,7 @@ begin
   if HasExt(SrcFile, '.pas') then
   begin
     Ir4File := ReplaceExt(SrcFile, '.ir4');
-    DeleteIfExists(Ir4File);
+    DeleteFile(Ir4File);
     if RunPasta(SrcFile) then
       BuildSource := RunIr4c(Ir4File)
     else
@@ -74,7 +71,7 @@ begin
   if Force then
   begin
     Write('Press any key to return to pano...');
-    Dummy := ReadKey;
+    ReadKey;
     WriteLn(' Returning to pano...');
   end
   else

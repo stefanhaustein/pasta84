@@ -1,6 +1,8 @@
 program Boing;
 
 {$A+,U-}
+{$i sprites.pas}
+{$i sound.pas}
 
 const
   AtanLut: array[0..16] of Byte = (
