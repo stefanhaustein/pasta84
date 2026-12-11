@@ -12,6 +12,17 @@ function GetMSCount: Integer; external 'pas_getmscount';
 function ExeExt: String; external 'pas_exeext';
 function HasSystemTarget(T: TSystemTarget): Boolean; external 'pas_has_target';
 
+function IncludeTrailingPathDelimiter(Path: String): String;
+var
+  L: Integer;
+begin
+  L := Length(Path);
+  if (L > 0) and (Path[L] <> '/') and (Path[L] <> '\') and (Path[L] <> ':') then
+    IncludeTrailingPathDelimiter := Path + '/'
+  else
+    IncludeTrailingPathDelimiter := Path;
+end;
+
 function FileExists(Name: String): Boolean;
 var
   T: Text;

@@ -74,6 +74,20 @@ begin
   end;
 end;
 
+function MenuAtCol(SX: Integer): Integer;
+begin
+  if (SX >= 1) and (SX <= 6) then
+    MenuAtCol := 0
+  else if (SX >= 7) and (SX <= 12) then
+    MenuAtCol := 1
+  else if (SX >= 13) and (SX <= 16) then
+    MenuAtCol := 2
+  else if HasIdeRunner and (SX >= 17) and (SX <= 21) then
+    MenuAtCol := 3
+  else
+    MenuAtCol := -1;
+end;
+
 procedure WriteMenuTitle(Idx, ActiveMenu: Integer; Title: String);
 begin
   if Idx = ActiveMenu then
@@ -102,18 +116,21 @@ begin
   else
     RightS := 'Esc:Menu';
 
-  MaxRight := VisCols - BarW - 1;
+  MaxRight := ScrCols - BarW - 6;
   if MaxRight < 0 then MaxRight := 0;
   if Length(RightS) > MaxRight then
     RightS := Copy(RightS, 1, MaxRight);
 
-  if (Length(RightS) > 0) and (VisCols - BarW >= Length(RightS) + 1) then
+  if (Length(RightS) > 0) and (ScrCols - BarW >= Length(RightS) + 6) then
   begin
-    Gap := VisCols - BarW - Length(RightS);
+    Gap := ScrCols - BarW - 5 - Length(RightS);
     WriteSpaces(Gap);
-    Write(RightS);
-  end;
-  ClrEol;
+    Write(RightS, ' ');
+  end
+  else if ScrCols > BarW + 4 then
+    WriteSpaces(ScrCols - BarW - 4);
+  if ScrCols >= BarW + 4 then
+    Write('[^Y]');
   SetBarColors;
 end;
 
@@ -137,12 +154,12 @@ begin
     LeftText := '[New Buffer]';
 
   LeftLen := Length(LeftText);
-  MaxLeftLen := VisCols - 3 - RightWidth;
+  MaxLeftLen := ScrCols - 7 - RightWidth;
   if MaxLeftLen < 0 then MaxLeftLen := 0;
   if LeftLen > MaxLeftLen then
     LeftLen := MaxLeftLen;
 
-  Gap := VisCols - 2 - LeftLen - RightWidth;
+  Gap := ScrCols - 6 - LeftLen - RightWidth;
   if Gap < 1 then Gap := 1;
 
   GotoXY(1, TabRow);
@@ -155,8 +172,7 @@ begin
   WriteSpaces(Gap);
   if Modified then
     Write('* ');
-  Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
-  ClrEol;
+  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
   SetBarColors;
   LastRightWidth := RightWidth;
   HdrPosDirty := False;
@@ -181,18 +197,17 @@ begin
   Span := RightWidth;
   if LastRightWidth > Span then
     Span := LastRightWidth;
-  if 3 + LeftLen + Span > VisCols then
+  if 7 + LeftLen + Span > ScrCols then
   begin
     DrawTabBar;
     Exit;
   end;
-  GotoXY(VisCols - Span, TabRow);
+  GotoXY(ScrCols - 4 - Span, TabRow);
   SetChromeColors;
   WriteSpaces(Span - RightWidth);
   if Modified then
     Write('* ');
-  Write(CurRow, ':', CurCol, '/', TotalLines, ' ');
-  ClrEol;
+  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
   SetBarColors;
   LastRightWidth := RightWidth;
   HdrPosDirty := False;
@@ -214,15 +229,14 @@ end;
 
 procedure WriteSlice(var S: String);
 var
-  I, EndCol: Integer;
+  EndCol: Integer;
 begin
   if ColOffset < Length(S) then
   begin
     EndCol := ColOffset + VisCols;
     if EndCol > Length(S) then
       EndCol := Length(S);
-    for I := ColOffset + 1 to EndCol do
-      Write(S[I]);
+    Write(Copy(S, ColOffset + 1, EndCol - ColOffset));
   end;
 end;
 
@@ -246,6 +260,76 @@ var
 begin
   for I := 0 to ViewRows - 1 do
     DrawViewportRow(ViewTop + I, TopLine + I);
+  DirtyTop := 1;
+  DirtyBot := 0;
+end;
+
+procedure MarkViewportDirty(FromRow, ToRow: Integer);
+var
+  ViewBot, Anchor: Integer;
+begin
+  ViewBot := ViewTop + ViewRows - 1;
+  if FromRow < ViewTop then FromRow := ViewTop;
+  if ToRow > ViewBot then ToRow := ViewBot;
+  if FromRow > ToRow then Exit;
+  if DirtyTop <= DirtyBot then
+  begin
+    if FromRow < DirtyTop then DirtyTop := FromRow;
+    if ToRow > DirtyBot then DirtyBot := ToRow;
+  end
+  else
+  begin
+    DirtyTop := FromRow;
+    DirtyBot := ToRow;
+  end;
+  Anchor := ViewTop + (CurRow - TopLine);
+  if Anchor < DirtyTop then Anchor := DirtyTop;
+  if Anchor > DirtyBot then Anchor := DirtyBot;
+  DirtyUp := Anchor;
+  DirtyDown := Anchor + 1;
+  DirtyDownNext := False;
+end;
+
+function HasDirtyRows: Boolean;
+begin
+  HasDirtyRows := DirtyTop <= DirtyBot;
+end;
+
+function StepDirtyRow: Boolean;
+var
+  Row: Integer;
+begin
+  StepDirtyRow := False;
+  if DirtyTop > DirtyBot then Exit;
+  Row := -1;
+  if (DirtyDownNext or (DirtyUp < DirtyTop)) and (DirtyDown <= DirtyBot) then
+  begin
+    Row := DirtyDown;
+    Inc(DirtyDown);
+    DirtyDownNext := False;
+  end
+  else if DirtyUp >= DirtyTop then
+  begin
+    Row := DirtyUp;
+    Dec(DirtyUp);
+    DirtyDownNext := True;
+  end;
+  if Row >= 0 then
+  begin
+    CursorOff;
+    DrawViewportRow(Row, TopLine + (Row - ViewTop));
+    StepDirtyRow := True;
+  end;
+  if (DirtyUp < DirtyTop) and (DirtyDown > DirtyBot) then
+  begin
+    DirtyTop := 1;
+    DirtyBot := 0;
+  end;
+end;
+
+procedure FlushDirtyRows;
+begin
+  while StepDirtyRow do ;
 end;
 
 procedure PlaceCursor;
@@ -299,13 +383,14 @@ begin
   end;
 end;
 
-function RunDropdown(X: Integer; MenuStr: String; var NavEv: Integer): Integer;
+function RunDropdown(X: Integer; MenuStr: String; var NavEv, NavMenu: Integer): Integer;
 const
   MaxMenuItems = 8;
 var
   Starts, Lens, Evs: array[0..7] of Integer;
-  Count, MaxW, I, P, L, BoxW, Sel, OldSel, Ev, Res: Integer;
+  Count, MaxW, I, P, L, BoxW, Sel, OldSel, Ev, Res, SX, SY, MIdx: Integer;
   Ch, UpCh: Char;
+  MEv: TMouseEvent;
 
   procedure DrawItem(Idx: Integer; Selected: Boolean);
   var
@@ -400,6 +485,32 @@ begin
         end;
       if Res <> evNone then Break;
     end
+    else if Ev = evMouse then
+    begin
+      GetMouseEvent(MEv);
+      if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+      begin
+        SX := MEv.X + 1;
+        SY := MEv.Y + 1;
+        if SY = 1 then
+        begin
+          MIdx := MenuAtCol(SX);
+          if MIdx >= 0 then
+          begin
+            NavMenu := MIdx;
+            NavEv := evMouse;
+            Break;
+          end;
+        end
+        else if (SY >= ViewTop) and (SY <= ViewTop + Count - 1) and (SX >= X) and (SX <= X + BoxW - 1) then
+        begin
+          Res := Evs[SY - ViewTop];
+          Break;
+        end
+        else
+          Break;
+      end;
+    end
     else if Ev <> evNone then
     begin
       Res := Ev;
@@ -415,8 +526,9 @@ end;
 
 function RunMenu(StartMenu: Integer): Integer;
 var
-  Active, MenuCount, Ev, NavEv: Integer;
+  Active, MenuCount, Ev, NavEv, NavMenu: Integer;
 begin
+  FlushDirtyRows;
   CursorOff;
   if HasIdeRunner then
     MenuCount := 4
@@ -428,11 +540,14 @@ begin
 
   repeat
     DrawHeaderBar(Active);
-    Ev := RunDropdown(MenuColX(Active), GetMenuStr(Active), NavEv);
+    NavMenu := Active;
+    Ev := RunDropdown(MenuColX(Active), GetMenuStr(Active), NavEv, NavMenu);
     if NavEv = evLeft then
       Active := (Active + MenuCount - 1) mod MenuCount
     else if NavEv = evRight then
-      Active := (Active + 1) mod MenuCount;
+      Active := (Active + 1) mod MenuCount
+    else if NavEv = evMouse then
+      Active := NavMenu;
   until NavEv = evNone;
 
   DrawHeader;
@@ -446,6 +561,7 @@ procedure DrawBox(var W, H: Integer; Title: String; var X, Y: Integer);
 var
   I, PadL: Integer;
 begin
+  FlushDirtyRows;
   if W > VisCols then W := VisCols;
   if W < 4 then W := 4;
   if H > ViewRows then H := ViewRows;
@@ -491,10 +607,28 @@ begin
       DrawViewportRow(Y + I, TopLine + (Y - ViewTop) + I);
 end;
 
+procedure ShowBusyBox(Title, Msg: String; var OutY, OutH: Integer);
+var
+  W, X, PadL: Integer;
+begin
+  W := Length(Msg) + 6;
+  if W < 28 then W := 28;
+  OutH := 4;
+  DrawBox(W, OutH, Title, X, OutY);
+  if Length(Msg) > W - 4 then
+    Msg := Copy(Msg, 1, W - 4);
+  PadL := (W - Length(Msg)) div 2;
+  GotoXY(X + PadL, OutY + 2);
+  SetChromeColors;
+  Write(Msg);
+  if KeyPressed then ;
+end;
+
 function ConfirmBox(Title, Msg: String): Integer;
 var
-  W, H, X, Y, Sel, PadL, Ev, Res: Integer;
+  W, H, X, Y, Sel, PadL, Ev, Res, SX, SY, BtnRow, BX: Integer;
   Ch, UpCh: Char;
+  MEv: TMouseEvent;
 
   procedure DrawBtn(Idx: Integer; BtnText: String);
   begin
@@ -511,28 +645,28 @@ var
   begin
     BtnRow := Y + H - 2;
     if BtnRow <= Y then BtnRow := Y + 1;
-    BX := X + (W - 24) div 2;
+    BX := X + W - 22;
     if BX < X + 1 then BX := X + 1;
     GotoXY(BX, BtnRow);
-    DrawBtn(0, ' Yes ');
+    DrawBtn(2, ' Cancel ');
     SetChromeColors;
     Write('  ');
     DrawBtn(1, ' No ');
     SetChromeColors;
     Write('  ');
-    DrawBtn(2, ' Cancel ');
+    DrawBtn(0, ' Yes ');
   end;
 
 begin
   W := Length(Msg) + 4;
   if W < 30 then W := 30;
-  H := 5;
+  H := 6;
   DrawBox(W, H, Title, X, Y);
 
   if Length(Msg) > W - 2 then
     Msg := Copy(Msg, 1, W - 2);
   PadL := (W - Length(Msg)) div 2;
-  GotoXY(X + PadL, Y + 1);
+  GotoXY(X + PadL, Y + 2);
   SetChromeColors;
   Write(Msg);
 
@@ -544,12 +678,12 @@ begin
     Ev := ReadKeyEvent(Ch);
     if (Ev = evLeft) then
     begin
-      Sel := (Sel + 2) mod 3;
+      Sel := (Sel + 1) mod 3;
       DrawButtons;
     end
     else if (Ev = evRight) or (Ev = evTab) then
     begin
-      Sel := (Sel + 1) mod 3;
+      Sel := (Sel + 2) mod 3;
       DrawButtons;
     end
     else if Ev = evEnter then
@@ -570,6 +704,30 @@ begin
       if UpCh = 'Y' then begin Res := 1; Break; end
       else if UpCh = 'N' then begin Res := 0; Break; end
       else if UpCh = 'C' then begin Res := -1; Break; end;
+    end
+    else if Ev = evMouse then
+    begin
+      GetMouseEvent(MEv);
+      if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+      begin
+        SX := MEv.X + 1;
+        SY := MEv.Y + 1;
+        BtnRow := Y + H - 2;
+        if BtnRow <= Y then BtnRow := Y + 1;
+        BX := X + W - 22;
+        if BX < X + 1 then BX := X + 1;
+        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
+        begin
+          Res := -1;
+          Break;
+        end
+        else if SY = BtnRow then
+        begin
+          if (SX >= BX) and (SX <= BX + 7) then begin Res := -1; Break; end
+          else if (SX >= BX + 10) and (SX <= BX + 13) then begin Res := 0; Break; end
+          else if (SX >= BX + 16) and (SX <= BX + 20) then begin Res := 1; Break; end;
+        end;
+      end;
     end;
   end;
 
@@ -582,40 +740,48 @@ end;
 
 function PromptBoxEx(Title, LabelText, OkBtn, AltBtn: String; var Value: TFileName): Integer;
 var
-  W, H, X, Y, FieldW, VisStart, Ev, Btn, BtnCount, Res: Integer;
+  W, H, X, Y, FieldW, VisStart, Ev, Btn, BtnCount, Res, SX, SY, BX1, BX2: Integer;
   Ch: Char;
+  MEv: TMouseEvent;
 
   procedure DrawButtons;
+  var
+    BX: Integer;
   begin
-    GotoXY(X + 2, Y + 3);
     if AltBtn = '' then
     begin
+      BX := X + W - 21;
+      if BX < X + 2 then BX := X + 2;
+      GotoXY(BX, Y + 5);
       SetChromeColors;
       if W >= 24 then
-        Write('Enter:OK  Esc:Cancel');
+        Write('Esc:Cancel  Enter:OK');
       Exit;
     end;
-    if Btn = 0 then SetBarColors else SetChromeColors;
-    Write(' ', OkBtn, ' ');
+    BX := X + W - 17 - Length(AltBtn) - Length(OkBtn);
+    if BX < X + 2 then BX := X + 2;
+    GotoXY(BX, Y + 5);
+    if Btn = 2 then SetBarColors else SetChromeColors;
+    Write(' Cancel ');
     SetChromeColors;
     Write('  ');
     if Btn = 1 then SetBarColors else SetChromeColors;
     Write(' ', AltBtn, ' ');
     SetChromeColors;
     Write('  ');
-    if Btn = 2 then SetBarColors else SetChromeColors;
-    Write(' Cancel ');
+    if Btn = 0 then SetBarColors else SetChromeColors;
+    Write(' ', OkBtn, ' ');
     SetChromeColors;
   end;
 
 begin
   W := 48;
-  H := 5;
+  H := 7;
   DrawBox(W, H, Title, X, Y);
 
   if Length(LabelText) > W - 4 then
     LabelText := Copy(LabelText, 1, W - 4);
-  GotoXY(X + 2, Y + 1);
+  GotoXY(X + 2, Y + 2);
   SetChromeColors;
   Write(LabelText);
 
@@ -630,7 +796,7 @@ begin
   while True do
   begin
     CursorOff;
-    GotoXY(X + 2, Y + 2);
+    GotoXY(X + 2, Y + 3);
     SetBarColors;
     if Length(Value) >= FieldW then
       VisStart := Length(Value) - FieldW + 2
@@ -638,7 +804,7 @@ begin
       VisStart := 1;
     Write(Copy(Value, VisStart, FieldW - 1));
     WriteSpaces(FieldW - (Length(Value) - VisStart + 1));
-    GotoXY(X + 2 + (Length(Value) - VisStart + 1), Y + 2);
+    GotoXY(X + 2 + (Length(Value) - VisStart + 1), Y + 3);
     CursorOn;
 
     Ev := ReadKeyEvent(Ch);
@@ -668,6 +834,39 @@ begin
     begin
       if Length(Value) < 64 then
         Value := Value + Ch;
+    end
+    else if Ev = evMouse then
+    begin
+      GetMouseEvent(MEv);
+      if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+      begin
+        SX := MEv.X + 1;
+        SY := MEv.Y + 1;
+        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
+        begin
+          Res := 0;
+          Break;
+        end
+        else if SY = Y + 5 then
+        begin
+          if AltBtn = '' then
+          begin
+            BX1 := X + W - 21;
+            if BX1 < X + 2 then BX1 := X + 2;
+            if (SX >= BX1) and (SX <= BX1 + 9) then begin Res := 0; Break; end
+            else if (SX >= BX1 + 12) and (SX <= BX1 + 19) then begin Res := 1; Break; end;
+          end
+          else
+          begin
+            BX1 := X + W - 17 - Length(AltBtn) - Length(OkBtn);
+            if BX1 < X + 2 then BX1 := X + 2;
+            BX2 := BX1 + 10 + Length(AltBtn) + 2;
+            if (SX >= BX1) and (SX <= BX1 + 7) then begin Res := 0; Break; end
+            else if (SX >= BX1 + 10) and (SX < BX2) then begin Res := 2; Break; end
+            else if (SX >= BX2 + 2) and (SX <= BX2 + 2 + Length(OkBtn) + 1) then begin Res := 1; Break; end;
+          end;
+        end;
+      end;
     end;
   end;
 
@@ -688,15 +887,20 @@ const
   MaxDirEntries = 128;
 var
   Entries: array[0..127] of String[32];
-  Count, W, H, X, Y, ListRows, Sel, TopIdx, I, Ev: Integer;
+  Count, W, H, X, Y, ListRows, HalfList, Sel, TopIdx, I, Ev, SX, SY, ClickIdx, MaxTop: Integer;
   CurDir, BrowseDir, DirName, Mask: String;
   Ch, UpCh: Char;
   Res: Boolean;
+  MEv: TMouseEvent;
 
   procedure LoadEntries;
   var
     SR: SearchRec;
   begin
+    GotoXY(X + 2, Y + 2);
+    SetChromeColors;
+    Write('Scanning...');
+    if KeyPressed then ;
     Count := 0;
     GetDir(0, CurDir);
     if BrowseDir <> '' then
@@ -726,62 +930,159 @@ var
     while (DosError = 0) and (Count < MaxDirEntries) do
     begin
       if (SR.Attr and Directory) = 0 then
-      begin
-        Entries[Count] := Copy(SR.Name, 1, 32);
-        Inc(Count);
-      end;
+        if HasFileExt(SR.Name, '.pas') or HasFileExt(SR.Name, '.inc') or
+           HasFileExt(SR.Name, '.ir4') or HasFileExt(SR.Name, '.txt') then
+        begin
+          Entries[Count] := Copy(SR.Name, 1, 32);
+          Inc(Count);
+        end;
       FindNext(SR);
     end;
     FindClose(SR);
   end;
 
+  procedure DrawListRow(R: Integer);
+  var
+    Idx, MaxNameW: Integer;
+    LineS: String;
+  begin
+    MaxNameW := W - 4;
+    if MaxNameW < 4 then MaxNameW := 4;
+    Idx := TopIdx + R;
+    GotoXY(X + 2, Y + 2 + R);
+    if (Idx < Count) and (Idx = Sel) then
+      SetBarColors
+    else
+      SetChromeColors;
+    if Idx < Count then
+    begin
+      LineS := Copy(Entries[Idx], 1, MaxNameW);
+      Write(LineS);
+      WriteSpaces(MaxNameW - Length(LineS));
+    end
+    else
+      WriteSpaces(MaxNameW);
+  end;
+
   procedure DrawList;
   var
-    R, Idx, MaxNameW: Integer;
-    LineS, PathS: String;
+    R, MaxNameW, MaxPathW: Integer;
+    PathS, TitleS: String;
   begin
     CursorOff;
     MaxNameW := W - 4;
     if MaxNameW < 4 then MaxNameW := 4;
 
+    MaxPathW := W - 13;
+    if MaxPathW < 4 then MaxPathW := 4;
     PathS := CurDir;
-    if Length(PathS) > MaxNameW then
-      PathS := '...' + Copy(PathS, Length(PathS) - MaxNameW + 4, MaxNameW - 3);
-    GotoXY(X + 2, Y + 1);
+    if Length(PathS) > MaxPathW then
+      PathS := '...' + Copy(PathS, Length(PathS) - MaxPathW + 4, MaxPathW - 3);
+    TitleS := 'Open File: ' + PathS;
+    GotoXY(X, Y);
+    SetBarColors;
+    Write(' ', TitleS);
+    WriteSpaces(W - 1 - Length(TitleS));
+
+    GotoXY(X + W - 3, Y + 1);
     SetChromeColors;
-    Write(PathS);
-    WriteSpaces(MaxNameW - Length(PathS));
+    Write('[^]');
 
     for R := 0 to ListRows - 1 do
-    begin
-      Idx := TopIdx + R;
-      GotoXY(X + 2, Y + 2 + R);
-      if (Idx < Count) and (Idx = Sel) then
-        SetBarColors
-      else
-        SetChromeColors;
-      if Idx < Count then
-      begin
-        LineS := Copy(Entries[Idx], 1, MaxNameW);
-        Write(LineS);
-        WriteSpaces(MaxNameW - Length(LineS));
-      end
-      else
-        WriteSpaces(MaxNameW);
-    end;
+      DrawListRow(R);
 
-    GotoXY(X + 2, Y + H - 1);
+    GotoXY(X + W - 3, Y + H - 3);
     SetChromeColors;
+    Write('[v]');
     if W >= 26 then
-      Write('Enter:Open  Esc:Cancel');
+    begin
+      GotoXY(X + W - 23, Y + H - 2);
+      Write('Esc:Cancel  Enter:Open');
+    end;
+  end;
+
+  procedure MoveSel(NewSel: Integer);
+  var
+    OldSel, OldTop: Integer;
+  begin
+    if Count <= 0 then Exit;
+    if NewSel < 0 then NewSel := 0;
+    if NewSel >= Count then NewSel := Count - 1;
+    if NewSel = Sel then Exit;
+    OldSel := Sel;
+    OldTop := TopIdx;
+    Sel := NewSel;
+    MaxTop := Count - ListRows;
+    if MaxTop < 0 then MaxTop := 0;
+    if Sel < TopIdx then
+    begin
+      if Sel >= TopIdx - HalfList then
+        TopIdx := TopIdx - HalfList
+      else
+        TopIdx := Sel - HalfList;
+      if TopIdx < 0 then TopIdx := 0;
+    end
+    else if Sel >= TopIdx + ListRows then
+    begin
+      if Sel < TopIdx + ListRows + HalfList then
+        TopIdx := TopIdx + HalfList
+      else
+        TopIdx := Sel - HalfList;
+      if TopIdx > MaxTop then TopIdx := MaxTop;
+    end;
+    if TopIdx <> OldTop then
+      DrawList
+    else
+    begin
+      DrawListRow(OldSel - TopIdx);
+      DrawListRow(Sel - TopIdx);
+    end;
+  end;
+
+  function ActivateSelection: Boolean;
+  begin
+    if Entries[Sel][Length(Entries[Sel])] = '/' then
+    begin
+      DirName := Copy(Entries[Sel], 1, Length(Entries[Sel]) - 1);
+      if DirName = '..' then
+      begin
+        I := Length(BrowseDir);
+        while (I > 0) and (BrowseDir[I] <> '/') do
+          Dec(I);
+        if I > 0 then
+          BrowseDir := Copy(BrowseDir, 1, I - 1)
+        else
+          BrowseDir := '';
+      end
+      else if BrowseDir = '' then
+        BrowseDir := DirName
+      else
+        BrowseDir := BrowseDir + '/' + DirName;
+      LoadEntries;
+      Sel := 0;
+      TopIdx := 0;
+      DrawList;
+      ActivateSelection := False;
+    end
+    else
+    begin
+      if BrowseDir = '' then
+        OutName := Copy(Entries[Sel], 1, 64)
+      else
+        OutName := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
+      Res := True;
+      ActivateSelection := True;
+    end;
   end;
 
 begin
   W := 44;
-  H := 15;
+  H := 17;
   DrawBox(W, H, 'Open File', X, Y);
-  ListRows := H - 3;
+  ListRows := H - 5;
   if ListRows < 1 then ListRows := 1;
+  HalfList := ListRows div 2;
+  if HalfList < 1 then HalfList := 1;
 
   BrowseDir := '';
   LoadEntries;
@@ -796,43 +1097,17 @@ begin
     if (Ev = evEsc) or (Ev = evCancel) then
       Break
     else if (Ev = evUp) and (Sel > 0) then
-    begin
-      Dec(Sel);
-      if Sel < TopIdx then TopIdx := Sel;
-      DrawList;
-    end
+      MoveSel(Sel - 1)
     else if (Ev = evDown) and (Sel < Count - 1) then
-    begin
-      Inc(Sel);
-      if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
-      DrawList;
-    end
+      MoveSel(Sel + 1)
     else if (Ev = evPgUp) and (Sel > 0) then
-    begin
-      Dec(Sel, ListRows);
-      if Sel < 0 then Sel := 0;
-      if Sel < TopIdx then TopIdx := Sel;
-      DrawList;
-    end
+      MoveSel(Sel - ListRows)
     else if (Ev = evPgDn) and (Sel < Count - 1) then
-    begin
-      Inc(Sel, ListRows);
-      if Sel >= Count then Sel := Count - 1;
-      if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
-      DrawList;
-    end
+      MoveSel(Sel + ListRows)
     else if (Ev = evHome) and (Count > 0) then
-    begin
-      Sel := 0;
-      TopIdx := 0;
-      DrawList;
-    end
+      MoveSel(0)
     else if (Ev = evEnd) and (Count > 0) then
-    begin
-      Sel := Count - 1;
-      if Count > ListRows then TopIdx := Count - ListRows else TopIdx := 0;
-      DrawList;
-    end
+      MoveSel(Count - 1)
     else if Ev = evChar then
     begin
       UpCh := UpCase(Ch);
@@ -840,47 +1115,71 @@ begin
       begin
         if UpCase(Entries[(Sel + I) mod Count][1]) = UpCh then
         begin
-          Sel := (Sel + I) mod Count;
-          if Sel < TopIdx then TopIdx := Sel
-          else if Sel >= TopIdx + ListRows then TopIdx := Sel - ListRows + 1;
-          DrawList;
+          MoveSel((Sel + I) mod Count);
           Break;
+        end;
+      end;
+    end
+    else if Ev = evMouse then
+    begin
+      GetMouseEvent(MEv);
+      if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+      begin
+        SX := MEv.X + 1;
+        SY := MEv.Y + 1;
+        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
+          Break
+        else if (SY = Y + 1) and (SX >= X + W - 3) and (SX <= X + W - 1) then
+        begin
+          if TopIdx > 0 then
+          begin
+            Dec(TopIdx, ListRows);
+            if TopIdx < 0 then TopIdx := 0;
+            if Sel >= TopIdx + ListRows then
+              Sel := TopIdx + ListRows - 1;
+            DrawList;
+          end;
+        end
+        else if (SY = Y + H - 3) and (SX >= X + W - 3) and (SX <= X + W - 1) then
+        begin
+          MaxTop := Count - ListRows;
+          if MaxTop < 0 then MaxTop := 0;
+          if TopIdx < MaxTop then
+          begin
+            Inc(TopIdx, ListRows);
+            if TopIdx > MaxTop then TopIdx := MaxTop;
+            if Sel < TopIdx then
+              Sel := TopIdx;
+            DrawList;
+          end;
+        end
+        else if (SY = Y + H - 2) and (W >= 26) then
+        begin
+          if (SX >= X + W - 23) and (SX <= X + W - 14) then
+            Break
+          else if (SX >= X + W - 11) and (SX <= X + W - 2) and (Count > 0) then
+          begin
+            if ActivateSelection then Break;
+          end;
+        end
+        else if (SY >= Y + 2) and (SY <= Y + 1 + ListRows) and (SX >= X + 2) and (SX <= X + W - 3) then
+        begin
+          ClickIdx := TopIdx + (SY - (Y + 2));
+          if ClickIdx < Count then
+          begin
+            if ClickIdx = Sel then
+            begin
+              if ActivateSelection then Break;
+            end
+            else
+              MoveSel(ClickIdx);
+          end;
         end;
       end;
     end
     else if (Ev = evEnter) and (Count > 0) then
     begin
-      if Entries[Sel][Length(Entries[Sel])] = '/' then
-      begin
-        DirName := Copy(Entries[Sel], 1, Length(Entries[Sel]) - 1);
-        if DirName = '..' then
-        begin
-          I := Length(BrowseDir);
-          while (I > 0) and (BrowseDir[I] <> '/') do
-            Dec(I);
-          if I > 0 then
-            BrowseDir := Copy(BrowseDir, 1, I - 1)
-          else
-            BrowseDir := '';
-        end
-        else if BrowseDir = '' then
-          BrowseDir := DirName
-        else
-          BrowseDir := BrowseDir + '/' + DirName;
-        LoadEntries;
-        Sel := 0;
-        TopIdx := 0;
-        DrawList;
-      end
-      else
-      begin
-        if BrowseDir = '' then
-          OutName := Copy(Entries[Sel], 1, 64)
-        else
-          OutName := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
-        Res := True;
-        Break;
-      end;
+      if ActivateSelection then Break;
     end;
   end;
 
@@ -904,18 +1203,12 @@ begin
 
   if CurRow < TopLine then
   begin
-    if CurRow >= TopLine - HalfPage then
-      TopLine := TopLine - HalfPage
-    else
-      TopLine := CurRow - HalfPage;
+    TopLine := CurRow;
     if TopLine < 1 then TopLine := 1;
   end
   else if CurRow >= TopLine + ViewRows then
   begin
-    if CurRow < TopLine + ViewRows + HalfPage then
-      TopLine := TopLine + HalfPage
-    else
-      TopLine := CurRow - HalfPage;
+    TopLine := CurRow - ViewRows + 1;
     if TopLine > MaxTop then TopLine := MaxTop;
   end
   else if TopLine > MaxTop then

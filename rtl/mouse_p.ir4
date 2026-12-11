@@ -1,0 +1,10 @@
+\ mouse_p.ir4 - PASTA/80 Mouse unit runtime (Free Pascal Mouse subset)
+
+require "mouse.ir4"
+
+fn pas_detectmouse ( -> :i ) mousecount end
+fn pas_initmouse ( ) 1 mouseenable end
+fn pas_donemouse ( ) 0 mouseenable end
+fn pas_getmousex ( -> :i ) mousecol end
+fn pas_getmousey ( -> :i ) mouserow end
+fn pas_getmousebuttons ( -> :i ) mousebtn end

@@ -49,12 +49,14 @@ var
   MemS: String[12];
   P: PString;
   Err: Byte;
-  Count: Integer;
+  Count, BoxY, BoxH: Integer;
   Truncated: Boolean;
 begin
   FreeAllLines;
   FileName := TrimSpaces(Name);
   if FileName = '' then Exit;
+  if HasIdeRunner and HasFileExt(FileName, '.pas') then
+    MainFile := FileName;
 
   {$I-}
   Assign(F, FileName);
@@ -74,6 +76,8 @@ begin
     end;
     Exit;
   end;
+
+  ShowBusyBox('Loading', FileName, BoxY, BoxH);
 
   Count := 0;
   Truncated := False;
@@ -122,6 +126,7 @@ begin
   ColOffset := 0;
   LoadCurLine;
   Modified := False;
+  RestoreBox(BoxY, BoxH);
 
   if Err <> 0 then
   begin

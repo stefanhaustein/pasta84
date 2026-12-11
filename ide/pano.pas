@@ -7,6 +7,7 @@ uses Crt, SysUtils, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$else}
 {$i dos.pas}
 {$i sysutils.pas}
+{$i mouse.pas}
 {$endif}
 
 {$i handoff.inc}
@@ -52,6 +53,7 @@ const
   evFind     = 26;
   evFindNext = 27;
   evNew      = 28;
+  evMouse    = 29;
 
 type
   PString = ^String;
@@ -80,10 +82,43 @@ var
   ErrorRow: Integer;
   Running: Boolean;
   HasIdeRunner: Boolean;
+  HasMouse: Boolean;
   LastRightWidth: Integer;
   HdrPosDirty: Boolean;
+  DirtyTop, DirtyBot, DirtyUp, DirtyDown: Integer;
+  DirtyDownNext: Boolean;
 
 {$ifdef FPC}
+const
+  MouseLeftButton = 1;
+  MouseActionDown = 1;
+
+type
+  TMouseEvent = record
+    Buttons, X, Y, Action: Integer;
+  end;
+
+function DetectMouse: Byte;
+begin
+  DetectMouse := 0;
+end;
+
+procedure InitMouse;
+begin
+end;
+
+procedure DoneMouse;
+begin
+end;
+
+procedure GetMouseEvent(var MouseEvent: TMouseEvent);
+begin
+  MouseEvent.Buttons := 0;
+  MouseEvent.X := -1;
+  MouseEvent.Y := -1;
+  MouseEvent.Action := 0;
+end;
+
 function MaxAvail: LongInt;
 begin
   MaxAvail := 10000000;
@@ -152,6 +187,8 @@ begin
         #83: Ev := evDel;
         #61: Ev := evFindNext;
         #68: Ev := evEsc;
+        #96: Ev := evMouse;
+        #97: Ev := evMouse;
       else
         Ev := evNone;
       end;
@@ -166,6 +203,26 @@ begin
       Ev := DecodeCommonKey(Ch);
   until Ev <> evNone;
   ReadKeyEvent := Ev;
+end;
+
+function HasFileExt(Name: TFileName; Ext: String): Boolean;
+var
+  I, LN, LE: Integer;
+begin
+  LN := Length(Name);
+  LE := Length(Ext);
+  if LN < LE then
+  begin
+    HasFileExt := False;
+    Exit;
+  end;
+  for I := 1 to LE do
+    if UpCase(Name[LN - LE + I]) <> UpCase(Ext[I]) then
+    begin
+      HasFileExt := False;
+      Exit;
+    end;
+  HasFileExt := True;
 end;
 
 {$i pano_buf.inc}
@@ -217,13 +274,15 @@ end;
 procedure HandleEvent(Ev: Integer; Ch: Char);
 var
   NeedViewport, NeedRow, Joined, Ok, PrevErr, PrevMod: Boolean;
-  Spaces, K, Step, Target, NextEv: Integer;
+  Spaces, K, Step, Target, NextEv, SX, SY, MenuIdx, MaxTop, DirtyFrom, FromRow: Integer;
   PrevStatus: TStatusMsg;
   PrevFile: TFileName;
+  MEv: TMouseEvent;
 begin
   if Ev = evNone then Exit;
   NeedViewport := False;
   NeedRow := False;
+  DirtyFrom := 0;
   PrevStatus := StatusMsg;
   PrevErr := StatusError;
   PrevFile := FileName;
@@ -282,7 +341,10 @@ begin
       end;
     evEnter:
       if SplitLine then
+      begin
         NeedViewport := True;
+        DirtyFrom := CurRow - 1;
+      end;
     evBacksp, evDel:
       begin
         if Ev = evBacksp then
@@ -291,13 +353,20 @@ begin
           Ok := DeleteCharAt(Joined);
         if Ok then
         begin
-          if Joined then NeedViewport := True else NeedRow := True;
+          if Joined then
+          begin
+            NeedViewport := True;
+            DirtyFrom := CurRow;
+          end
+          else
+            NeedRow := True;
         end;
       end;
     evCut:
       begin
         CutCurrentLine;
         NeedViewport := True;
+        DirtyFrom := CurRow;
       end;
     evUncut:
       if UncutLine then
@@ -333,6 +402,69 @@ begin
           Exit;
         end;
       end;
+    evMouse:
+      begin
+        GetMouseEvent(MEv);
+        if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+        begin
+          SX := MEv.X + 1;
+          SY := MEv.Y + 1;
+          if SY = 1 then
+          begin
+            if (SX >= ScrCols - 3) and (SX <= ScrCols) then
+            begin
+              if TopLine > 1 then
+              begin
+                Dec(TopLine, ViewRows);
+                if TopLine < 1 then TopLine := 1;
+                if CurRow >= TopLine + ViewRows then
+                  if MoveToRow(TopLine + ViewRows - 1) then ClampCol;
+                NeedViewport := True;
+              end;
+            end
+            else
+            begin
+              MenuIdx := MenuAtCol(SX);
+              if MenuIdx >= 0 then
+              begin
+                NextEv := RunMenu(MenuIdx);
+                if NextEv <> evNone then
+                begin
+                  HandleEvent(NextEv, #0);
+                  Exit;
+                end;
+              end;
+            end;
+          end
+          else if SY = TabRow then
+          begin
+            if (SX >= ScrCols - 3) and (SX <= ScrCols) then
+            begin
+              MaxTop := TotalLines - ViewRows + 1;
+              if MaxTop < 1 then MaxTop := 1;
+              if TopLine < MaxTop then
+              begin
+                Inc(TopLine, ViewRows);
+                if TopLine > MaxTop then TopLine := MaxTop;
+                if CurRow < TopLine then
+                  if MoveToRow(TopLine) then ClampCol;
+                NeedViewport := True;
+              end;
+            end;
+          end
+          else if (SY >= ViewTop) and (SY <= ViewTop + ViewRows - 1) then
+          begin
+            Target := TopLine + (SY - ViewTop);
+            if Target < 1 then Target := 1;
+            if Target > TotalLines then Target := TotalLines;
+            if MoveToRow(Target) then
+            begin
+              CurCol := ColOffset + SX;
+              ClampCol;
+            end;
+          end;
+        end;
+      end;
     evExit:
       begin
         DoExit;
@@ -354,14 +486,26 @@ begin
   begin
     ErrorRow := 0;
     NeedViewport := True;
+    DirtyFrom := 1;
   end;
 
   if EnsureVisible then
+  begin
     NeedViewport := True;
+    DirtyFrom := 1;
+  end;
 
   CursorOff;
   if NeedViewport then
-    DrawViewport
+  begin
+    if DirtyFrom < TopLine then
+      FromRow := ViewTop
+    else
+      FromRow := ViewTop + (DirtyFrom - TopLine);
+    if FromRow < ViewTop then FromRow := ViewTop;
+    MarkViewportDirty(FromRow, ViewTop + ViewRows - 1);
+    StepDirtyRow;
+  end
   else if NeedRow then
     DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
   if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
@@ -398,9 +542,13 @@ begin
   ReplaceStr := '';
   Running := True;
   HasIdeRunner := False;
+  HasMouse := DetectMouse > 0;
+  if HasMouse then InitMouse;
   StatusMsg := '';
   StatusError := False;
   ErrorRow := 0;
+  DirtyTop := 1;
+  DirtyBot := 0;
 
   LoadArg := '';
   for I := 1 to ParamCount do
@@ -432,23 +580,35 @@ begin
   begin
     while not KeyPressed do
     begin
-      if HdrPosDirty then
+      if StepDirtyRow then
       begin
-        CursorOff;
-        DrawTabPos;
-        SetEditorColors;
-        PlaceCursor;
-        CursorOn;
-      end;
-      Delay(20);
-      Inc(IdleTicks);
-      if IdleTicks >= 10 then
-      begin
-        IdleTicks := 0;
-        if UpdateLayout then
+        if not HasDirtyRows then
         begin
-          EnsureVisible;
-          DrawAll;
+          SetEditorColors;
+          PlaceCursor;
+          CursorOn;
+        end;
+      end
+      else
+      begin
+        if HdrPosDirty then
+        begin
+          CursorOff;
+          DrawTabPos;
+          SetEditorColors;
+          PlaceCursor;
+          CursorOn;
+        end;
+        Delay(20);
+        Inc(IdleTicks);
+        if IdleTicks >= 10 then
+        begin
+          IdleTicks := 0;
+          if UpdateLayout then
+          begin
+            EnsureVisible;
+            DrawAll;
+          end;
         end;
       end;
     end;
@@ -456,6 +616,7 @@ begin
     Ev := ReadKeyEvent(Ch);
     HandleEvent(Ev, Ch);
   end;
+  if HasMouse then DoneMouse;
   FreeAllLines;
   TextColor(White);
   TextBackground(Black);

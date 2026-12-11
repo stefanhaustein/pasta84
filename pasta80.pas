@@ -599,13 +599,17 @@ var
 begin
   if (Source <> nil) and IsRelative(FileName) then
   begin
-    Cand := ParentDir(FAbsolute(Source^.Name)) + '/' + FileName;
+    Cand := IncludeTrailingPathDelimiter(ParentDir(FAbsolute(Source^.Name))) + FileName;
     if FSize(Cand) <> -1 then
       FileName := Cand
-    else if FSize(HomeDir + '/rtl/' + FileName) <> -1 then
-      FileName := FAbsolute(HomeDir + '/rtl/' + FileName)
-    else if FSize(HomeDir + '/../pasta84/rtl/' + FileName) <> -1 then
-      FileName := FAbsolute(HomeDir + '/../pasta84/rtl/' + FileName)
+    else if FSize(IncludeTrailingPathDelimiter(HomeDir) + 'rtl/' + FileName) <> -1 then
+      FileName := FAbsolute(IncludeTrailingPathDelimiter(HomeDir) + 'rtl/' + FileName)
+    else if FSize(IncludeTrailingPathDelimiter(HomeDir) + '../pasta84/rtl/' + FileName) <> -1 then
+      FileName := FAbsolute(IncludeTrailingPathDelimiter(HomeDir) + '../pasta84/rtl/' + FileName)
+    else if FSize('pasta84/rtl/' + FileName) <> -1 then
+      FileName := FAbsolute('pasta84/rtl/' + FileName)
+    else if FSize('rtl/' + FileName) <> -1 then
+      FileName := FAbsolute('rtl/' + FileName)
     else
       FileName := Cand;
   end;
