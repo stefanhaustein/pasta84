@@ -113,14 +113,7 @@ begin
     WriteSpaces(Gap);
     Write(RightS);
   end;
-{$ifdef FPC}
   ClrEol;
-{$else}
-  if (Length(RightS) > 0) and (VisCols - BarW >= Length(RightS) + 1) then
-    WriteSpaces(1)
-  else
-    WriteSpaces(ScrCols - BarW);
-{$endif}
   SetBarColors;
 end;
 
