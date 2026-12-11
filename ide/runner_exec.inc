@@ -70,7 +70,7 @@ procedure RunTool(var Name: TStr16; var Params: String);
 var
   Path: String;
 begin
-  Path := ToolPrefix;
+  Path := ToolDir;
   AppendVar(Path, Name);
   RunBin(Path, '', Params);
 end;

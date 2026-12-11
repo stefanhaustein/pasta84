@@ -5,72 +5,75 @@
 
 type
   TStr64 = String[64];
-  TStr16 = String[15];
+  TStr16 = String[16];
 
 var
   SrcFile, OutBin: String;
   IdeReq: TIdeRequest;
-  TestDir, HostRoute, Ir4cFlags, ToolPrefix, IdeBanner: String;
+  TestDir, HostRoute, Ir4cFlags, ToolDir, IdeBanner: String;
   PanoTool, PastaTool, Ir4cTool: TStr16;
-  HasUpperSidecar: Boolean;
+  HasBinSidecar: Boolean;
 
 procedure InitTargetConfig;
+var
+  TargetName, TargetArg, RootDir: TStr64;
 begin
-  HasUpperSidecar := HasSystemTarget(stX16GS);
+  HasBinSidecar := HasSystemTarget(stX16GS);
   if HasSystemTarget(stAgon) then
   begin
-    TestDir := '/pasta84/tests/';
-    HostRoute := '                           Agon ---> Agon';
-    PanoTool := 'pano.bin';
-    PastaTool := 'pasta80.bin';
-    Ir4cTool := 'ir4c.bin';
-    Ir4cFlags := '--verbose -t agon -I /pasta84/rtl -I /lib -o ';
-    ToolPrefix := '/mos/';
+    TargetName := 'Agon';
+    TargetArg := 'agon';
+    RootDir := '/';
+    ToolDir := '/mos/';
     IdeBanner := 'I wish I could get eZ80 support in Spectrum Next for Christmas...';
   end
   else if HasSystemTarget(stAmiga) then
   begin
-    TestDir := 'DH0:tests/';
-    HostRoute := '                           Amiga ---> Amiga';
-    PanoTool := 'pano';
-    PastaTool := 'pasta80';
-    Ir4cTool := 'ir4c';
-    Ir4cFlags := '--verbose -t amiga -I DH0:rtl -I DH0:lib -o ';
-    ToolPrefix := 'C:';
+    TargetName := 'Amiga';
+    TargetArg := 'amiga';
+    RootDir := 'DH0:';
+    ToolDir := 'C:';
     IdeBanner := 'Welcome to PASTA/80 on AmigaOS!';
   end
   else if HasSystemTarget(stArm64) then
   begin
-    TestDir := 'pasta84/tests/';
-    HostRoute := '                          ARM64 ---> ARM64';
-    PanoTool := 'pano';
-    PastaTool := 'pasta80';
-    Ir4cTool := 'ir4c';
-    Ir4cFlags := '--verbose -t arm64 -I pasta84/rtl -I lib -o ';
-    ToolPrefix := '';
+    TargetName := 'ARM64';
+    TargetArg := 'arm64';
+    RootDir := '';
+    ToolDir := '';
     IdeBanner := 'Welcome to PASTA/80 on ARM64!';
   end
   else if HasSystemTarget(stWeb) then
   begin
-    TestDir := '/pasta84/tests/';
-    HostRoute := '                            Web ---> Web';
-    PanoTool := 'pano.bc';
-    PastaTool := 'pasta80.bc';
-    Ir4cTool := 'ir4c.bc';
-    Ir4cFlags := '--verbose -t bc32 --platform web -I /pasta84/rtl -I /lib -o ';
-    ToolPrefix := '/bin/';
+    TargetName := 'Web';
+    TargetArg := 'bc32 --platform web';
+    RootDir := '/';
+    ToolDir := '/bin/';
     IdeBanner := 'Welcome to PASTA/80 on the Web!';
   end
   else if HasSystemTarget(stX16GS) then
   begin
-    TestDir := 'pasta84/tests/';
-    HostRoute := '                          X16GS ---> X16GS';
-    PanoTool := 'PANO.PRG';
-    PastaTool := 'PASTA80.PRG';
-    Ir4cTool := 'IR4C.PRG';
-    Ir4cFlags := '--verbose -t x16gs -I pasta84/rtl -I lib -o ';
-    ToolPrefix := '';
+    TargetName := 'X16GS';
+    TargetArg := 'x16gs';
+    RootDir := '';
+    ToolDir := '';
     IdeBanner := '';
+  end;
+
+  TestDir := RootDir + 'pasta84/tests/';
+  HostRoute := TargetName + ' ---> ' + TargetName;
+  Ir4cFlags := '--verbose -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
+  if HasBinSidecar then
+  begin
+    PanoTool := 'PANO' + ExeExt;
+    PastaTool := 'PASTA80' + ExeExt;
+    Ir4cTool := 'IR4C' + ExeExt;
+  end
+  else
+  begin
+    PanoTool := 'pano' + ExeExt;
+    PastaTool := 'pasta80' + ExeExt;
+    Ir4cTool := 'ir4c' + ExeExt;
   end;
 end;
 

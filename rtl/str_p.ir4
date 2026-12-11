@@ -116,6 +116,17 @@ fn pas_stradd ( a :a b :a dst :a -> :a )
   dst
 end
 
+fn pas_strappend ( dst :a b :a -> :a )
+  dst u8@ -> var la :i
+  b u8@ -> var lb :i
+  la lb + 255 > if 255 la - -> lb then
+  lb 0 > if
+    la lb + dst i8!
+    dst 1 a+ la a+ b 1 a+ lb memcpy
+  then
+  dst
+end
+
 fn pas_copy ( s :a start :i cnt :i dst :a -> :a )
   s u8@ -> var len :i
   start 1 < if 1 -> start then

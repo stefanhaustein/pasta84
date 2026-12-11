@@ -4157,6 +4157,7 @@ end;
 function ParseBuiltInFunction(Func: PSymbol): PSymbol;
 var
   T, Sym: PSymbol;
+  FirstStr: Boolean;
 begin
   if Func^.Kind <> scFunc then
     Error('Not a built-in function: ' + Func^.Name);
@@ -4284,13 +4285,20 @@ begin
   else if Func = ConcatFunc then
   begin
     TypeCheck(dtString, ParseExpression, tcExact);
+    FirstStr := True;
 
     while Scanner.Token = toComma do
     begin
       NextToken;
       TypeCheck(dtString, ParseExpression, tcExact);
       IR4NeedLib(IR4LibStr);
-      EmitI(AllocIR4Temp(256) + ' pas_stradd');
+      if FirstStr then
+      begin
+        EmitI(AllocIR4Temp(256) + ' pas_stradd');
+        FirstStr := False;
+      end
+      else
+        EmitI('pas_strappend');
     end;
 
     ParseBuiltInFunction := dtString;
@@ -5461,6 +5469,7 @@ function ParseSimpleExpression: PSymbol;
 var
   Op: TToken;
   T: PSymbol;
+  FirstStr: Boolean;
 begin
   T := ParseTerm;
 
@@ -5493,12 +5502,20 @@ begin
     end
   else if (T = dtChar) or (T^.Kind = scStringType) then
   begin
+    FirstStr := True;
     while Scanner.Token = toAdd do
     begin
       T := TypeCheck(dtString, T, tcExact);
       NextToken;
       T := TypeCheck(dtString, ParseTerm, tcExact);
-      EmitI(AllocIR4Temp(256) + ' pas_stradd');
+      IR4NeedLib(IR4LibStr);
+      if FirstStr then
+      begin
+        EmitI(AllocIR4Temp(256) + ' pas_stradd');
+        FirstStr := False;
+      end
+      else
+        EmitI('pas_strappend');
     end
   end
   else if T = dtReal then
