@@ -1,7 +1,4 @@
-{ runner_common.inc - Shared string/request helpers for mcp and selftest }
-
-{$i sysutils.pas}
-{$i handoff.inc}
+{ common.inc - Shared target config and string helpers for dolce and selftest }
 
 type
   TStr64 = String[64];

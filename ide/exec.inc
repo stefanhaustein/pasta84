@@ -1,6 +1,4 @@
-{ mcp_exec.inc - Shared child process and compiler invocation helpers }
-
-{$i sysexec.pas}
+{ exec.inc - Shared child process and compiler invocation helpers }
 
 function RunArm64Bin(var Path, Params: String): Integer;
 var

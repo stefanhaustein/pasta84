@@ -1,9 +1,12 @@
-program Mcp;
+program Dolce;
 
 {$A+,U-}
 
-{$i runner_common.inc}
-{$i runner_exec.inc}
+{$i sysutils.pas}
+{$i sysexec.pas}
+{$i handoff.inc}
+{$i common.inc}
+{$i exec.inc}
 
 procedure ParseIdeArgs(var WaitAfterCompile: Boolean);
 var

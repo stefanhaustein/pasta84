@@ -2,8 +2,11 @@ program Selftest;
 
 {$A+,U-}
 
-{$i ide/runner_common.inc}
-{$i ide/runner_exec.inc}
+{$i sysutils.pas}
+{$i sysexec.pas}
+{$i ide/handoff.inc}
+{$i ide/common.inc}
+{$i ide/exec.inc}
 
 const
   NumSuites = 7;
