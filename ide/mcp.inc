@@ -81,6 +81,7 @@ var
   WaitAfterCompile, RunAfter: Boolean;
   PanoArgs: String;
 begin
+  InitTargetConfig;
   ParseIdeArgs(WaitAfterCompile);
   WriteLn('Loading pano...');
 

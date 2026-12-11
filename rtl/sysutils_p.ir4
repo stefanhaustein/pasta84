@@ -12,3 +12,29 @@ fn pas_exeext ( dst :a -> :a )
   len dst i8!
   dst
 end
+
+fn pas_has_target ( t :i -> :i )
+  t 0  = if target_z80 return then
+  t 1  = if target_ez80 return then
+  t 2  = if target_6502 return then
+  t 3  = if target_65816 return then
+  t 4  = if target_arm64 return then
+  t 5  = if target_rv32 return then
+  t 6  = if target_m68k return then
+  t 7  = if target_bc return then
+  t 8  = if target_bc32 return then
+  t 9  = if target_cpm return then
+  t 10 = if target_zx81 return then
+  t 11 = if target_spectrum return then
+  t 12 = if target_zxnext return then
+  t 13 = if target_agon return then
+  t 14 = if target_sim65 return then
+  t 15 = if target_sim65816 return then
+  t 16 = if target_x16gs return then
+  t 17 = if target_c64 return then
+  t 18 = if target_x16 return then
+  t 19 = if target_virt return then
+  t 20 = if target_web return then
+  t 21 = if target_amiga return then
+  0
+end

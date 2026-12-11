@@ -3,11 +3,6 @@
 const
   TmpFile = 'PANO.TMP';
   ErrFile = 'PANO.ERR';
-{$ifdef SYS_X16GS}
-  HasUpperSidecar = True;
-{$else}
-  HasUpperSidecar = False;
-{$endif}
 
 type
   TFileName   = String[64];

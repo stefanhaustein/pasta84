@@ -1,5 +1,13 @@
 (* PASTA/80 SysUtils unit declarations *)
 {$l sysutils_p.ir4}
 
+type
+  TSystemTarget = (
+    stZ80, stEz80, st6502, st65816, stArm64, stRv32, stM68k, stBc, stBc32,
+    stCpm, stZx81, stSpectrum, stZxNext, stAgon, stSim65, stSim65816,
+    stX16GS, stC64, stX16, stVirt, stWeb, stAmiga
+  );
+
 function GetMSCount: Integer; external 'pas_getmscount';
 function ExeExt: String; external 'pas_exeext';
+function HasSystemTarget(T: TSystemTarget): Boolean; external 'pas_has_target';

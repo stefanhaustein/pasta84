@@ -4,7 +4,7 @@ program Pano;
 
 {$ifdef FPC}
 {$mode tp}
-uses Crt, Dos, SysUtils{$ifdef UNIX}, BaseUnix, TermIO{$endif};
+uses Crt, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$else}
 {$i dos.pas}
 {$i sysutils.pas}
@@ -19,6 +19,7 @@ const
 
 {$ifdef FPC}
   ErrFileNotFound = 2;
+  ExeExt          = '';
 {$else}
   ErrFileNotFound = 1;
 {$endif}

@@ -10,6 +10,69 @@ type
 var
   SrcFile, OutBin: String;
   IdeReq: TIdeRequest;
+  TestDir, HostRoute, Ir4cFlags, ToolPrefix, IdeBanner: String;
+  PanoTool, PastaTool, Ir4cTool: TStr16;
+  HasUpperSidecar: Boolean;
+
+procedure InitTargetConfig;
+begin
+  HasUpperSidecar := HasSystemTarget(stX16GS);
+  if HasSystemTarget(stAgon) then
+  begin
+    TestDir := '/pasta84/tests/';
+    HostRoute := '                           Agon ---> Agon';
+    PanoTool := 'pano.bin';
+    PastaTool := 'pasta80.bin';
+    Ir4cTool := 'ir4c.bin';
+    Ir4cFlags := '--verbose -t agon -I /pasta84/rtl -I /lib -o ';
+    ToolPrefix := '/mos/';
+    IdeBanner := 'I wish I could get eZ80 support in Spectrum Next for Christmas...';
+  end
+  else if HasSystemTarget(stAmiga) then
+  begin
+    TestDir := 'DH0:tests/';
+    HostRoute := '                           Amiga ---> Amiga';
+    PanoTool := 'pano';
+    PastaTool := 'pasta80';
+    Ir4cTool := 'ir4c';
+    Ir4cFlags := '--verbose -t amiga -I DH0:rtl -I DH0:lib -o ';
+    ToolPrefix := 'C:';
+    IdeBanner := 'Welcome to PASTA/80 on AmigaOS!';
+  end
+  else if HasSystemTarget(stArm64) then
+  begin
+    TestDir := 'pasta84/tests/';
+    HostRoute := '                          ARM64 ---> ARM64';
+    PanoTool := 'pano';
+    PastaTool := 'pasta80';
+    Ir4cTool := 'ir4c';
+    Ir4cFlags := '--verbose -t arm64 -I pasta84/rtl -I lib -o ';
+    ToolPrefix := '';
+    IdeBanner := 'Welcome to PASTA/80 on ARM64!';
+  end
+  else if HasSystemTarget(stWeb) then
+  begin
+    TestDir := '/pasta84/tests/';
+    HostRoute := '                            Web ---> Web';
+    PanoTool := 'pano.bc';
+    PastaTool := 'pasta80.bc';
+    Ir4cTool := 'ir4c.bc';
+    Ir4cFlags := '--verbose -t bc32 --platform web -I /pasta84/rtl -I /lib -o ';
+    ToolPrefix := '/bin/';
+    IdeBanner := 'Welcome to PASTA/80 on the Web!';
+  end
+  else if HasSystemTarget(stX16GS) then
+  begin
+    TestDir := 'pasta84/tests/';
+    HostRoute := '                          X16GS ---> X16GS';
+    PanoTool := 'PANO.PRG';
+    PastaTool := 'PASTA80.PRG';
+    Ir4cTool := 'IR4C.PRG';
+    Ir4cFlags := '--verbose -t x16gs -I pasta84/rtl -I lib -o ';
+    ToolPrefix := '';
+    IdeBanner := '';
+  end;
+end;
 
 procedure AppendSub(var Dst, Src: String; Start, Count: Integer);
 var

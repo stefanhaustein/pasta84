@@ -296,6 +296,7 @@ var
   Filter: String;
   Dummy: Char;
 begin
+  InitTargetConfig;
   InitSuites;
   ParseSelftestArgs(SingleOnly, WaitKey, Filter);
   if WaitKey then

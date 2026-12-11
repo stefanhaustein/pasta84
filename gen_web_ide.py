@@ -48,7 +48,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmpdir:
         for name, src in (
-            ("mcp.bc", os.path.join(ide_dir, "mcp_web.pas")),
+            ("mcp.bc", os.path.join(ide_dir, "mcp.pas")),
             ("pano.bc", os.path.join(ide_dir, "pano.pas")),
         ):
             r1 = subprocess.run([pasta80, "--release", src], capture_output=True, text=True)

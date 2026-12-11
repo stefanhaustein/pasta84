@@ -1,10 +1,7 @@
 { mcp_exec.inc - Shared child process and compiler invocation helpers }
 
-procedure RunBin(var Path: String; Fallback: TStr16; var Params: String);
+function RunArm64Bin(var Path, Params: String): Integer;
 var
-  FbStr: String;
-  Rc: Integer;
-{$ifdef SYS_ARM64}
   CmdPath, FullParams, Ir4Path: String;
 begin
   if Path = 'pano' then
@@ -14,17 +11,17 @@ begin
     AppendLit(FullParams, ' -I pasta84/rtl -I lib ');
     AppendLit(FullParams, 'pasta84/ide/pano.ir4 -- ');
     AppendVar(FullParams, Params);
-    Rc := SysExec(CmdPath, FullParams);
+    RunArm64Bin := SysExec(CmdPath, FullParams);
   end
   else if Path = 'pasta80' then
   begin
     CmdPath := './pasta84/pasta80';
-    Rc := SysExec(CmdPath, Params);
+    RunArm64Bin := SysExec(CmdPath, Params);
   end
   else if Path = 'ir4c' then
   begin
     CmdPath := './build/ir4c';
-    Rc := SysExec(CmdPath, Params);
+    RunArm64Bin := SysExec(CmdPath, Params);
   end
   else if HasExt(Path, '.bin') then
   begin
@@ -39,19 +36,28 @@ begin
       AppendLit(FullParams, ' -- ');
       AppendVar(FullParams, Params);
     end;
-    Rc := SysExec(CmdPath, FullParams);
+    RunArm64Bin := SysExec(CmdPath, FullParams);
   end
   else
-    Rc := SysExec(Path, Params);
-{$else}
+    RunArm64Bin := SysExec(Path, Params);
+end;
+
+procedure RunBin(var Path: String; Fallback: TStr16; var Params: String);
+var
+  FbStr: String;
+  Rc: Integer;
 begin
-  Rc := SysExec(Path, Params);
-  if (Rc < 0) and (Fallback <> '') then
+  if HasSystemTarget(stArm64) then
+    Rc := RunArm64Bin(Path, Params)
+  else
   begin
-    FbStr := Fallback;
-    Rc := SysExec(FbStr, Params);
+    Rc := SysExec(Path, Params);
+    if (Rc < 0) and (Fallback <> '') then
+    begin
+      FbStr := Fallback;
+      Rc := SysExec(FbStr, Params);
+    end;
   end;
-{$endif}
   if Rc = 0 then
     DosExitCode := 0
   else if (Rc > 0) and (Rc <= 255) then
@@ -60,12 +66,12 @@ begin
     DosExitCode := 1;
 end;
 
-procedure RunTool(Name: TStr16; var Params: String);
+procedure RunTool(var Name: TStr16; var Params: String);
 var
   Path: String;
 begin
   Path := ToolPrefix;
-  AppendLit(Path, Name);
+  AppendVar(Path, Name);
   RunBin(Path, '', Params);
 end;
 
@@ -93,7 +99,7 @@ var
 begin
   WriteLn('Compiling ', InFile, ' -> ', OutBin, '...');
   ErrfileParams(Params);
-  AppendLit(Params, Ir4cFlags);
+  AppendVar(Params, Ir4cFlags);
   AppendVar(Params, OutBin);
   AppendLit(Params, ' ');
   AppendVar(Params, InFile);
