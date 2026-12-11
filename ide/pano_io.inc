@@ -696,11 +696,7 @@ begin
   end;
 
   Name := FileName;
-  {$ifdef FPC}
   if not OpenFileBox(Name) then
-  {$else}
-  if not PromptBox('Open File', 'File name:', Name) then
-  {$endif}
   begin
     StatusMsg := '[ Cancelled ]';
     DoOpenFile := False;

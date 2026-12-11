@@ -1,7 +1,8 @@
-\ dos_p.ir4 - PASTA/80 Dos unit runtime (GetEnv, FExpand)
+\ dos_p.ir4 - PASTA/80 Dos unit runtime (GetEnv, FExpand, GetDir, FindFirst/Next/Close)
 
 require "system.ir4"
 require "memory.ir4"
+require "file.ir4"
 
 var __dos_raw :bytes 260
 var __dos_cwd :bytes 256
@@ -101,4 +102,34 @@ fn pas_fexpand ( path :a dst :a -> :a )
   then
   olen dst i8!
   dst
+end
+
+fn pas_getdir ( drive :i dst :a )
+  drive drop
+  dst 1 a+ 255 syscwd -> var len :i
+  len 0 < if 0 -> len then
+  len dst i8!
+end
+
+fn pas_findopen ( dir :a -> :i )
+  dir 1 a+ dir u8@ fsdiropen
+end
+
+fn pas_findread ( dd :i name_dst :a attr_p :a size_p :a -> :i )
+  dd name_dst 1 a+ 255 fsdirread -> var sz :i32 -> var flags :i -> var nlen :i
+  nlen 0 <= if
+    0 name_dst i8!
+    nlen return
+  then
+  nlen name_dst i8!
+  0 -> var attr :i
+  flags 1 and 0 <> if attr 16 or -> attr then
+  flags 2 and 0 <> if attr 1 or -> attr then
+  attr attr_p i8!
+  sz i32>i size_p !
+  nlen
+end
+
+fn pas_findclose ( dd :i )
+  dd 0 >= if dd fsdirclose drop then
 end

@@ -5,6 +5,8 @@ program Pano;
 {$ifdef FPC}
 {$mode tp}
 uses Crt, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
+{$else}
+{$i dos.pas}
 {$endif}
 
 {$i ide_proto.inc}
@@ -65,8 +67,9 @@ var
   SearchStr, ReplaceStr: TFileName;
   CurLine: String;
   CurLineDirty: Boolean;
-  CutLine: String;
-  HasCut: Boolean;
+  CutLines: PLineArray;
+  CutCount, CutCap: Integer;
+  LastWasCut: Boolean;
   CurRow, CurCol: Integer;
   TopLine, ColOffset: Integer;
   TotalLines: Integer;
@@ -224,6 +227,9 @@ begin
   PrevErr := StatusError;
   PrevFile := FileName;
   PrevMod := Modified;
+
+  if (Ev <> evNone) and (Ev <> evCut) then
+    LastWasCut := False;
 
   case Ev of
     evUp:

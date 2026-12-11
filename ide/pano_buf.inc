@@ -68,7 +68,7 @@ begin
   CurLineDirty := False;
 end;
 
-function EnsureLineCap(Need: Integer): Boolean;
+function EnsureArrayCap(var Arr: PLineArray; var Cap: Integer; Need: Integer): Boolean;
 var
   NewCap, I: Integer;
 {$ifdef FPC}
@@ -76,17 +76,17 @@ var
 {$else}
   NewBytes, OldBytes: Integer;
 {$endif}
-  NewLines: PLineArray;
+  NewArr: PLineArray;
 begin
-  if Need <= LineCap then
+  if Need <= Cap then
   begin
-    EnsureLineCap := True;
+    EnsureArrayCap := True;
     Exit;
   end;
-  if LineCap = 0 then
+  if Cap = 0 then
     NewCap := InitLineCap
   else
-    NewCap := LineCap * 2;
+    NewCap := Cap * 2;
   while NewCap < Need do
     NewCap := NewCap * 2;
 
@@ -101,27 +101,32 @@ begin
     if MaxAvail < NewBytes then
     begin
       StatusMsg := '[ Out of memory ]';
-      EnsureLineCap := False;
+      EnsureArrayCap := False;
       Exit;
     end;
   end;
 
-  GetMem(NewLines, NewBytes);
-  if LineCap > 0 then
+  GetMem(NewArr, NewBytes);
+  if Cap > 0 then
   begin
 {$ifdef FPC}
-    OldBytes := LongInt(LineCap) * SizeOf(PString);
+    OldBytes := LongInt(Cap) * SizeOf(PString);
 {$else}
-    OldBytes := LineCap * SizeOf(PString);
+    OldBytes := Cap * SizeOf(PString);
 {$endif}
-    Move(Lines^, NewLines^, OldBytes);
-    FreeMem(Lines, OldBytes);
+    Move(Arr^, NewArr^, OldBytes);
+    FreeMem(Arr, OldBytes);
   end;
-  for I := LineCap + 1 to NewCap do
-    NewLines^[I] := nil;
-  Lines := NewLines;
-  LineCap := NewCap;
-  EnsureLineCap := True;
+  for I := Cap + 1 to NewCap do
+    NewArr^[I] := nil;
+  Arr := NewArr;
+  Cap := NewCap;
+  EnsureArrayCap := True;
+end;
+
+function EnsureLineCap(Need: Integer): Boolean;
+begin
+  EnsureLineCap := EnsureArrayCap(Lines, LineCap, Need);
 end;
 
 function CommitCurLine: Boolean;
@@ -195,28 +200,46 @@ begin
   CurLine := '';
   CurLineDirty := False;
   ErrorRow := 0;
-  CutLine := '';
-  HasCut := False;
+  LastWasCut := False;
   Modified := False;
 end;
 
-procedure FreeAllLines;
+procedure FreeLineArray(var Arr: PLineArray; var Cap: Integer; var Count: Integer);
 var
   I: Integer;
 begin
-  if Lines <> nil then
+  if Arr <> nil then
   begin
-    for I := 1 to TotalLines do
-      if I <= LineCap then
-        FreeStr(Lines^[I]);
+    for I := 1 to Count do
+      if I <= Cap then
+        FreeStr(Arr^[I]);
 {$ifdef FPC}
-    FreeMem(Lines, LongInt(LineCap) * SizeOf(PString));
+    FreeMem(Arr, LongInt(Cap) * SizeOf(PString));
 {$else}
-    FreeMem(Lines, LineCap * SizeOf(PString));
+    FreeMem(Arr, Cap * SizeOf(PString));
 {$endif}
-    Lines := nil;
-    LineCap := 0;
+    Arr := nil;
+    Cap := 0;
   end;
+  Count := 0;
+end;
+
+procedure ClearCutBuffer;
+var
+  I: Integer;
+begin
+  if CutLines <> nil then
+    for I := 1 to CutCount do
+      if I <= CutCap then
+        FreeStr(CutLines^[I]);
+  CutCount := 0;
+end;
+
+procedure FreeAllLines;
+begin
+  FreeLineArray(Lines, LineCap, TotalLines);
+  FreeLineArray(CutLines, CutCap, CutCount);
+  LastWasCut := False;
   TotalLines := 1;
   CurRow := 1;
   CurCol := 1;
@@ -394,10 +417,17 @@ end;
 
 procedure CutCurrentLine;
 var
+  P: PString;
   I: Integer;
 begin
-  CutLine := CurLine;
-  HasCut := True;
+  if not LastWasCut then
+    ClearCutBuffer;
+  if EnsureArrayCap(CutLines, CutCap, CutCount + 1) and AllocStr(CurLine, P) then
+  begin
+    Inc(CutCount);
+    CutLines^[CutCount] := P;
+    LastWasCut := True;
+  end;
 
   if TotalLines = 1 then
   begin
@@ -424,15 +454,15 @@ end;
 function UncutLine: Boolean;
 var
   P: PString;
-  I: Integer;
+  I, J: Integer;
 begin
-  if not HasCut then
+  if CutCount = 0 then
   begin
     StatusMsg := '[ Cut buffer is empty ]';
     UncutLine := False;
     Exit;
   end;
-  if not EnsureLineCap(TotalLines + 1) then
+  if not EnsureLineCap(TotalLines + CutCount) then
   begin
     UncutLine := False;
     Exit;
@@ -442,18 +472,33 @@ begin
     UncutLine := False;
     Exit;
   end;
-  if not AllocStr(CutLine, P) then
-  begin
-    UncutLine := False;
-    Exit;
-  end;
 
   for I := TotalLines downto CurRow do
-    Lines^[I + 1] := Lines^[I];
-  Lines^[CurRow] := P;
-  Inc(TotalLines);
+    Lines^[I + CutCount] := Lines^[I];
+  for I := 0 to CutCount - 1 do
+    Lines^[CurRow + I] := nil;
 
-  Inc(CurRow);
+  for I := 1 to CutCount do
+  begin
+    if CutLines^[I] <> nil then
+    begin
+      if not AllocStr(CutLines^[I]^, P) then
+      begin
+        for J := 0 to I - 2 do
+          FreeStr(Lines^[CurRow + J]);
+        for J := CurRow to TotalLines do
+          Lines^[J] := Lines^[J + CutCount];
+        for J := TotalLines + 1 to TotalLines + CutCount do
+          Lines^[J] := nil;
+        UncutLine := False;
+        Exit;
+      end;
+      Lines^[CurRow + I - 1] := P;
+    end;
+  end;
+
+  Inc(TotalLines, CutCount);
+  Inc(CurRow, CutCount);
   LoadCurLine;
   ClampCol;
   Modified := True;

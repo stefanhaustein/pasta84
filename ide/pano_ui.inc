@@ -690,14 +690,13 @@ begin
   PromptBox := PromptBoxEx(Title, LabelText, 'OK', '', Value) = 1;
 end;
 
-{$ifdef FPC}
 function OpenFileBox(var OutName: TFileName): Boolean;
 const
   MaxDirEntries = 128;
 var
   Entries: array[0..127] of String[32];
   Count, W, H, X, Y, ListRows, Sel, TopIdx, I, Ev: Integer;
-  CurDir, DirName: String;
+  CurDir, BrowseDir, DirName, Mask: String;
   Ch, UpCh: Char;
   Res: Boolean;
 
@@ -707,10 +706,21 @@ var
   begin
     Count := 0;
     GetDir(0, CurDir);
-    FindFirst('*', Directory, SR);
+    if BrowseDir <> '' then
+    begin
+      if (Length(CurDir) > 0) and (CurDir[Length(CurDir)] <> '/') and (CurDir[Length(CurDir)] <> ':') then
+        CurDir := CurDir + '/';
+      CurDir := CurDir + BrowseDir;
+      Entries[0] := '../';
+      Count := 1;
+      Mask := BrowseDir + '/*';
+    end
+    else
+      Mask := '*';
+    FindFirst(Mask, Directory, SR);
     while (DosError = 0) and (Count < MaxDirEntries) do
     begin
-      if ((SR.Attr and Directory) <> 0) and (SR.Name <> '.') then
+      if ((SR.Attr and Directory) <> 0) and (SR.Name <> '.') and (SR.Name <> '..') then
       begin
         Entries[Count] := Copy(SR.Name, 1, 31) + '/';
         Inc(Count);
@@ -719,7 +729,7 @@ var
     end;
     FindClose(SR);
 
-    FindFirst('*', AnyFile, SR);
+    FindFirst(Mask, AnyFile, SR);
     while (DosError = 0) and (Count < MaxDirEntries) do
     begin
       if (SR.Attr and Directory) = 0 then
@@ -780,6 +790,7 @@ begin
   ListRows := H - 3;
   if ListRows < 1 then ListRows := 1;
 
+  BrowseDir := '';
   LoadEntries;
   Sel := 0;
   TopIdx := 0;
@@ -849,20 +860,31 @@ begin
       if Entries[Sel][Length(Entries[Sel])] = '/' then
       begin
         DirName := Copy(Entries[Sel], 1, Length(Entries[Sel]) - 1);
-        {$I-}
-        ChDir(DirName);
-        {$I+}
-        if IOResult = 0 then
+        if DirName = '..' then
         begin
-          LoadEntries;
-          Sel := 0;
-          TopIdx := 0;
-          DrawList;
-        end;
+          I := Length(BrowseDir);
+          while (I > 0) and (BrowseDir[I] <> '/') do
+            Dec(I);
+          if I > 0 then
+            BrowseDir := Copy(BrowseDir, 1, I - 1)
+          else
+            BrowseDir := '';
+        end
+        else if BrowseDir = '' then
+          BrowseDir := DirName
+        else
+          BrowseDir := BrowseDir + '/' + DirName;
+        LoadEntries;
+        Sel := 0;
+        TopIdx := 0;
+        DrawList;
       end
       else
       begin
-        OutName := Copy(Entries[Sel], 1, 64);
+        if BrowseDir = '' then
+          OutName := Copy(Entries[Sel], 1, 64)
+        else
+          OutName := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
         Res := True;
         Break;
       end;
@@ -875,7 +897,6 @@ begin
   CursorOn;
   OpenFileBox := Res;
 end;
-{$endif}
 
 function EnsureVisible: Boolean;
 var
