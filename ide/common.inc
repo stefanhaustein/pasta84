@@ -28,7 +28,7 @@ begin
   begin
     TargetName := 'Amiga';
     TargetArg := 'amiga';
-    RootDir := 'DH0:';
+    RootDir := '';
     ToolDir := 'C:';
     IdeBanner := 'Welcome to PASTA/80 on AmigaOS!';
   end
