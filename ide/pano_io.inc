@@ -275,7 +275,7 @@ begin
 
   Req.Act := Act;
   Req.Src := BuildSrc;
-  Req.OutBin := ReplaceExt(BuildSrc, BinExt);
+  Req.OutBin := ReplaceExt(BuildSrc, ExeExt);
   Req.Row := CurRow;
   Req.Col := CurCol;
   if not WriteIdeFile(Req) then

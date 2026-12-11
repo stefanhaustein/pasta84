@@ -5,3 +5,10 @@ require "system.ir4"
 fn pas_getmscount ( -> :i )
   sysmillis i32>i
 end
+
+fn pas_exeext ( dst :a -> :a )
+  dst 1 a+ 255 sysbinext -> var len :i
+  len 0 < if 0 -> len then
+  len dst i8!
+  dst
+end

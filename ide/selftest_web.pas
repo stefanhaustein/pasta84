@@ -5,9 +5,9 @@ program SelftestWeb;
 {$define SYS_WEB}
 {$define SYS_IR4}
 
-{$i mcp_common.inc}
-{$i mcp_web.inc}
-{$i mcp_exec.inc}
+{$i runner_common.inc}
+{$i target_web.inc}
+{$i runner_exec.inc}
 {$i selftest.inc}
 
 begin

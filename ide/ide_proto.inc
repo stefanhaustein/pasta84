@@ -4,26 +4,9 @@ const
   TmpFile = 'PANO.TMP';
   ErrFile = 'PANO.ERR';
 {$ifdef SYS_X16GS}
-  BinExt          = '.PRG';
   HasUpperSidecar = True;
 {$else}
-  {$ifdef SYS_CPM}
-    BinExt          = '.com';
-    HasUpperSidecar = False;
-  {$else}
-    {$ifdef SYS_AMIGA}
-      BinExt          = '';
-      HasUpperSidecar = False;
-    {$else}
-      {$ifdef SYS_WEB}
-        BinExt          = '.bc';
-        HasUpperSidecar = False;
-      {$else}
-        BinExt          = '.bin';
-        HasUpperSidecar = False;
-      {$endif}
-    {$endif}
-  {$endif}
+  HasUpperSidecar = False;
 {$endif}
 
 type

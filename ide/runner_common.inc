@@ -1,5 +1,6 @@
-{ mcp_common.inc - Shared string/request helpers for mcp }
+{ runner_common.inc - Shared string/request helpers for mcp and selftest }
 
+{$i sysutils.pas}
 {$i ide_proto.inc}
 
 type

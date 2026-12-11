@@ -2,9 +2,9 @@ program Selftest;
 
 {$A+,U-}
 
-{$i mcp_common.inc}
-{$i mcp_agon.inc}
-{$i mcp_exec.inc}
+{$i runner_common.inc}
+{$i target_agon.inc}
+{$i runner_exec.inc}
 {$i selftest.inc}
 
 begin

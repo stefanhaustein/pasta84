@@ -4,9 +4,10 @@ program Pano;
 
 {$ifdef FPC}
 {$mode tp}
-uses Crt, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
+uses Crt, Dos, SysUtils{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$else}
 {$i dos.pas}
+{$i sysutils.pas}
 {$endif}
 
 {$i ide_proto.inc}

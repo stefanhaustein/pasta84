@@ -111,9 +111,7 @@ begin
   end;
 
   Ir4File := ReplaceExt(SrcFile, '.ir4');
-  OutBin := '';
-  AppendLit(OutBin, Suites[Idx].Name);
-  AppendLit(OutBin, BinExt);
+  OutBin := Suites[Idx].Name + ExeExt;
   MakeUpperSidecar(Suites[Idx].Name, Sidecar);
   DeleteIfExists(Ir4File);
   DeleteIfExists(OutBin);
