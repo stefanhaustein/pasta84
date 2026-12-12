@@ -252,7 +252,6 @@ begin
       StatusMsg := '[ Main file: current ]'
     else
       StatusMsg := '[ Main file: ' + MainFile + ' ]';
-    DrawHeader;
   end
   else
     StatusMsg := '[ Cancelled ]';
@@ -434,15 +433,13 @@ begin
     GotoPos(MR, MC);
     if EnsureVisible then
       DrawViewport;
-    DrawTabBar;
 
     if not All then
     begin
+      StatusError := False;
+      StatusMsg := 'Replace? (Y)es (N)o (A)ll (Esc)';
       CursorOff;
-      GotoXY(1, StatusRow);
-      SetChromeColors;
-      Write('Replace? (Y)es (N)o (A)ll (Esc)');
-      ClrEol;
+      DrawStatus;
       SetEditorColors;
       PlaceCursor;
       CursorOn;

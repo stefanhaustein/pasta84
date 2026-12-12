@@ -1,5 +1,11 @@
 { ui.inc - Screen rendering and viewport scrolling for pano }
 
+const
+  MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|^X:Exit';
+  MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
+  MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
+  MenuRun  = 'Run|^B:Build|^R:Run|.M:Main File...';
+
 procedure SetEditorColors;
 begin
   TextColor(Yellow);
@@ -51,70 +57,129 @@ begin
     Write(' ');
 end;
 
+function GetMenuDef(Idx: Integer): String;
+begin
+  case Idx of
+    0: GetMenuDef := MenuFile;
+    1: GetMenuDef := MenuEdit;
+    2: GetMenuDef := MenuGo;
+    3: GetMenuDef := MenuRun;
+  else
+    GetMenuDef := '';
+  end;
+end;
+
+function ActiveMenuCount: Integer;
+begin
+  if HasIdeRunner then
+    ActiveMenuCount := 4
+  else
+    ActiveMenuCount := 3;
+end;
+
+function StrTitleLen(var S: String): Integer;
+var
+  P, L: Integer;
+begin
+  L := Length(S);
+  P := 1;
+  while (P <= L) and (S[P] <> '|') do
+    Inc(P);
+  StrTitleLen := P - 1;
+end;
+
+function MenuTitleLen(Idx: Integer): Integer;
+var
+  S: String;
+begin
+  S := GetMenuDef(Idx);
+  MenuTitleLen := StrTitleLen(S);
+end;
+
 { Fill the header/menu bar across all ScrCols without calling ClrEol: on Agon with
   scroll protection, writing column 80 sets a pending newline that ClrEol's
   trailing space would execute onto row 2; the next GotoXY cancels it safely. }
 function MenuBarWidth: Integer;
+var
+  I, W: Integer;
 begin
-  if HasIdeRunner then
-    MenuBarWidth := 21
-  else
-    MenuBarWidth := 16;
+  W := 0;
+  for I := 0 to ActiveMenuCount - 1 do
+    Inc(W, MenuTitleLen(I) + 2);
+  MenuBarWidth := W;
 end;
 
 function MenuColX(Idx: Integer): Integer;
+var
+  I, X: Integer;
 begin
-  case Idx of
-    0: MenuColX := 1;
-    1: MenuColX := 7;
-    2: MenuColX := 13;
-    3: MenuColX := 17;
-  else
-    MenuColX := 1;
-  end;
+  X := 1;
+  for I := 0 to Idx - 1 do
+    Inc(X, MenuTitleLen(I) + 2);
+  MenuColX := X;
 end;
 
 function MenuAtCol(SX: Integer): Integer;
+var
+  I, X, W: Integer;
 begin
-  if (SX >= 1) and (SX <= 6) then
-    MenuAtCol := 0
-  else if (SX >= 7) and (SX <= 12) then
-    MenuAtCol := 1
-  else if (SX >= 13) and (SX <= 16) then
-    MenuAtCol := 2
-  else if HasIdeRunner and (SX >= 17) and (SX <= 21) then
-    MenuAtCol := 3
-  else
-    MenuAtCol := -1;
+  X := 1;
+  for I := 0 to ActiveMenuCount - 1 do
+  begin
+    W := MenuTitleLen(I) + 2;
+    if (SX >= X) and (SX < X + W) then
+    begin
+      MenuAtCol := I;
+      Exit;
+    end;
+    Inc(X, W);
+  end;
+  MenuAtCol := -1;
 end;
 
-procedure WriteMenuTitle(Idx, ActiveMenu: Integer; Title: String);
+procedure WriteMenuTitle(Idx, ActiveMenu: Integer);
+var
+  S: String;
 begin
   if Idx = ActiveMenu then
     SetBarColors
   else
     SetChromeColors;
-  Write(Title);
+  S := GetMenuDef(Idx);
+  Write(' ', Copy(S, 1, StrTitleLen(S)), ' ');
+end;
+
+function BaseFileName(Name: TFileName): TFileName;
+var
+  I, Cut: Integer;
+begin
+  Cut := 0;
+  for I := 1 to Length(Name) do
+    if (Name[I] = '/') or (Name[I] = '\') or (Name[I] = ':') then
+      Cut := I;
+  if Cut > 0 then
+    BaseFileName := Copy(Name, Cut + 1, Length(Name) - Cut)
+  else
+    BaseFileName := Name;
 end;
 
 procedure DrawHeaderBar(ActiveMenu: Integer);
 var
-  BarW, Gap, MaxRight: Integer;
+  I, BarW, Gap, MaxRight: Integer;
   RightS: String;
 begin
   BarW := MenuBarWidth;
   GotoXY(1, 1);
-  WriteMenuTitle(0, ActiveMenu, ' File ');
-  WriteMenuTitle(1, ActiveMenu, ' Edit ');
-  WriteMenuTitle(2, ActiveMenu, ' Go ');
-  if HasIdeRunner then
-    WriteMenuTitle(3, ActiveMenu, ' Run ');
+  for I := 0 to ActiveMenuCount - 1 do
+    WriteMenuTitle(I, ActiveMenu);
   SetChromeColors;
 
-  if MainFile <> '' then
-    RightS := 'Main: ' + MainFile
+  if FileName <> '' then
+    RightS := BaseFileName(FileName)
   else
-    RightS := 'Esc:Menu';
+    RightS := '[New]';
+  if Modified then
+    RightS := '* ' + RightS;
 
   MaxRight := ScrCols - BarW - 6;
   if MaxRight < 0 then MaxRight := 0;
@@ -139,92 +204,71 @@ begin
   DrawHeaderBar(-1);
 end;
 
-procedure DrawTabBar;
+procedure DrawStatus;
 var
   RightWidth, LeftLen, MaxLeftLen, Gap: Integer;
-  LeftText: String;
 begin
   RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
-  if Modified then
-    Inc(RightWidth, 2);
-
-  if FileName <> '' then
-    LeftText := FileName
-  else
-    LeftText := '[New Buffer]';
-
-  LeftLen := Length(LeftText);
-  MaxLeftLen := ScrCols - 7 - RightWidth;
+  LeftLen := Length(StatusMsg);
+  MaxLeftLen := VisCols - 7 - RightWidth;
   if MaxLeftLen < 0 then MaxLeftLen := 0;
   if LeftLen > MaxLeftLen then
     LeftLen := MaxLeftLen;
 
-  Gap := ScrCols - 6 - LeftLen - RightWidth;
+  Gap := VisCols - 6 - LeftLen - RightWidth;
   if Gap < 1 then Gap := 1;
 
-  GotoXY(1, TabRow);
-  SetChromeColors;
-  Write(' ');
-  if Length(LeftText) > LeftLen then
-    Write(Copy(LeftText, 1, LeftLen))
-  else
-    Write(LeftText);
-  WriteSpaces(Gap);
-  if Modified then
-    Write('* ');
-  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
-  SetBarColors;
-  LastRightWidth := RightWidth;
-  HdrPosDirty := False;
-end;
-
-procedure DrawTabPos;
-var
-  RightWidth, LeftLen, Span: Integer;
-begin
-  if LastRightWidth <= 0 then
-  begin
-    DrawTabBar;
-    Exit;
-  end;
-  RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
-  if Modified then
-    Inc(RightWidth, 2);
-  if FileName <> '' then
-    LeftLen := Length(FileName)
-  else
-    LeftLen := 12;
-  Span := RightWidth;
-  if LastRightWidth > Span then
-    Span := LastRightWidth;
-  if 7 + LeftLen + Span > ScrCols then
-  begin
-    DrawTabBar;
-    Exit;
-  end;
-  GotoXY(ScrCols - 4 - Span, TabRow);
-  SetChromeColors;
-  WriteSpaces(Span - RightWidth);
-  if Modified then
-    Write('* ');
-  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
-  SetBarColors;
-  LastRightWidth := RightWidth;
-  HdrPosDirty := False;
-end;
-
-procedure DrawStatus;
-begin
   GotoXY(1, StatusRow);
   if StatusError then
     SetErrorColors
   else
-    SetBarColors;
-  if Length(StatusMsg) > VisCols then
+    SetChromeColors;
+  if VisCols >= 6 + RightWidth then
+  begin
+    Write(' ');
+    if Length(StatusMsg) > LeftLen then
+      Write(Copy(StatusMsg, 1, LeftLen))
+    else
+      Write(StatusMsg);
+    WriteSpaces(Gap);
+    Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
+  end
+  else if Length(StatusMsg) > VisCols then
     Write(Copy(StatusMsg, 1, VisCols))
   else
     Write(StatusMsg);
   ClrEol;
+  LastRightWidth := RightWidth;
+  HdrPosDirty := False;
+end;
+
+procedure DrawStatusPos;
+var
+  RightWidth, Span: Integer;
+begin
+  if (LastRightWidth <= 0) or (VisCols < 6 + LastRightWidth) then
+  begin
+    DrawStatus;
+    Exit;
+  end;
+  RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
+  Span := RightWidth;
+  if LastRightWidth > Span then
+    Span := LastRightWidth;
+  if 7 + Length(StatusMsg) + Span > VisCols then
+  begin
+    DrawStatus;
+    Exit;
+  end;
+  GotoXY(VisCols - 4 - Span, StatusRow);
+  if StatusError then
+    SetErrorColors
+  else
+    SetChromeColors;
+  WriteSpaces(Span - RightWidth);
+  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
+  LastRightWidth := RightWidth;
+  HdrPosDirty := False;
 end;
 
 procedure WriteSlice(var S: String);
@@ -350,51 +394,24 @@ begin
   CursorOff;
   DrawHeader;
   DrawViewport;
-  DrawTabBar;
   DrawStatus;
   SetEditorColors;
   PlaceCursor;
   CursorOn;
 end;
 
-function GetMenuStr(Idx: Integer): String;
-begin
-  case Idx of
-    0: GetMenuStr := Chr(evNew)     + 'New           |' +
-                     Chr(evOpen)    + 'Open...   (^L)|' +
-                     Chr(evWrite)   + 'Save      (^O)|' +
-                     Chr(evSaveAs)  + 'Save As...    |' +
-                     Chr(evExit)    + 'Exit      (^X)';
-    1: GetMenuStr := Chr(evCut)      + 'Cut Line  (^K)|' +
-                     Chr(evUncut)    + 'Uncut     (^U)|' +
-                     Chr(evDel)      + 'Del Char  (^D)|' +
-                     Chr(evFind)     + 'Find/Repl (^W)|' +
-                     Chr(evFindNext) + 'Find Next (^N)';
-    2: GetMenuStr := Chr(evGoto)    + 'Goto Line (^G)|' +
-                     Chr(evHome)    + 'Begin Ln  (^A)|' +
-                     Chr(evEnd)     + 'End Ln    (^E)|' +
-                     Chr(evPgUp)    + 'Prev Page (^Y)|' +
-                     Chr(evPgDn)    + 'Next Page (^V)';
-    3: GetMenuStr := Chr(evCompile)  + 'Build     (^B)|' +
-                     Chr(evRun)      + 'Run       (^R)|' +
-                     Chr(evMainFile) + 'Main File...';
-  else
-    GetMenuStr := '';
-  end;
-end;
-
-function RunDropdown(X: Integer; MenuStr: String; var NavEv, NavMenu: Integer): Integer;
+function RunDropdown(MenuIdx: Integer; var NavEv, NavMenu: Integer): Integer;
 const
   MaxMenuItems = 8;
 var
   Starts, Lens, Evs: array[0..7] of Integer;
-  Count, MaxW, I, P, L, BoxW, Sel, OldSel, Ev, Res, SX, SY, MIdx: Integer;
-  Ch, UpCh: Char;
+  Keys: array[0..7] of Char;
+  MenuDef: String;
+  X, Count, MaxW, NeedW, I, P, L, BoxW, Sel, OldSel, Ev, Res, SX, SY, MIdx: Integer;
+  Ch, UpCh, ModCh, KeyCh: Char;
   MEv: TMouseEvent;
 
   procedure DrawItem(Idx: Integer; Selected: Boolean);
-  var
-    K: Integer;
   begin
     if ViewTop + Idx > ViewTop + ViewRows - 1 then Exit;
     GotoXY(X, ViewTop + Idx);
@@ -402,27 +419,43 @@ var
       SetBarColors
     else
       SetChromeColors;
-    Write(' ');
-    for K := Starts[Idx] to Starts[Idx] + Lens[Idx] - 1 do
-      Write(MenuStr[K]);
-    WriteSpaces(MaxW - Lens[Idx] + 1);
+    Write(' ', Copy(MenuDef, Starts[Idx], Lens[Idx]));
+    if Keys[Idx] <> #0 then
+    begin
+      WriteSpaces(MaxW - Lens[Idx] - 4);
+      Write('(^', Keys[Idx], ') ');
+    end
+    else
+      WriteSpaces(MaxW - Lens[Idx] + 1);
   end;
 
 begin
+  MenuDef := GetMenuDef(MenuIdx);
+  X := MenuColX(MenuIdx);
   Count := 0;
   MaxW := 0;
-  L := Length(MenuStr);
-  P := 1;
-  while (P <= L) and (Count < MaxMenuItems) do
+  L := Length(MenuDef);
+  P := StrTitleLen(MenuDef) + 2;
+  while (P + 2 <= L) and (Count < MaxMenuItems) do
   begin
-    Evs[Count] := Ord(MenuStr[P]);
-    Inc(P);
-    Starts[Count] := P;
-    while (P <= L) and (MenuStr[P] <> '|') do
+    ModCh := MenuDef[P];
+    KeyCh := MenuDef[P + 1];
+    if ModCh = '^' then
+      Keys[Count] := KeyCh
+    else
+      Keys[Count] := #0;
+    Evs[Count] := DecodeMenuAction(ModCh, KeyCh);
+    Starts[Count] := P + 3;
+    P := P + 3;
+    while (P <= L) and (MenuDef[P] <> '|') do
       Inc(P);
     Lens[Count] := P - Starts[Count];
-    if Lens[Count] > MaxW then
-      MaxW := Lens[Count];
+    if ModCh = '^' then
+      NeedW := Lens[Count] + 5
+    else
+      NeedW := Lens[Count] + 4;
+    if NeedW > MaxW then
+      MaxW := NeedW;
     Inc(Count);
     Inc(P);
   end;
@@ -478,7 +511,7 @@ begin
     begin
       UpCh := UpCase(Ch);
       for I := 0 to Count - 1 do
-        if (Lens[I] > 0) and (UpCase(MenuStr[Starts[I]]) = UpCh) then
+        if (Lens[I] > 0) and (UpCase(MenuDef[Starts[I]]) = UpCh) then
         begin
           Res := Evs[I];
           Break;
@@ -530,10 +563,7 @@ var
 begin
   FlushDirtyRows;
   CursorOff;
-  if HasIdeRunner then
-    MenuCount := 4
-  else
-    MenuCount := 3;
+  MenuCount := ActiveMenuCount;
   Active := StartMenu;
   if (Active < 0) or (Active >= MenuCount) then
     Active := 0;
@@ -541,7 +571,7 @@ begin
   repeat
     DrawHeaderBar(Active);
     NavMenu := Active;
-    Ev := RunDropdown(MenuColX(Active), GetMenuStr(Active), NavEv, NavMenu);
+    Ev := RunDropdown(Active, NavEv, NavMenu);
     if NavEv = evLeft then
       Active := (Active + MenuCount - 1) mod MenuCount
     else if NavEv = evRight then

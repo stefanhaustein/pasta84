@@ -63,7 +63,7 @@ type
 var
   ScrCols, ScrRows, VisCols: Integer;
   ViewRows, HalfPage: Integer;
-  TabRow, StatusRow: Integer;
+  StatusRow: Integer;
   Lines: PLineArray;
   LineCap: Integer;
   FileName, MainFile: TFileName;
@@ -140,6 +140,7 @@ function DecodeCommonKey(Ch: Char): Integer;
 begin
   case Ch of
     #1:   DecodeCommonKey := evHome;
+    #2:   DecodeCommonKey := evCompile;
     #3:   DecodeCommonKey := evCancel;
     #4:   DecodeCommonKey := evDel;
     #5:   DecodeCommonKey := evEnd;
@@ -151,6 +152,7 @@ begin
     #13:  DecodeCommonKey := evEnter;
     #14:  DecodeCommonKey := evFindNext;
     #15:  DecodeCommonKey := evWrite;
+    #18:  DecodeCommonKey := evRun;
     #21:  DecodeCommonKey := evUncut;
     #22:  DecodeCommonKey := evPgDn;
     #23:  DecodeCommonKey := evFind;
@@ -164,6 +166,24 @@ begin
     else
       DecodeCommonKey := evNone;
   end;
+end;
+
+function DecodeMenuAction(ModCh, KeyCh: Char): Integer;
+begin
+  if ModCh = '^' then
+    DecodeMenuAction := DecodeCommonKey(Chr(Ord(KeyCh) and $1F))
+  else if ModCh = '.' then
+  begin
+    case KeyCh of
+      'N': DecodeMenuAction := evNew;
+      'A': DecodeMenuAction := evSaveAs;
+      'M': DecodeMenuAction := evMainFile;
+    else
+      DecodeMenuAction := evNone;
+    end;
+  end
+  else
+    DecodeMenuAction := evNone;
 end;
 
 function ReadKeyEvent(var Ch: Char): Integer;
@@ -195,10 +215,6 @@ begin
     end
     else if Ch = #27 then
       Ev := evEsc
-    else if Ch = #2 then
-      Ev := evCompile
-    else if Ch = #18 then
-      Ev := evRun
     else
       Ev := DecodeCommonKey(Ch);
   until Ev <> evNone;
@@ -263,10 +279,9 @@ begin
   ScrCols := NewCols;
   ScrRows := NewRows;
   VisCols := ScrCols - 1;
-  ViewRows := ScrRows - 3;
+  ViewRows := ScrRows - 2;
   HalfPage := ViewRows div 2;
   if HalfPage < 1 then HalfPage := 1;
-  TabRow := ScrRows - 1;
   StatusRow := ScrRows;
   UpdateLayout := True;
 end;
@@ -436,9 +451,9 @@ begin
               end;
             end;
           end
-          else if SY = TabRow then
+          else if SY = StatusRow then
           begin
-            if (SX >= ScrCols - 3) and (SX <= ScrCols) then
+            if (SX >= VisCols - 3) and (SX <= ScrCols) then
             begin
               MaxTop := TotalLines - ViewRows + 1;
               if MaxTop < 1 then MaxTop := 1;
@@ -508,12 +523,12 @@ begin
   end
   else if NeedRow then
     DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
-  if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
-    DrawStatus;
   if (FileName <> PrevFile) or (Modified <> PrevMod) then
-    DrawTabBar
+    DrawHeader;
+  if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
+    DrawStatus
   else if not KeyPressed then
-    DrawTabPos
+    DrawStatusPos
   else
     HdrPosDirty := True;
   if not KeyPressed then
@@ -544,11 +559,13 @@ begin
   HasIdeRunner := False;
   HasMouse := DetectMouse > 0;
   if HasMouse then InitMouse;
-  StatusMsg := '';
+  StatusMsg := '[ Esc: Menu ]';
   StatusError := False;
   ErrorRow := 0;
   DirtyTop := 1;
   DirtyBot := 0;
+  LastRightWidth := 0;
+  HdrPosDirty := False;
 
   LoadArg := '';
   for I := 1 to ParamCount do
@@ -560,7 +577,11 @@ begin
       LoadArg := Arg;
   end;
   if LoadArg <> '' then
+  begin
     LoadFile(LoadArg);
+    if (not StatusError) and (Length(StatusMsg) > 2) and (StatusMsg[Length(StatusMsg)] = ']') then
+      StatusMsg := Copy(StatusMsg, 1, Length(StatusMsg) - 2) + ', Esc: Menu ]';
+  end;
   if HasIdeRunner then
     ResumeIdeState;
 end;
@@ -594,7 +615,7 @@ begin
         if HdrPosDirty then
         begin
           CursorOff;
-          DrawTabPos;
+          DrawStatusPos;
           SetEditorColors;
           PlaceCursor;
           CursorOn;
