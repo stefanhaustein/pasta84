@@ -16,3 +16,27 @@ fn pas_soundms ( freq :i ms :i )
   ms syssleep
   pas_nosound
 end
+
+data __pas_beep_tab
+  1047 :i16 1109 :i16 1175 :i16 1245 :i16 1319 :i16 1397 :i16
+  1480 :i16 1568 :i16 1661 :i16 1760 :i16 1865 :i16 1976 :i16
+end
+
+fn pas_beep ( dur :f pitch :i )
+  dur 1000.0 f* f>i -> var ms :i
+  ms 0 <= if return then
+  pitch 12 / -> var oct :i
+  pitch oct 12 * - -> var semi :i
+  semi 0 < if
+    12 +-> semi
+    -1 +-> oct
+  then
+  __pas_beep_tab semi 1 << a+ u16@ -> var freq :i
+  oct 2 - -> var sh :i
+  sh 0 > if
+    freq sh << -> freq
+  else sh 0 < if
+    freq 0 sh - u>> -> freq
+  then then
+  freq ms pas_soundms
+end

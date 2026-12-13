@@ -2,15 +2,16 @@
 .DS_Store
 __pycache__/
 *.pyc
-*.i4o
+*.i4?
 /pasta80
 /pasta80.bin
 /pasta80.exe
-/pasta80.ir4
+/pasta80.i4g
 /pasta80.o
 /pasta84
 /pasta84.exe
 /pasta84.o
+/selftest.i4g
 TODO.md
 VERSION.md
 RELEASE.md
@@ -24,7 +25,7 @@ local
 /tests/*.bin
 /tests/*.brk
 /tests/*.com
-/tests/*.ir4
+/tests/*.i4g
 /tests/*.log
 /tests/*.lst
 /tests/*.ovr
@@ -39,7 +40,7 @@ local
 /examples/*.bin
 /examples/*.brk
 /examples/*.com
-/examples/*.ir4
+/examples/*.i4g
 /examples/*.log
 /examples/*.lst
 /examples/*.ovr
@@ -53,7 +54,7 @@ local
 /ide/*.bin
 /ide/*.brk
 /ide/*.com
-/ide/*.ir4
+/ide/*.i4g
 /ide/*.log
 /ide/*.lst
 /ide/*.ovr

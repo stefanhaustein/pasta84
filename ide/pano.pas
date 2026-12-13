@@ -14,7 +14,6 @@ uses Crt, SysUtils, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 
 const
   InitLineCap = 64;
-  ViewTop     = 2;
   HorizStep   = 20;
 
 {$ifdef FPC}
@@ -62,7 +61,7 @@ type
 
 var
   ScrCols, ScrRows, VisCols: Integer;
-  ViewRows, HalfPage: Integer;
+  ViewTop, ViewRows, HalfPage: Integer;
   StatusRow: Integer;
   Lines: PLineArray;
   LineCap: Integer;
@@ -82,11 +81,10 @@ var
   ErrorRow: Integer;
   Running: Boolean;
   HasIdeRunner: Boolean;
+  HasHybridUi: Boolean;
   HasMouse: Boolean;
   LastRightWidth: Integer;
   HdrPosDirty: Boolean;
-  DirtyTop, DirtyBot, DirtyUp, DirtyDown: Integer;
-  DirtyDownNext: Boolean;
 
 {$ifdef FPC}
 const
@@ -214,7 +212,21 @@ begin
       end;
     end
     else if Ch = #27 then
-      Ev := evEsc
+    begin
+      if KeyPressed then
+      begin
+        Ch := ReadKey;
+        if (Ch = '.') and KeyPressed then
+        begin
+          Ch := ReadKey;
+          Ev := DecodeMenuAction('.', Ch);
+        end
+        else
+          Ev := evEsc;
+      end
+      else
+        Ev := evEsc;
+    end
     else
       Ev := DecodeCommonKey(Ch);
   until Ev <> evNone;
@@ -279,7 +291,11 @@ begin
   ScrCols := NewCols;
   ScrRows := NewRows;
   VisCols := ScrCols - 1;
-  ViewRows := ScrRows - 2;
+  if HasHybridUi then
+    ViewTop := 1
+  else
+    ViewTop := 2;
+  ViewRows := ScrRows - ViewTop;
   HalfPage := ViewRows div 2;
   if HalfPage < 1 then HalfPage := 1;
   StatusRow := ScrRows;
@@ -291,7 +307,7 @@ var
   NeedViewport, NeedRow, Joined, Ok, PrevErr, PrevMod: Boolean;
   Spaces, K, Step, Target, NextEv, SX, SY, MenuIdx, MaxTop, DirtyFrom, FromRow: Integer;
   PrevStatus: TStatusMsg;
-  PrevFile: TFileName;
+  PrevFile, PrevMain: TFileName;
   MEv: TMouseEvent;
 begin
   if Ev = evNone then Exit;
@@ -301,6 +317,7 @@ begin
   PrevStatus := StatusMsg;
   PrevErr := StatusError;
   PrevFile := FileName;
+  PrevMain := MainFile;
   PrevMod := Modified;
 
   if (Ev <> evNone) and (Ev <> evCut) then
@@ -409,6 +426,7 @@ begin
     evFindNext:
       DoFindNext;
     evEsc:
+      if not HasHybridUi then
       begin
         NextEv := RunMenu(0);
         if NextEv <> evNone then
@@ -424,7 +442,7 @@ begin
         begin
           SX := MEv.X + 1;
           SY := MEv.Y + 1;
-          if SY = 1 then
+          if (not HasHybridUi) and (SY = 1) then
           begin
             if (SX >= ScrCols - 3) and (SX <= ScrCols) then
             begin
@@ -451,7 +469,7 @@ begin
               end;
             end;
           end
-          else if SY = StatusRow then
+          else if (not HasHybridUi) and (SY = StatusRow) then
           begin
             if (SX >= VisCols - 3) and (SX <= ScrCols) then
             begin
@@ -518,12 +536,11 @@ begin
     else
       FromRow := ViewTop + (DirtyFrom - TopLine);
     if FromRow < ViewTop then FromRow := ViewTop;
-    MarkViewportDirty(FromRow, ViewTop + ViewRows - 1);
-    StepDirtyRow;
+    DrawViewportFrom(FromRow);
   end
   else if NeedRow then
     DrawViewportRow(ViewTop + (CurRow - TopLine), CurRow);
-  if (FileName <> PrevFile) or (Modified <> PrevMod) then
+  if (FileName <> PrevFile) or (MainFile <> PrevMain) or (Modified <> PrevMod) then
     DrawHeader;
   if (StatusMsg <> PrevStatus) or (StatusError <> PrevErr) then
     DrawStatus
@@ -544,6 +561,20 @@ var
   I: Integer;
   Arg, LoadArg: TFileName;
 begin
+  HasIdeRunner := False;
+  HasHybridUi := False;
+  LoadArg := '';
+  for I := 1 to ParamCount do
+  begin
+    Arg := ParamStr(I);
+    if Arg = '--ide' then
+      HasIdeRunner := True
+    else if Arg = '--hybrid' then
+      HasHybridUi := True
+    else if LoadArg = '' then
+      LoadArg := Arg;
+  end;
+
   ScrCols := 0;
   ScrRows := 0;
   UpdateLayout;
@@ -556,30 +587,22 @@ begin
   SearchStr := '';
   ReplaceStr := '';
   Running := True;
-  HasIdeRunner := False;
   HasMouse := DetectMouse > 0;
   if HasMouse then InitMouse;
-  StatusMsg := '[ Esc: Menu ]';
+  if HasHybridUi then
+    StatusMsg := ''
+  else
+    StatusMsg := '[ Esc: Menu ]';
   StatusError := False;
   ErrorRow := 0;
-  DirtyTop := 1;
-  DirtyBot := 0;
   LastRightWidth := 0;
   HdrPosDirty := False;
 
-  LoadArg := '';
-  for I := 1 to ParamCount do
-  begin
-    Arg := ParamStr(I);
-    if Arg = '--ide' then
-      HasIdeRunner := True
-    else if LoadArg = '' then
-      LoadArg := Arg;
-  end;
   if LoadArg <> '' then
   begin
     LoadFile(LoadArg);
-    if (not StatusError) and (Length(StatusMsg) > 2) and (StatusMsg[Length(StatusMsg)] = ']') then
+    if (not HasHybridUi) and (not StatusError) and
+       (Length(StatusMsg) > 2) and (StatusMsg[Length(StatusMsg)] = ']') then
       StatusMsg := Copy(StatusMsg, 1, Length(StatusMsg) - 2) + ', Esc: Menu ]';
   end;
   if HasIdeRunner then
@@ -595,41 +618,30 @@ begin
   Write(#27'[?1049h');
 {$endif}{$endif}
   InitEditor;
+  RegisterHostMenus;
   DrawAll;
   IdleTicks := 0;
   while Running do
   begin
     while not KeyPressed do
     begin
-      if StepDirtyRow then
+      if HdrPosDirty then
       begin
-        if not HasDirtyRows then
-        begin
-          SetEditorColors;
-          PlaceCursor;
-          CursorOn;
-        end;
-      end
-      else
+        CursorOff;
+        DrawStatusPos;
+        SetEditorColors;
+        PlaceCursor;
+        CursorOn;
+      end;
+      Delay(20);
+      Inc(IdleTicks);
+      if IdleTicks >= 10 then
       begin
-        if HdrPosDirty then
+        IdleTicks := 0;
+        if UpdateLayout then
         begin
-          CursorOff;
-          DrawStatusPos;
-          SetEditorColors;
-          PlaceCursor;
-          CursorOn;
-        end;
-        Delay(20);
-        Inc(IdleTicks);
-        if IdleTicks >= 10 then
-        begin
-          IdleTicks := 0;
-          if UpdateLayout then
-          begin
-            EnsureVisible;
-            DrawAll;
-          end;
+          EnsureVisible;
+          DrawAll;
         end;
       end;
     end;
@@ -637,6 +649,7 @@ begin
     Ev := ReadKeyEvent(Ch);
     HandleEvent(Ev, Ch);
   end;
+  ClearHostMenus;
   if HasMouse then DoneMouse;
   FreeAllLines;
   TextColor(White);

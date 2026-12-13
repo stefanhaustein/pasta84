@@ -45,14 +45,14 @@ begin
   WriteLn('Building ', SrcFile, '...');
   if HasExt(SrcFile, '.pas') then
   begin
-    Ir4File := ReplaceExt(SrcFile, '.ir4');
+    Ir4File := ReplaceExt(SrcFile, '.i4g');
     DeleteFile(Ir4File);
     if RunPasta(SrcFile) then
       BuildSource := RunIr4c(Ir4File)
     else
       BuildSource := False;
   end
-  else if HasExt(SrcFile, '.ir4') then
+  else if HasExt(SrcFile, '.ir4') or HasExt(SrcFile, '.i4g') then
     BuildSource := RunIr4c(SrcFile)
   else
     BuildSource := False;

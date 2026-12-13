@@ -118,7 +118,7 @@ begin
     Exit;
   end;
 
-  Ir4File := ReplaceExt(SrcFile, '.ir4');
+  Ir4File := ReplaceExt(SrcFile, '.i4g');
   OutBin := Suites[Idx].Name + ExeExt;
   MakeUpperSidecar(Suites[Idx].Name, Sidecar);
   DeleteFile(Ir4File);

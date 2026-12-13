@@ -55,7 +55,7 @@ begin
   FreeAllLines;
   FileName := TrimSpaces(Name);
   if FileName = '' then Exit;
-  if HasIdeRunner and HasFileExt(FileName, '.pas') then
+  if HasIdeRunner and (MainFile = '') and HasFileExt(FileName, '.pas') then
     MainFile := FileName;
 
   {$I-}
@@ -239,22 +239,15 @@ begin
 end;
 
 procedure DoMainFile;
-var
-  Name: TFileName;
 begin
-  Name := MainFile;
-  if Name = '' then
-    Name := FileName;
-  if PromptBox('Main File', 'Main .pas file (blank = current):', Name) then
+  if FileName = '' then
   begin
-    MainFile := TrimSpaces(Name);
-    if MainFile = '' then
-      StatusMsg := '[ Main file: current ]'
-    else
-      StatusMsg := '[ Main file: ' + MainFile + ' ]';
-  end
-  else
-    StatusMsg := '[ Cancelled ]';
+    StatusMsg := '[ Save file before marking as main ]';
+    StatusError := True;
+    Exit;
+  end;
+  MainFile := FileName;
+  StatusMsg := '[ Main file: ' + BaseFileName(MainFile) + ' ]';
 end;
 
 procedure DoIdeAction(Act: Char);

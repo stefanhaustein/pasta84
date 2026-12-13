@@ -228,7 +228,7 @@ def compile_pas_to_ir4(root, suite, workdir):
     res = subprocess.run([p80, dst_pas], env=env, capture_output=True)
     if res.returncode != 0:
         return None
-    return os.path.join(workdir, f"{suite}.ir4")
+    return os.path.join(workdir, f"{suite}.i4g")
 
 
 def run_with_timeout(cmd, timeout=45, **kwargs):

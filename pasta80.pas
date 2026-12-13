@@ -1520,6 +1520,7 @@ begin
   NewExt1(scProc, 'Sound', dtInteger, False, nil, 'pas_sound', IR4LibSound);
   NewExt0(scProc, 'NoSound', nil, 'pas_nosound', IR4LibSound);
   NewExt2(scProc, 'SoundMs', dtInteger, False, dtInteger, False, nil, 'pas_soundms', IR4LibSound);
+  NewExt2(scProc, 'Beep', dtReal, False, dtInteger, False, nil, 'pas_beep', IR4LibSound);
 
   NewExt1(scFunc, 'Length', dtString, False, dtInteger, 'pas_strlen', IR4LibStr);
   NewExt3(scFunc, 'Copy', dtString, False, dtInteger, False, dtInteger, False, dtString, 'pas_copy', IR4LibStr);
@@ -7531,7 +7532,7 @@ begin
 
   ResetCompiler;
 
-  AsmFile := ChangeExt(SrcFile, '.ir4');
+  AsmFile := ChangeExt(SrcFile, '.i4g');
 
   {$ifndef SYS_IR4}
   HasStoredState := True;
@@ -7649,7 +7650,7 @@ begin
 
   SrcFile := FAbsolute(NativeToPosix(SrcFile));
   if Pos('.', SrcFile) = 0 then SrcFile := SrcFile + '.pas';
-  AsmFile := ChangeExt(SrcFile, '.ir4');
+  AsmFile := ChangeExt(SrcFile, '.i4g');
 
   Copyright;
   I := Build;

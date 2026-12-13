@@ -55,7 +55,7 @@ def main():
             if r1.returncode != 0:
                 print(f"pasta80 failed for {src}:\n{r1.stdout}{r1.stderr}", file=sys.stderr)
                 return r1.returncode
-            ir4_path = os.path.splitext(src)[0] + ".ir4"
+            ir4_path = os.path.splitext(src)[0] + ".i4g"
             bc_path = os.path.join(tmpdir, name)
             r2 = subprocess.run(
                 [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", bc_path, ir4_path],

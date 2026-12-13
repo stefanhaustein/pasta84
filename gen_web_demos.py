@@ -37,7 +37,7 @@ def main():
         for name in DEMOS:
             src_pas = os.path.join(examples_dir, f"{name}.pas")
             tmp_pas = os.path.join(tmpdir, f"{name}.pas")
-            tmp_ir4 = os.path.join(tmpdir, f"{name}.ir4")
+            tmp_ir4 = os.path.join(tmpdir, f"{name}.i4g")
             out_js = os.path.join(out_dir, f"{name}.js")
 
             shutil.copy2(src_pas, tmp_pas)
@@ -52,7 +52,7 @@ def main():
                 text=True,
             )
             if r2.returncode != 0:
-                print(f"ir4c failed for {name}.ir4:\n{r2.stdout}{r2.stderr}", file=sys.stderr)
+                print(f"ir4c failed for {name}.i4g:\n{r2.stdout}{r2.stderr}", file=sys.stderr)
                 return r2.returncode
 
             print(f"Built {os.path.relpath(out_js, root_dir)} ({os.path.getsize(out_js)} bytes)")

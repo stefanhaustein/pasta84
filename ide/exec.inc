@@ -9,7 +9,7 @@ begin
     CmdPath := './build/ir4c';
     FullParams := '--run --quiet -o build/pano_arm64.bin';
     AppendLit(FullParams, ' -I pasta84/rtl -I lib ');
-    AppendLit(FullParams, 'pasta84/ide/pano.ir4 -- ');
+    AppendLit(FullParams, 'pasta84/ide/pano.i4g -- ');
     AppendVar(FullParams, Params);
     RunArm64Bin := SysExec(CmdPath, FullParams);
   end
@@ -26,7 +26,9 @@ begin
   else if HasExt(Path, '.bin') then
   begin
     CmdPath := './build/ir4c';
-    Ir4Path := ReplaceExt(Path, '.ir4');
+    Ir4Path := ReplaceExt(Path, '.i4g');
+    if not FileExists(Ir4Path) then
+      Ir4Path := ReplaceExt(Path, '.ir4');
     FullParams := '--run --quiet -o ';
     AppendVar(FullParams, Path);
     AppendLit(FullParams, ' -I pasta84/rtl -I lib ');
@@ -86,7 +88,7 @@ function RunPasta(var InFile: String): Boolean;
 var
   Ir4File, Params: String;
 begin
-  Ir4File := ReplaceExt(InFile, '.ir4');
+  Ir4File := ReplaceExt(InFile, '.i4g');
   ErrfileParams(Params);
   AppendVar(Params, InFile);
   RunTool(PastaTool, Params);

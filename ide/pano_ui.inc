@@ -4,7 +4,7 @@ const
   MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|^X:Exit';
   MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
   MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
-  MenuRun  = 'Run|^B:Build|^R:Run|.M:Main File...';
+  MenuRun  = 'Run|^B:Build|^R:Run|.M:Make Main';
 
 procedure SetEditorColors;
 begin
@@ -168,18 +168,29 @@ var
   I, BarW, Gap, MaxRight: Integer;
   RightS: String;
 begin
+  if FileName <> '' then
+    RightS := BaseFileName(FileName)
+  else
+    RightS := '[New]';
+  if HasIdeRunner and (MainFile <> '') and (MainFile <> FileName) then
+    RightS := RightS + ' [' + BaseFileName(MainFile) + ']';
+  if Modified then
+    RightS := '* ' + RightS;
+
+  if HasHybridUi then
+  begin
+    if HasIdeRunner then
+      Write(#27']2;Dolce -- ', RightS, #27'\')
+    else
+      Write(#27']2;Pano -- ', RightS, #27'\');
+    Exit;
+  end;
+
   BarW := MenuBarWidth;
   GotoXY(1, 1);
   for I := 0 to ActiveMenuCount - 1 do
     WriteMenuTitle(I, ActiveMenu);
   SetChromeColors;
-
-  if FileName <> '' then
-    RightS := BaseFileName(FileName)
-  else
-    RightS := '[New]';
-  if Modified then
-    RightS := '* ' + RightS;
 
   MaxRight := ScrCols - BarW - 6;
   if MaxRight < 0 then MaxRight := 0;
@@ -204,18 +215,38 @@ begin
   DrawHeaderBar(-1);
 end;
 
+procedure RegisterHostMenus;
+var
+  I: Integer;
+begin
+  if not HasHybridUi then Exit;
+  Write(#27']777;C'#27'\');
+  for I := 0 to ActiveMenuCount - 1 do
+    Write(#27']777;M|', GetMenuDef(I), #27'\');
+end;
+
+procedure ClearHostMenus;
+begin
+  if not HasHybridUi then Exit;
+  Write(#27']777;C'#27'\'#27']2;'#27'\');
+end;
+
 procedure DrawStatus;
 var
-  RightWidth, LeftLen, MaxLeftLen, Gap: Integer;
+  RightWidth, LeftLen, MaxLeftLen, Gap, SuffixLen: Integer;
 begin
+  if HasHybridUi then
+    SuffixLen := 0
+  else
+    SuffixLen := 5;
   RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
   LeftLen := Length(StatusMsg);
-  MaxLeftLen := VisCols - 7 - RightWidth;
+  MaxLeftLen := VisCols - 2 - SuffixLen - RightWidth;
   if MaxLeftLen < 0 then MaxLeftLen := 0;
   if LeftLen > MaxLeftLen then
     LeftLen := MaxLeftLen;
 
-  Gap := VisCols - 6 - LeftLen - RightWidth;
+  Gap := VisCols - 1 - SuffixLen - LeftLen - RightWidth;
   if Gap < 1 then Gap := 1;
 
   GotoXY(1, StatusRow);
@@ -223,7 +254,7 @@ begin
     SetErrorColors
   else
     SetChromeColors;
-  if VisCols >= 6 + RightWidth then
+  if VisCols >= 1 + SuffixLen + RightWidth then
   begin
     Write(' ');
     if Length(StatusMsg) > LeftLen then
@@ -231,7 +262,9 @@ begin
     else
       Write(StatusMsg);
     WriteSpaces(Gap);
-    Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
+    Write(CurRow, ':', CurCol, '/', TotalLines);
+    if not HasHybridUi then
+      Write(' [vV]');
   end
   else if Length(StatusMsg) > VisCols then
     Write(Copy(StatusMsg, 1, VisCols))
@@ -244,9 +277,13 @@ end;
 
 procedure DrawStatusPos;
 var
-  RightWidth, Span: Integer;
+  RightWidth, Span, SuffixLen: Integer;
 begin
-  if (LastRightWidth <= 0) or (VisCols < 6 + LastRightWidth) then
+  if HasHybridUi then
+    SuffixLen := 0
+  else
+    SuffixLen := 5;
+  if (LastRightWidth <= 0) or (VisCols < 1 + SuffixLen + LastRightWidth) then
   begin
     DrawStatus;
     Exit;
@@ -255,18 +292,20 @@ begin
   Span := RightWidth;
   if LastRightWidth > Span then
     Span := LastRightWidth;
-  if 7 + Length(StatusMsg) + Span > VisCols then
+  if 2 + SuffixLen + Length(StatusMsg) + Span > VisCols then
   begin
     DrawStatus;
     Exit;
   end;
-  GotoXY(VisCols - 4 - Span, StatusRow);
+  GotoXY(VisCols + 1 - SuffixLen - Span, StatusRow);
   if StatusError then
     SetErrorColors
   else
     SetChromeColors;
   WriteSpaces(Span - RightWidth);
-  Write(CurRow, ':', CurCol, '/', TotalLines, ' [vV]');
+  Write(CurRow, ':', CurCol, '/', TotalLines);
+  if not HasHybridUi then
+    Write(' [vV]');
   LastRightWidth := RightWidth;
   HdrPosDirty := False;
 end;
@@ -298,82 +337,19 @@ begin
   ClrEol;
 end;
 
-procedure DrawViewport;
+procedure DrawViewportFrom(FromRow: Integer);
 var
-  I: Integer;
+  I, ViewBot: Integer;
 begin
-  for I := 0 to ViewRows - 1 do
-    DrawViewportRow(ViewTop + I, TopLine + I);
-  DirtyTop := 1;
-  DirtyBot := 0;
-end;
-
-procedure MarkViewportDirty(FromRow, ToRow: Integer);
-var
-  ViewBot, Anchor: Integer;
-begin
-  ViewBot := ViewTop + ViewRows - 1;
   if FromRow < ViewTop then FromRow := ViewTop;
-  if ToRow > ViewBot then ToRow := ViewBot;
-  if FromRow > ToRow then Exit;
-  if DirtyTop <= DirtyBot then
-  begin
-    if FromRow < DirtyTop then DirtyTop := FromRow;
-    if ToRow > DirtyBot then DirtyBot := ToRow;
-  end
-  else
-  begin
-    DirtyTop := FromRow;
-    DirtyBot := ToRow;
-  end;
-  Anchor := ViewTop + (CurRow - TopLine);
-  if Anchor < DirtyTop then Anchor := DirtyTop;
-  if Anchor > DirtyBot then Anchor := DirtyBot;
-  DirtyUp := Anchor;
-  DirtyDown := Anchor + 1;
-  DirtyDownNext := False;
+  ViewBot := ViewTop + ViewRows - 1;
+  for I := FromRow to ViewBot do
+    DrawViewportRow(I, TopLine + (I - ViewTop));
 end;
 
-function HasDirtyRows: Boolean;
+procedure DrawViewport;
 begin
-  HasDirtyRows := DirtyTop <= DirtyBot;
-end;
-
-function StepDirtyRow: Boolean;
-var
-  Row: Integer;
-begin
-  StepDirtyRow := False;
-  if DirtyTop > DirtyBot then Exit;
-  Row := -1;
-  if (DirtyDownNext or (DirtyUp < DirtyTop)) and (DirtyDown <= DirtyBot) then
-  begin
-    Row := DirtyDown;
-    Inc(DirtyDown);
-    DirtyDownNext := False;
-  end
-  else if DirtyUp >= DirtyTop then
-  begin
-    Row := DirtyUp;
-    Dec(DirtyUp);
-    DirtyDownNext := True;
-  end;
-  if Row >= 0 then
-  begin
-    CursorOff;
-    DrawViewportRow(Row, TopLine + (Row - ViewTop));
-    StepDirtyRow := True;
-  end;
-  if (DirtyUp < DirtyTop) and (DirtyDown > DirtyBot) then
-  begin
-    DirtyTop := 1;
-    DirtyBot := 0;
-  end;
-end;
-
-procedure FlushDirtyRows;
-begin
-  while StepDirtyRow do ;
+  DrawViewportFrom(ViewTop);
 end;
 
 procedure PlaceCursor;
@@ -561,7 +537,6 @@ function RunMenu(StartMenu: Integer): Integer;
 var
   Active, MenuCount, Ev, NavEv, NavMenu: Integer;
 begin
-  FlushDirtyRows;
   CursorOff;
   MenuCount := ActiveMenuCount;
   Active := StartMenu;
@@ -591,7 +566,6 @@ procedure DrawBox(var W, H: Integer; Title: String; var X, Y: Integer);
 var
   I, PadL: Integer;
 begin
-  FlushDirtyRows;
   if W > VisCols then W := VisCols;
   if W < 4 then W := 4;
   if H > ViewRows then H := ViewRows;
@@ -923,9 +897,49 @@ var
   Res: Boolean;
   MEv: TMouseEvent;
 
+  procedure SortRange(Lo, Hi: Integer);
+  var
+    I, J, K, LA, LB, Cmp: Integer;
+    CA, CB: Char;
+    Key: String[32];
+  begin
+    for I := Lo + 1 to Hi do
+    begin
+      Key := Entries[I];
+      LB := Length(Key);
+      J := I - 1;
+      while J >= Lo do
+      begin
+        LA := Length(Entries[J]);
+        Cmp := 0;
+        K := 1;
+        while (K <= LA) and (K <= LB) do
+        begin
+          CA := UpCase(Entries[J][K]);
+          CB := UpCase(Key[K]);
+          if CA <> CB then
+          begin
+            if CA > CB then Cmp := 1 else Cmp := -1;
+            Break;
+          end;
+          Inc(K);
+        end;
+        if Cmp = 0 then
+        begin
+          if LA > LB then Cmp := 1 else if LA < LB then Cmp := -1;
+        end;
+        if Cmp <= 0 then Break;
+        Entries[J + 1] := Entries[J];
+        Dec(J);
+      end;
+      Entries[J + 1] := Key;
+    end;
+  end;
+
   procedure LoadEntries;
   var
     SR: SearchRec;
+    DirStart, FileStart: Integer;
   begin
     GotoXY(X + 2, Y + 2);
     SetChromeColors;
@@ -944,6 +958,7 @@ var
     end
     else
       Mask := '*';
+    DirStart := Count;
     FindFirst(Mask, Directory, SR);
     while (DosError = 0) and (Count < MaxDirEntries) do
     begin
@@ -955,7 +970,9 @@ var
       FindNext(SR);
     end;
     FindClose(SR);
+    SortRange(DirStart, Count - 1);
 
+    FileStart := Count;
     FindFirst(Mask, AnyFile, SR);
     while (DosError = 0) and (Count < MaxDirEntries) do
     begin
@@ -969,6 +986,7 @@ var
       FindNext(SR);
     end;
     FindClose(SR);
+    SortRange(FileStart, Count - 1);
   end;
 
   procedure DrawListRow(R: Integer);
@@ -1233,12 +1251,18 @@ begin
 
   if CurRow < TopLine then
   begin
-    TopLine := CurRow;
+    if KeyPressed then
+      TopLine := CurRow - HalfPage
+    else
+      TopLine := CurRow;
     if TopLine < 1 then TopLine := 1;
   end
   else if CurRow >= TopLine + ViewRows then
   begin
-    TopLine := CurRow - ViewRows + 1;
+    if KeyPressed then
+      TopLine := CurRow - ViewRows + 1 + HalfPage
+    else
+      TopLine := CurRow - ViewRows + 1;
     if TopLine > MaxTop then TopLine := MaxTop;
   end
   else if TopLine > MaxTop then
