@@ -3,10 +3,6 @@
  *)
 program Sierpinski;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
-
 {$i graph.pas}
 
 procedure DrawTriangle(X1, Y1, X2, Y2, X3, Y3: Integer);
@@ -36,22 +32,21 @@ begin
 end;
 {$a+}
 
+var
+  W, H, Depth: Integer;
+
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
+  OpenGraph(320, 240, 2);
+  W := GetMaxX + 1;
+  H := GetMaxY + 1;
+  if H >= 360 then Depth := 6 else Depth := 5;
 
-  ClrScr;
-
-  {$ifdef SYS_AGON}
-  DrawSierpinski(40, 479, 599, 479, 320.5, 0, 6);
-  {$else}
-  DrawSierpinski(20, 175, 235, 175, 127.5, 0, 5);
-  {$endif}
+  DrawSierpinski(W * 0.07, H - 1, W * 0.93, H - 1, W * 0.5, 0, Depth);
 
   GotoXY(12, 13);
   WriteLn('Sierpinski');
   GotoXY(12, 14);
   WriteLn(' Triangle');
   ReadKey;
+  CloseGraph;
 end.

@@ -1,9 +1,5 @@
 program Maze;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
-
 {$a-,k-}
 {$i sysutils.pas}
 {$i graph.pas}
@@ -54,9 +50,17 @@ end;
 
 var
   TDraw, TFill: Real;
+  MazeW, MazeH: Integer;
 
 begin
   Randomize;
+  OpenGraph(256, 176, 2);
+  MazeW := GetMaxX;
+  if MazeW > 255 then MazeW := 255;
+  MazeW := (MazeW div 5) * 5;
+  MazeH := GetMaxY;
+  if MazeH > 175 then MazeH := 175;
+  MazeH := ((MazeH - 10) div 5) * 5;
 
   TDraw := 0.0;
   TFill := 0.0;
@@ -69,19 +73,21 @@ begin
     TDraw := GetTickCount;
 
     MoveTo(0, 10);
-    LineRel(255, 0);
-    LineRel(0, 165);
-    LineRel(-255, 0);
-    LineRel(0, -165);
+    LineRel(MazeW, 0);
+    LineRel(0, MazeH);
+    LineRel(-MazeW, 0);
+    LineRel(0, -MazeH);
 
-    Carve(125, 85);
+    Carve((MazeW div 10) * 5, 10 + (MazeH div 10) * 5);
 
     TDraw := GetTickCount - TDraw;
 
     TFill := GetTickCount;
-    FloodFill(126, 86);
+    FloodFill((MazeW div 10) * 5 + 1, 11 + (MazeH div 10) * 5);
     TFill := GetTickCount - TFill;
 
     Delay(2000);
   until KeyPressed;
+  ReadKey;
+  CloseGraph;
 end.

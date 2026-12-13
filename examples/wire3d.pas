@@ -4,8 +4,6 @@ program Wire3D;
 {$i graph.pas}
 
 const
-  CenterX = 128;
-  CenterY = 92;
   MaxVerts = 20;
   MaxFaces = 14;
   MaxEdges = 28;
@@ -116,7 +114,7 @@ var
   OldCnt: Integer;
 
   R00, R01, R02, R10, R11, R12, R20, R21, R22: Integer;
-  Ax, Ay, Az: Integer;
+  Ax, Ay, Az, CenterX, CenterY: Integer;
 
 function Sar7(V: Integer): Integer;
 begin
@@ -272,12 +270,10 @@ var
   Model, FrameCnt: Integer;
   Running: Boolean;
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
-  {$ifndef SYS_AGON}
+  OpenGraph(320, 240, 16);
+  CenterX := (GetMaxX + 1) div 2;
+  CenterY := (GetMaxY + 1) div 2;
   Border(0);
-  {$endif}
   TextBackground(Black);
   ClrScr;
 
@@ -322,4 +318,5 @@ begin
   TextBackground(Black);
   SetColor(White);
   ClrScr;
+  CloseGraph;
 end.

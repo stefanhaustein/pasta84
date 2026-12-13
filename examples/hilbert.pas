@@ -3,19 +3,11 @@
  *)
 program Hilbert;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
-
 {$a-}
 {$i graph.pas}
 
-const
-  {$ifdef SYS_AGON}
-    StartX = 100; StartY = 20; Order = 6; Step = 7;
-  {$else}
-    StartX =  50; StartY = 10; Order = 5; Step = 5;
-  {$endif}
+var
+  W, H, StartX, StartY, Step: Integer;
 
 procedure Recurse(N, DX, DY : Integer);
 begin
@@ -29,10 +21,15 @@ begin
 end;
 
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
-  ClrScr;
+  OpenGraph(320, 240, 2);
+  W := GetMaxX + 1;
+  H := GetMaxY + 1;
+  Step := (H - 16) div 31;
+  if Step < 1 then Step := 1;
+  StartX := (W - 31 * Step) div 2;
+  StartY := (H - 31 * Step) div 2;
   MoveTo(StartX, StartY);
-  Recurse(Order, Step, 0)
+  Recurse(5, Step, 0);
+  ReadKey;
+  CloseGraph;
 end.
