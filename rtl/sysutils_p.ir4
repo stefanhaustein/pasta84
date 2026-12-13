@@ -2,8 +2,8 @@
 
 require "system.ir4"
 
-fn pas_getmscount ( -> :i )
-  sysmillis i32>i
+fn pas_gettickcount ( -> :f )
+  sysmillis i32>f
 end
 
 fn pas_exeext ( dst :a -> :a )

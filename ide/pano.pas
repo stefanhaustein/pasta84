@@ -53,6 +53,7 @@ const
   evFindNext = 27;
   evNew      = 28;
   evMouse    = 29;
+  evSetMain  = 30;
 
 type
   PString = ^String;
@@ -176,6 +177,7 @@ begin
       'N': DecodeMenuAction := evNew;
       'A': DecodeMenuAction := evSaveAs;
       'M': DecodeMenuAction := evMainFile;
+      'S': DecodeMenuAction := evSetMain;
     else
       DecodeMenuAction := evNone;
     end;
@@ -292,20 +294,27 @@ begin
   ScrRows := NewRows;
   VisCols := ScrCols - 1;
   if HasHybridUi then
-    ViewTop := 1
+  begin
+    ViewTop := 1;
+    ViewRows := ScrRows - 1;
+    StatusRow := ScrRows;
+  end
   else
+  begin
     ViewTop := 2;
-  ViewRows := ScrRows - ViewTop;
+    ViewRows := ScrRows - ViewTop;
+    StatusRow := ScrRows;
+  end;
   HalfPage := ViewRows div 2;
   if HalfPage < 1 then HalfPage := 1;
-  StatusRow := ScrRows;
   UpdateLayout := True;
 end;
 
 procedure HandleEvent(Ev: Integer; Ch: Char);
 var
   NeedViewport, NeedRow, Joined, Ok, PrevErr, PrevMod: Boolean;
-  Spaces, K, Step, Target, NextEv, SX, SY, MenuIdx, MaxTop, DirtyFrom, FromRow: Integer;
+  Spaces, K, Step, Target, NextEv, SX, SY, MenuIdx, MaxTop, DirtyFrom, FromRow,
+  OldTop, OldColOff, Delta, I: Integer;
   PrevStatus: TStatusMsg;
   PrevFile, PrevMain: TFileName;
   MEv: TMouseEvent;
@@ -419,6 +428,8 @@ begin
       if HasIdeRunner then DoIdeAction('R');
     evMainFile:
       if HasIdeRunner then DoMainFile;
+    evSetMain:
+      if HasIdeRunner then DoSetMainFile;
     evGoto:
       DoGotoLine;
     evFind:
@@ -522,10 +533,33 @@ begin
     DirtyFrom := 1;
   end;
 
+  OldTop := TopLine;
+  OldColOff := ColOffset;
   if EnsureVisible then
   begin
-    NeedViewport := True;
-    DirtyFrom := 1;
+    Delta := TopLine - OldTop;
+    if (not NeedViewport) and HasHybridUi and (ColOffset = OldColOff) and
+       (ErrorRow = 0) and (Delta <> 0) and
+       (Delta > -ViewRows) and (Delta < ViewRows) then
+    begin
+      CursorOff;
+      if Delta > 0 then
+      begin
+        Write(#27'[', Delta, 'S');
+        DrawViewportFrom(ViewTop + ViewRows - Delta);
+      end
+      else
+      begin
+        Write(#27'[', -Delta, 'T');
+        for I := ViewTop to ViewTop + (-Delta) - 1 do
+          DrawViewportRow(I, TopLine + (I - ViewTop));
+      end;
+    end
+    else
+    begin
+      NeedViewport := True;
+      DirtyFrom := 1;
+    end;
   end;
 
   CursorOff;

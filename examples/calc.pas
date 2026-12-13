@@ -11,10 +11,10 @@
  * on the fly while parsing, in typical Pascal fashion. There is no
  * syntax tree.
  *
- * The ZX Spectrum has no command line, so there the program prompts
+ * When invoked with no command-line arguments, the program prompts
  * for one expression after another instead (spaces are ignored) and
- * stops at an empty line. Errors don't end the program there, they
- * just skip the current expression.
+ * stops at an empty line. Errors don't end the program in interactive
+ * mode, they just skip the current expression.
  *
  * Grammar:
  *   Expr   ::= Term { ('+' | '-') Term }
@@ -38,33 +38,31 @@ var
   I: Integer;
   Arg: String;
   Value, Result: Real;
-  Error: Boolean;
+  Error, Interactive: Boolean;
 
-{$ifdef SYS_ZX}
-(**
- * Simulates command line arguments by prompting for them. The index is
- * ignored, each call reads a new line. Spaces are removed, since they
- * would otherwise end the expression.
- *)
-function ParamStr(I: Byte): String;
+function StripSpaces(S: String): String;
 var
-  S, T: String;
+  T: String;
   J: Integer;
 begin
-  Write('> ');
-  ReadLn(S);
-
   T := '';
   for J := 1 to Length(S) do
     if S[J] <> ' ' then
       T := T + S[J];
-
-  ParamStr := T;
+  StripSpaces := T;
 end;
-{$endif}
+
+function ReadExprLine: String;
+var
+  S: String;
+begin
+  Write('> ');
+  ReadLn(S);
+  ReadExprLine := StripSpaces(S);
+end;
 
 (**
- * Exits with an error message. On the ZX Spectrum, only reports the first
+ * Exits with an error message. In interactive mode, only reports the first
  * error and moves to the end of the expression, so the parser unwinds
  * without consuming anything else.
  *)
@@ -75,12 +73,13 @@ begin
 
   WriteLn;
   WriteLn('Error: ', Msg, ' at position ', Pos, '.');
-{$ifdef SYS_ZX}
-  Error := True;
-  Pos := Length(Expr);
-{$else}
-  Halt(1);
-{$endif}
+  if Interactive then
+  begin
+    Error := True;
+    Pos := Length(Expr);
+  end
+  else
+    Halt(1);
 end;
 
 (**
@@ -325,23 +324,18 @@ begin
 end;
 
 begin
-  Arg := ParamStr(1);
-{$ifndef SYS_ZX}
-  if Arg = '' then
-  begin
-    WriteLn('Usage: calc <expression> [<expression> ...]');
-    Halt(1);
-  end;
-{$endif}
+  Arg := StripSpaces(ParamStr(1));
+  Interactive := Arg = '';
+  if Interactive then
+    Arg := ReadExprLine;
 
   Result := 0;
   I := 1;
 
   while Arg <> '' do
   begin
-    { The trailing space can never occur inside an expression (the
-      shell already split argument on spaces), so it works as an
-      end-of-input sentinel: Expr[Pos] is thus always valid and the
+    { The trailing space can never occur inside an expression, so it works as
+      an end-of-input sentinel: Expr[Pos] is thus always valid and the
       scanning loops don't need to test Pos against Length(Expr). }
     Expr := Arg + ' ';
 
@@ -358,7 +352,12 @@ begin
       WriteLn(Arg, ' = ', Result:0:6);
     end;
 
-    Inc(I);
-    Arg := ParamStr(I);
+    if Interactive then
+      Arg := ReadExprLine
+    else
+    begin
+      Inc(I);
+      Arg := StripSpaces(ParamStr(I));
+    end;
   end;
 end.

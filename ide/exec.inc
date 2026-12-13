@@ -49,7 +49,7 @@ var
   FbStr: String;
   Rc: Integer;
 begin
-  if HasSystemTarget(stArm64) then
+  if HasSystemTarget(SystemTargetArm64) then
     Rc := RunArm64Bin(Path, Params)
   else
   begin

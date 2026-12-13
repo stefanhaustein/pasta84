@@ -3,12 +3,19 @@
 
 type
   TSystemTarget = (
-    stZ80, stEz80, st6502, st65816, stArm64, stRv32, stM68k, stBc, stBc32,
-    stCpm, stZx81, stSpectrum, stZxNext, stAgon, stSim65, stSim65816,
-    stX16GS, stC64, stX16, stVirt, stWeb, stAmiga
+    SystemTargetZ80, SystemTargetEz80, SystemTarget6502, SystemTarget65816,
+    SystemTargetArm64, SystemTargetRv32, SystemTargetM68k, SystemTargetBc,
+    SystemTargetBc32, SystemTargetCpm, SystemTargetZx81, SystemTargetSpectrum,
+    SystemTargetZxNext, SystemTargetAgon, SystemTargetSim65, SystemTargetSim65816,
+    SystemTargetX16GS, SystemTargetC64, SystemTargetX16, SystemTargetVirt,
+    SystemTargetWeb, SystemTargetAmiga
   );
 
-function GetMSCount: Integer; external 'pas_getmscount';
+(* Returns monotonic milliseconds as Real (Delphi/FPC return DWORD/Cardinal,
+   which widens implicitly to Real). Store and subtract in Real for portable
+   code; exact to 1 ms up to ~4.66h on 32-bit float targets (6502/65816) and
+   for the full 32-bit range on 48-bit/64-bit targets. *)
+function GetTickCount: Real; external 'pas_gettickcount';
 function ExeExt: String; external 'pas_exeext';
 function HasSystemTarget(T: TSystemTarget): Boolean; external 'pas_has_target';
 

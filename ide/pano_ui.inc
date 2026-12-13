@@ -4,7 +4,7 @@ const
   MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|^X:Exit';
   MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
   MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
-  MenuRun  = 'Run|^B:Build|^R:Run|.M:Make Main';
+  MenuRun  = 'Run|^B:Build|^R:Run|.M:Toggle Main|.S:Set Main...';
 
 procedure SetEditorColors;
 begin
@@ -172,8 +172,15 @@ begin
     RightS := BaseFileName(FileName)
   else
     RightS := '[New]';
-  if HasIdeRunner and (MainFile <> '') and (MainFile <> FileName) then
-    RightS := RightS + ' [' + BaseFileName(MainFile) + ']';
+  if HasIdeRunner then
+  begin
+    if MainFile = '' then
+      RightS := RightS + ' [-]'
+    else if MainFile = FileName then
+      RightS := RightS + ' [=]'
+    else
+      RightS := RightS + ' [' + BaseFileName(MainFile) + ']';
+  end;
   if Modified then
     RightS := '* ' + RightS;
 
@@ -231,14 +238,27 @@ begin
   Write(#27']777;C'#27'\'#27']2;'#27'\');
 end;
 
+procedure SetHostModal(On: Boolean);
+begin
+  if not HasHybridUi then Exit;
+  if On then
+    Write(#27']777;L1'#27'\')
+  else
+    Write(#27']777;L0'#27'\');
+end;
+
 procedure DrawStatus;
 var
   RightWidth, LeftLen, MaxLeftLen, Gap, SuffixLen: Integer;
 begin
   if HasHybridUi then
-    SuffixLen := 0
-  else
-    SuffixLen := 5;
+  begin
+    Write(#27']777;S', StatusMsg, #9, CurRow, ':', CurCol, '/', TotalLines, #27'\');
+    LastRightWidth := 1;
+    HdrPosDirty := False;
+    Exit;
+  end;
+  SuffixLen := 5;
   RightWidth := IntWidth(CurRow) + 1 + IntWidth(CurCol) + 1 + IntWidth(TotalLines);
   LeftLen := Length(StatusMsg);
   MaxLeftLen := VisCols - 2 - SuffixLen - RightWidth;
@@ -280,9 +300,11 @@ var
   RightWidth, Span, SuffixLen: Integer;
 begin
   if HasHybridUi then
-    SuffixLen := 0
-  else
-    SuffixLen := 5;
+  begin
+    DrawStatus;
+    Exit;
+  end;
+  SuffixLen := 5;
   if (LastRightWidth <= 0) or (VisCols < 1 + SuffixLen + LastRightWidth) then
   begin
     DrawStatus;
@@ -606,6 +628,7 @@ procedure RestoreBox(Y, H: Integer);
 var
   I: Integer;
 begin
+  SetHostModal(False);
   for I := 0 to H - 1 do
     if Y + I <= ViewTop + ViewRows - 1 then
       DrawViewportRow(Y + I, TopLine + (Y - ViewTop) + I);
@@ -662,6 +685,7 @@ var
   end;
 
 begin
+  SetHostModal(True);
   W := Length(Msg) + 4;
   if W < 30 then W := 30;
   H := 6;
@@ -720,12 +744,7 @@ begin
         if BtnRow <= Y then BtnRow := Y + 1;
         BX := X + W - 22;
         if BX < X + 1 then BX := X + 1;
-        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
-        begin
-          Res := -1;
-          Break;
-        end
-        else if SY = BtnRow then
+        if SY = BtnRow then
         begin
           if (SX >= BX) and (SX <= BX + 7) then begin Res := -1; Break; end
           else if (SX >= BX + 10) and (SX <= BX + 13) then begin Res := 0; Break; end
@@ -779,6 +798,7 @@ var
   end;
 
 begin
+  SetHostModal(True);
   W := 48;
   H := 7;
   DrawBox(W, H, Title, X, Y);
@@ -846,12 +866,7 @@ begin
       begin
         SX := MEv.X + 1;
         SY := MEv.Y + 1;
-        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
-        begin
-          Res := 0;
-          Break;
-        end
-        else if SY = Y + 5 then
+        if SY = Y + 5 then
         begin
           if AltBtn = '' then
           begin
@@ -886,7 +901,7 @@ begin
   PromptBox := PromptBoxEx(Title, LabelText, 'OK', '', Value) = 1;
 end;
 
-function OpenFileBox(var OutName: TFileName): Boolean;
+function SelectFileBox(Title: String; var OutName: TFileName): Boolean;
 const
   MaxDirEntries = 128;
 var
@@ -1124,9 +1139,10 @@ var
   end;
 
 begin
+  SetHostModal(True);
   W := 44;
   H := 17;
-  DrawBox(W, H, 'Open File', X, Y);
+  DrawBox(W, H, Title, X, Y);
   ListRows := H - 5;
   if ListRows < 1 then ListRows := 1;
   HalfList := ListRows div 2;
@@ -1175,9 +1191,7 @@ begin
       begin
         SX := MEv.X + 1;
         SY := MEv.Y + 1;
-        if (SX < X) or (SX > X + W - 1) or (SY < Y) or (SY > Y + H - 1) then
-          Break
-        else if (SY = Y + 1) and (SX >= X + W - 3) and (SX <= X + W - 1) then
+        if (SY = Y + 1) and (SX >= X + W - 3) and (SX <= X + W - 1) then
         begin
           if TopIdx > 0 then
           begin
@@ -1235,7 +1249,12 @@ begin
   SetEditorColors;
   PlaceCursor;
   CursorOn;
-  OpenFileBox := Res;
+  SelectFileBox := Res;
+end;
+
+function OpenFileBox(var OutName: TFileName): Boolean;
+begin
+  OpenFileBox := SelectFileBox('Open File', OutName);
 end;
 
 function EnsureVisible: Boolean;

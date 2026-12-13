@@ -15,8 +15,8 @@ procedure InitTargetConfig;
 var
   TargetName, TargetArg, RootDir: TStr64;
 begin
-  HasBinSidecar := HasSystemTarget(stX16GS);
-  if HasSystemTarget(stAgon) then
+  HasBinSidecar := HasSystemTarget(SystemTargetX16GS);
+  if HasSystemTarget(SystemTargetAgon) then
   begin
     TargetName := 'Agon';
     TargetArg := 'agon';
@@ -24,7 +24,7 @@ begin
     ToolDir := '/mos/';
     IdeBanner := 'I wish I could get eZ80 support in Spectrum Next for Christmas...';
   end
-  else if HasSystemTarget(stAmiga) then
+  else if HasSystemTarget(SystemTargetAmiga) then
   begin
     TargetName := 'Amiga';
     TargetArg := 'amiga';
@@ -32,7 +32,7 @@ begin
     ToolDir := 'C:';
     IdeBanner := 'Welcome to PASTA/80 on AmigaOS!';
   end
-  else if HasSystemTarget(stArm64) then
+  else if HasSystemTarget(SystemTargetArm64) then
   begin
     TargetName := 'ARM64';
     TargetArg := 'arm64';
@@ -40,7 +40,7 @@ begin
     ToolDir := '';
     IdeBanner := 'Welcome to PASTA/80 on ARM64!';
   end
-  else if HasSystemTarget(stWeb) then
+  else if HasSystemTarget(SystemTargetWeb) then
   begin
     TargetName := 'Web';
     TargetArg := 'bc32 --platform web';
@@ -48,7 +48,7 @@ begin
     ToolDir := '/bin/';
     IdeBanner := 'Welcome to PASTA/80 on the Web!';
   end
-  else if HasSystemTarget(stX16GS) then
+  else if HasSystemTarget(SystemTargetX16GS) then
   begin
     TargetName := 'X16GS';
     TargetArg := 'x16gs';

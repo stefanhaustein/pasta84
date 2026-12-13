@@ -22,26 +22,16 @@ type
 
 var
   Suites: array[1..NumSuites] of TSuite;
-{$ifndef SYS_IR4}
-  SuiteStartFrames: Real;
-{$endif}
+  SuiteStartMs: Real;
 
 procedure StartSuiteTimer;
 begin
-{$ifdef SYS_IR4}
-  ResetTimer;
-{$else}
-  SuiteStartFrames := Frames;
-{$endif}
+  SuiteStartMs := GetTickCount;
 end;
 
 function ReadSuiteDSec: Integer;
 begin
-{$ifdef SYS_IR4}
-  ReadSuiteDSec := ElapsedDSec;
-{$else}
-  ReadSuiteDSec := Round((Frames - SuiteStartFrames) / 6.0);
-{$endif}
+  ReadSuiteDSec := Round((GetTickCount - SuiteStartMs) / 100.0);
 end;
 
 procedure WriteDSecCol(DSec: Integer);

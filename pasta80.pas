@@ -1500,8 +1500,6 @@ begin
   NewExt0(scFunc, 'KeyPressed', dtBoolean, 'pas_keypressed', IR4LibCrt);
 
   NewExt1(scProc, 'Delay', dtInteger, False, nil, 'syssleep', IR4LibSys);
-  NewExt0(scProc, 'ResetTimer', nil, 'pas_timer_reset', IR4LibSys);
-  NewExt0(scFunc, 'ElapsedDSec', dtInteger, 'pas_timer_dsec', IR4LibSys);
   NewExt0(scFunc, 'ParamCount', dtByte, 'pas_paramcount', IR4LibSys);
   NewExt1(scFunc, 'ParamStr', dtByte, False, dtString, 'pas_paramstr', IR4LibSys);
 
@@ -7523,10 +7521,9 @@ end;
  *)
 function Build: Integer;
 var
-  StartTime: {$ifndef SYS_IR4} Int64 {$else} Integer {$endif};
-  Duration: Real;
+  StartTime, Duration: Real;
 begin
-  StartTime := GetMSCount;
+  StartTime := GetTickCount;
 
   Build := 1;
 
@@ -7560,7 +7557,7 @@ begin
     while Source <> nil do CloseInput;
     ClearStatus;
 
-    Duration := (GetMSCount - StartTime) / 1000.0;
+    Duration := (GetTickCount - StartTime) / 1000.0;
 
     WriteLn;
     if Release then Write('Release') else Write('Debug');
