@@ -1,6 +1,7 @@
 program Wire3D;
 
 {$A+,U-}
+{$i graph.pas}
 
 const
   CenterX = 128;
@@ -143,12 +144,6 @@ begin
   ICos := ISin(A + 64);
 end;
 
-procedure DrawLine(X1, Y1, X2, Y2: Integer);
-begin
-  Plot(X1, Y1);
-  Draw(X2 - X1, Y2 - Y1);
-end;
-
 procedure LoadModel(Id: Integer);
 var
   I: Integer;
@@ -245,7 +240,7 @@ var
 begin
   SetColor(Black);
   for I := 0 to OldCnt - 1 do
-    DrawLine(OldX1[I], OldY1[I], OldX2[I], OldY2[I]);
+    Line(OldX1[I], OldY1[I], OldX2[I], OldY2[I]);
 
   SetColor(ShipColor);
   NewCnt := 0;
@@ -261,7 +256,7 @@ begin
       Y1 := PY[EV0[I]];
       X2 := PX[EV1[I]];
       Y2 := PY[EV1[I]];
-      DrawLine(X1, Y1, X2, Y2);
+      Line(X1, Y1, X2, Y2);
       OldX1[NewCnt] := X1;
       OldY1[NewCnt] := Y1;
       OldX2[NewCnt] := X2;

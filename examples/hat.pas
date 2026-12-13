@@ -12,9 +12,7 @@
  *)
 program Hat;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
+{$i graph.pas}
 
 const
   { Original values from Commodore PET ad }
@@ -23,11 +21,8 @@ const
   r0              = 144; // Height of hat
   h0              = 56;  // Number of slices, 2x64 total
   n0              = 64;  // Max angle of sinusoidal to revolve, 270 deg
-
-  { Values for ZX Spectrum }
-  scrX            = 256; // Screen width in pixels
-  scrY            = 176; // Screen height in pixels
   nSlices         = 32;  // Half the number of slices
+  Colors          : array[0..3] of Byte = (10, 14, 12, 13); // Bright Red, Yellow, Green, Cyan
 
 var
   { Working variables from Python version }
@@ -41,28 +36,21 @@ var
   x1, y1          : integer;
 
   { New variables for Pascal conversion }
+  scrX, scrY, i   : Integer;
+  MaxCol          : Integer;
   zz, szx, szy    : Real;                   // For optimization
-  Watermarks      : array[0..255] of Byte;  // Highest pixel drawn per x-value
-  Stripes         : Boolean;                // True means draw filled stripes
+  Watermarks      : array[0..1023] of Integer; // Highest pixel drawn per x-value
   Count           : Byte;                   // Stripe counter
-  C               : Char;                   // Keyboard input
 
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
-  ClrScr;
-
-  GotoXY(4, 11);
-  WriteLn('Do you want stripes (y/n)?');
-  repeat
-    C := ReadKey;
-  until (C = 'y') or (c = 'n');
-  Stripes := C = 'y';
-
-  ClrScr;
-
-  FillChar(Watermarks, 256, 176);
+  OpenGraph(320, 240, 64);
+  MaxCol := GetMaxColor;
+  SetColor(White);
+  scrX := GetMaxX + 1;
+  scrY := GetMaxY + 1;
+  if scrX > 1024 then scrX := 1024;
+  for i := 0 to scrX - 1 do
+    Watermarks[i] := scrY;
   Count := 0;
 
   { Set values for our size of hat }
@@ -77,6 +65,8 @@ begin
   { Slices, front to back }
   while zSlice > -1.0 do
   begin
+    if MaxCol > 1 then
+      SetColor(Colors[Count and 3]);
     z  := zSlice * hatRad;                    // -hatRad to hatRad
     zz := z * z;                              // Common subexpression
     xl := Round(Sqrt(hatRad * hatRad - zz));  // Endpoints of hat, this slice
@@ -94,13 +84,18 @@ begin
       x1 := Round(x + szx);
       y1 := Round(scrY - (y - szy));          // Flip vertically
 
-      if y1 < Watermarks[x1] then
+      if (x1 >= 0) and (x1 < scrX) and (y1 >= 0) and (y1 < Watermarks[x1]) then
       begin
-        { Set a pixel  }
-        Plot(x1, y1);
-        { Fill every other slice }
-        if Stripes and Odd(Count) and (Watermarks[x1] < 176) then
-          Draw(0, Watermarks[x1] - y1 - 1);
+        if MaxCol > 1 then
+        begin
+          PutPixel(x1, y1, White);
+          if (Watermarks[x1] < scrY) and (y1 + 1 < Watermarks[x1]) then
+            Line(x1, y1 + 1, x1, Watermarks[x1] - 1);
+        end
+        else if Odd(Count) and (Watermarks[x1] < scrY) then
+          Line(x1, y1, x1, Watermarks[x1] - 1)
+        else
+          PutPixel(x1, y1, White);
         Watermarks[x1] := y1;
       end;
     end;
@@ -109,9 +104,6 @@ begin
     Inc(Count);
   end;
 
-  repeat until KeyPressed;
-
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(0);
-  {$endif}
+  ReadKey;
+  CloseGraph;
 end.

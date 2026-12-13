@@ -7,6 +7,7 @@ program Selftest;
 {$i ide/handoff.inc}
 {$i ide/common.inc}
 {$i ide/exec.inc}
+{$i ide/chain.inc}
 
 const
   NumSuites = 7;
@@ -188,23 +189,148 @@ begin
   WriteLn;
 end;
 
-procedure ParseSelftestArgs(var SingleOnly, WaitKey: Boolean; var Filter: String);
+procedure ParseSelftestArgs(var SingleOnly, WaitKey, IsResume: Boolean; var Filter: String);
 var
   I: Integer;
 begin
   SingleOnly := False;
   WaitKey := False;
+  IsResume := False;
   SetLength(Filter, 0);
   for I := 1 to ParamCount do
   begin
     if ParamStr(I) = '--wait' then
       WaitKey := True
+    else if ParamStr(I) = '--resume' then
+      IsResume := True
     else if ParamStr(I) <> '--selftest' then
     begin
       SingleOnly := True;
       Filter := ParamStr(I);
     end;
   end;
+end;
+
+function SelftestStateFile: String;
+begin
+  SelftestStateFile := RootDir + 'SELFTEST.DAT';
+end;
+
+function SelftestToolName: String;
+begin
+  if HasBinSidecar then
+    SelftestToolName := 'SELFTEST' + ExeExt
+  else
+    SelftestToolName := ToolDir + 'selftest' + ExeExt;
+end;
+
+procedure SaveSelftestState(CurIdx: Integer; SingleOnly, WaitKey: Boolean;
+                            var Filter, CurSrc, CurOut: String);
+var
+  T: Text;
+  I: Integer;
+begin
+  Assign(T, SelftestStateFile);
+  Rewrite(T);
+  WriteLn(T, CurIdx);
+  if SingleOnly then WriteLn(T, 1) else WriteLn(T, 0);
+  if WaitKey then WriteLn(T, 1) else WriteLn(T, 0);
+  WriteLn(T, Filter);
+  WriteLn(T, CurSrc);
+  WriteLn(T, CurOut);
+  for I := 1 to NumSuites do
+  begin
+    if Suites[I].Ran then WriteLn(T, 1) else WriteLn(T, 0);
+    WriteLn(T, Suites[I].Passed);
+    WriteLn(T, Suites[I].Failed);
+    WriteLn(T, Suites[I].PastaDSec);
+    WriteLn(T, Suites[I].Ir4cDSec);
+    WriteLn(T, Suites[I].RunDSec);
+  end;
+  Close(T);
+end;
+
+function LoadSelftestState(var CurIdx: Integer; var SingleOnly, WaitKey: Boolean;
+                           var Filter, CurSrc, CurOut: String): Boolean;
+var
+  T: Text;
+  I, V: Integer;
+  Err: Byte;
+begin
+  {$I-}
+  Assign(T, SelftestStateFile);
+  Reset(T);
+  Err := IOResult;
+  {$I+}
+  if Err <> 0 then
+  begin
+    LoadSelftestState := False;
+    Exit;
+  end;
+  ReadLn(T, CurIdx);
+  ReadLn(T, V); SingleOnly := V <> 0;
+  ReadLn(T, V); WaitKey := V <> 0;
+  ReadLn(T, Filter);
+  ReadLn(T, CurSrc);
+  ReadLn(T, CurOut);
+  for I := 1 to NumSuites do
+  begin
+    ReadLn(T, V); Suites[I].Ran := V <> 0;
+    ReadLn(T, Suites[I].Passed);
+    ReadLn(T, Suites[I].Failed);
+    ReadLn(T, Suites[I].PastaDSec);
+    ReadLn(T, Suites[I].Ir4cDSec);
+    ReadLn(T, Suites[I].RunDSec);
+  end;
+  Close(T);
+  LoadSelftestState := True;
+end;
+
+function QueueSuiteChain(Idx: Integer; var CurSrc, CurOut: String): Boolean;
+var
+  Ir4File, Sidecar, Params: String;
+begin
+  ResetSuite(Suites[Idx]);
+  CurSrc := TestDir;
+  AppendLit(CurSrc, Suites[Idx].Name);
+  AppendLit(CurSrc, '.pas');
+  if not FileExists(CurSrc) then
+  begin
+    CurSrc := '';
+    AppendLit(CurSrc, Suites[Idx].Name);
+    AppendLit(CurSrc, '.pas');
+  end;
+  if not FileExists(CurSrc) then
+  begin
+    WriteLn('Missing: ', CurSrc);
+    QueueSuiteChain := False;
+    Exit;
+  end;
+
+  Ir4File := ReplaceExt(CurSrc, '.i4g');
+  if HasSystemTarget(SystemTargetArm64) then
+    CurOut := ReplaceExt(CurSrc, ExeExt)
+  else
+    CurOut := Suites[Idx].Name + ExeExt;
+  MakeUpperSidecar(Suites[Idx].Name, Sidecar);
+  DeleteFile(Ir4File);
+  DeleteFile(CurOut);
+  if HasBinSidecar then DeleteFile(Sidecar);
+
+  WriteLn('Building ', Suites[Idx].Name, '...');
+  ChainBegin;
+  ChainPastaParams(CurSrc, Params);
+  ChainStep('R', ToolDir + PastaTool, Params);
+  ChainIr4cParams(Ir4File, CurOut, Params);
+  ChainStep('R', ToolDir + Ir4cTool, Params);
+  if Suites[Idx].Name = 'params' then
+    Params := 'TIC TAC     TOE'
+  else
+    SetLength(Params, 0);
+  ChainStep('R', CurOut, Params);
+  ChainStep('A', SelftestToolName, '--resume');
+  ChainCommit;
+  QueueSuiteChain := True;
 end;
 
 procedure RunSuites(SingleOnly: Boolean; var Filter: String);
@@ -292,21 +418,76 @@ end;
 
 procedure RunSelfTest;
 var
-  SingleOnly, WaitKey: Boolean;
-  Filter: String;
+  SingleOnly, WaitKey, IsResume: Boolean;
+  Filter, CurSrc, CurOut, Sidecar: String;
+  CurIdx, F, Rc: Integer;
+  CRes: TChainResult;
 begin
   InitTargetConfig;
   InitSuites;
-  ParseSelftestArgs(SingleOnly, WaitKey, Filter);
-  if WaitKey then
+  ParseSelftestArgs(SingleOnly, WaitKey, IsResume, Filter);
+
+  if IsResume then
   begin
-    WriteLn('Press any key to start selftest...');
-    ReadKey;
+    if not LoadSelftestState(CurIdx, SingleOnly, WaitKey, Filter, CurSrc, CurOut) then
+    begin
+      WriteLn('Missing ', SelftestStateFile);
+      Exit;
+    end;
+    if (CurIdx >= 1) and (CurIdx <= NumSuites) and ChainReadResults(CRes) then
+    begin
+      if CRes.Count >= 1 then Suites[CurIdx].PastaDSec := CRes.DSec[1];
+      if CRes.Count >= 2 then Suites[CurIdx].Ir4cDSec := CRes.DSec[2];
+      if CRes.Count >= 3 then
+      begin
+        if CRes.DSec[3] >= 0 then Suites[CurIdx].RunDSec := CRes.DSec[3];
+        Rc := CRes.ExitCode[3];
+        if (Rc >= 100) and (Rc <= 250) then
+        begin
+          F := Rc - 100;
+          if F > Suites[CurIdx].Exp then F := Suites[CurIdx].Exp;
+          Suites[CurIdx].Ran := True;
+          Suites[CurIdx].Failed := F;
+          Suites[CurIdx].Passed := Suites[CurIdx].Exp - F;
+        end;
+      end;
+      DeleteFile(ReplaceExt(CurSrc, '.i4g'));
+      DeleteFile(CurOut);
+      if HasBinSidecar then
+      begin
+        MakeUpperSidecar(Suites[CurIdx].Name, Sidecar);
+        DeleteFile(Sidecar);
+      end;
+    end;
+    CurIdx := CurIdx + 1;
+  end
+  else
+  begin
+    if WaitKey then
+    begin
+      WriteLn('Press any key to start selftest...');
+      ReadKey;
+    end;
+    CurIdx := 1;
   end;
 
-  RunSuites(SingleOnly, Filter);
-  PrintReport(SingleOnly, Filter);
+  while (CurIdx <= NumSuites) and SingleOnly and (Suites[CurIdx].Name <> Filter) do
+    CurIdx := CurIdx + 1;
 
+  while CurIdx <= NumSuites do
+  begin
+    if QueueSuiteChain(CurIdx, CurSrc, CurOut) then
+    begin
+      SaveSelftestState(CurIdx, SingleOnly, WaitKey, Filter, CurSrc, CurOut);
+      Exit;
+    end;
+    CurIdx := CurIdx + 1;
+    while (CurIdx <= NumSuites) and SingleOnly and (Suites[CurIdx].Name <> Filter) do
+      CurIdx := CurIdx + 1;
+  end;
+
+  DeleteFile(SelftestStateFile);
+  PrintReport(SingleOnly, Filter);
   if WaitKey then
   begin
     WriteLn('Press any key to exit...');

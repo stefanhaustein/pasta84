@@ -9,13 +9,14 @@ const
   Cycles = 8191;
 
 var
-  Width, Height: Integer;
+  Width, Height, MaxCol: Integer;
   X, Y, XN, YN, R, FX, FY: Real;
   T, U, PX, PY, OX, OY, V: Integer;
   C: Char;
 
 begin
-  SetGraphMode(2);
+  OpenGraph(320, 240, 64);
+  MaxCol := GetMaxColor;
   Width := GetMaxX + 1;
   Height := GetMaxY + 1;
   Border(0);
@@ -64,7 +65,17 @@ begin
     PY := OY - Trunc(YN * FY);
 
     if (PX >= 0) and (PX < Width) and (PY >= 0) and (PY < Height) then
-      Plot(PX, PY);
+    begin
+      if MaxCol > 1 then
+      begin
+        if GetPixel(PX, PY) <= 0 then
+          PutPixel(PX, PY, Green)
+        else
+          PutPixel(PX, PY, 12);
+      end
+      else
+        PutPixel(PX, PY, White);
+    end;
 
     X := XN;
     Y := YN;
@@ -77,5 +88,5 @@ begin
 
   C := ReadKey;
 
-  SetGraphMode(0);
+  CloseGraph;
 end.

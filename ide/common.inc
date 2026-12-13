@@ -7,13 +7,13 @@ type
 var
   SrcFile, OutBin: String;
   IdeReq: TIdeRequest;
-  TestDir, HostRoute, Ir4cFlags, ToolDir, IdeBanner: String;
+  TestDir, HostRoute, Ir4cFlags, ToolDir, RootDir, IdeBanner: String;
   PanoTool, PastaTool, Ir4cTool: TStr16;
   HasBinSidecar: Boolean;
 
 procedure InitTargetConfig;
 var
-  TargetName, TargetArg, RootDir: TStr64;
+  TargetName, TargetArg: TStr64;
 begin
   HasBinSidecar := HasSystemTarget(SystemTargetX16GS);
   if HasSystemTarget(SystemTargetAgon) then
@@ -21,7 +21,7 @@ begin
     TargetName := 'Agon';
     TargetArg := 'agon';
     RootDir := '/';
-    ToolDir := '/mos/';
+    ToolDir := '/bin/';
     IdeBanner := 'I wish I could get eZ80 support in Spectrum Next for Christmas...';
   end
   else if HasSystemTarget(SystemTargetAmiga) then
@@ -59,7 +59,10 @@ begin
 
   TestDir := RootDir + 'pasta84/tests/';
   HostRoute := TargetName + ' ---> ' + TargetName;
-  Ir4cFlags := '--verbose -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
+  if HasSystemTarget(SystemTargetArm64) then
+    Ir4cFlags := '--verbose -t arm64 -I pasta84/rtl -o '
+  else
+    Ir4cFlags := '--verbose -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
   if HasBinSidecar then
   begin
     PanoTool := 'PANO' + ExeExt;

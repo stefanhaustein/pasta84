@@ -22,12 +22,6 @@ var
   MaxFrames, NumFrames, ShadSprBase, BallSprBase: Integer;
   Margin, GridRight, HalfW, BallSize, BallLeft, BallRight: Integer;
 
-procedure DrawLine(X1, Y1, X2, Y2: Integer);
-begin
-  Plot(X1, Y1);
-  Draw(X2 - X1, Y2 - Y1);
-end;
-
 procedure DrawGridBg;
 begin
   TextBackground(7);
@@ -46,16 +40,16 @@ begin
   if Idx < 11 then
   begin
     Y := 16 + Idx * Dy;
-    DrawLine(Margin, Y, GridRight, Y);
+    Line(Margin, Y, GridRight, Y);
   end
   else if Idx = 11 then
   begin
     Ext := Margin div 4;
-    DrawLine(Margin - Ext, YBot + 3, GridRight + Ext, YBot + 3);
+    Line(Margin - Ext, YBot + 3, GridRight + Ext, YBot + 3);
     Ext := (Margin * 11) div 20;
-    DrawLine(Margin - Ext, YBot + 7, GridRight + Ext, YBot + 7);
+    Line(Margin - Ext, YBot + 7, GridRight + Ext, YBot + 7);
     Ext := (Margin * 9) div 10;
-    DrawLine(Margin - Ext, YBot + 12, GridRight + Ext, YBot + 12);
+    Line(Margin - Ext, YBot + 12, GridRight + Ext, YBot + 12);
   end;
 end;
 
@@ -69,13 +63,13 @@ begin
   Sub := Margin shr 1;
   if X <= GridRight then
   begin
-    DrawLine(X, 16, X, YBot);
-    DrawLine(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
+    Line(X, 16, X, YBot);
+    Line(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
     Inc(X, Sub);
     if X <= GridRight then
     begin
-      DrawLine(X, 16, X, YBot);
-      DrawLine(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
+      Line(X, 16, X, YBot);
+      Line(X, YBot, HalfW + ((X - HalfW) * 13) div 10, YBot + 12);
     end;
   end;
 end;
@@ -302,7 +296,7 @@ begin
     Halt;
   end;
 
-  SetGraphMode(2);
+  OpenGraph(320, 240, 64);
   Margin := (GetMaxX + 1) div 8;
   HalfW := (GetMaxX + 1) div 2;
   GridRight := (GetMaxX + 1) - Margin;
@@ -328,7 +322,7 @@ begin
 
   if (SpriteCount < BallTiles + ShadTiles) or (MaxFrames < 1) then
   begin
-    SetGraphMode(0);
+    CloseGraph;
     WriteLn('Insufficient sprite count/images');
     Halt;
   end;
@@ -395,5 +389,5 @@ begin
   SfxStop(0);
   ShowGrid(ShadSprBase, ShadTiles, False);
   ShowGrid(BallSprBase, BallTiles, False);
-  SetGraphMode(0);
+  CloseGraph;
 end.

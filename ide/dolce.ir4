@@ -1,0 +1,255 @@
+\ dolce.ir4 - Minimal resident chain-loader for PASTA/80 IDE and selftest
+
+require "memory.ir4"
+require "stdio.ir4"
+require "file.ir4"
+require "system.ir4"
+require "sysexec.ir4"
+
+data s_chn        "/DOLCE.CHN" 0 :i8 end
+data s_res        "/DOLCE.RES" 0 :i8 end
+data s_selftest   "--selftest" 0 :i8 end
+data s_wait       "--wait" 0 :i8 end
+data s_ide        "--ide" 0 :i8 end
+data s_empty      0 :i8 end
+data s_presskey   "Press any key to return..." 0 :i8 end
+data s_err_launch "Error launching " 0 :i8 end
+
+data s_pano_agon  "/bin/pano.bin" 0 :i8 end
+data s_st_agon    "/bin/selftest.bin" 0 :i8 end
+data s_pano_x16gs "PANO.PRG" 0 :i8 end
+data s_st_x16gs   "SELFTEST.PRG" 0 :i8 end
+data s_pano_web   "/bin/pano.bc" 0 :i8 end
+data s_st_web     "/bin/selftest.bc" 0 :i8 end
+
+data s_ir4c_arm64 "./build/ir4c" 0 :i8 end
+data s_pano_arm64 "--run --quiet -o build/pano_arm64.bin -I pasta84/rtl pasta84/ide/pano.i4g -- " 0 :i8 end
+data s_st_arm64   "--run --quiet -o build/selftest_arm64.bin -I pasta84/rtl pasta84/selftest.i4g -- " 0 :i8 end
+
+var chn_buf   :bytes 512
+var res_buf   :bytes 128
+var res_len   :i
+var init_args :bytes 160
+var arg_tmp   :bytes 64
+
+fn use_root_slash ( -> :i )
+  target_agon target_bc32 or
+end
+
+fn chain_path ( -> :a )
+  use_root_slash if s_chn else s_chn 1 a+ then
+end
+
+fn res_path ( -> :a )
+  use_root_slash if s_res else s_res 1 a+ then
+end
+
+fn append0 ( dst :a max :i src0 :a )
+  dst strlen0 -> var dl :i
+  begin
+    src0 u8@ -> var c :i
+    c 0 <> dl max 1 - < and
+  while
+    c dst dl a+ i8!
+    dl 1 + -> dl
+    src0 1 a+ -> src0
+  repeat
+  0 dst dl a+ i8!
+end
+
+fn append_sp0 ( dst :a max :i src0 :a )
+  dst u8@ 0 <> if
+    dst strlen0 -> var dl :i
+    dl max 2 - < if
+      32 dst dl a+ i8!
+      0 dst dl 1 + a+ i8!
+    then
+  then
+  dst max src0 append0
+end
+
+fn res_putb ( b :i )
+  res_len 126 < if
+    b res_buf res_len a+ i8!
+    res_len 1 + -> res_len
+  then
+end
+
+fn res_puti ( n :i )
+  var tmp :bytes 12
+  0 -> var k :i
+  n 0 < if
+    45 res_putb
+    0 n - -> n
+  then
+  n 0 = if
+    48 res_putb
+    return
+  then
+  begin n 0 > while
+    n 10 mod 48 + tmp k a+ i8!
+    k 1 + -> k
+    n 10 / -> n
+  repeat
+  begin k 0 > while
+    k 1 - -> k
+    tmp k a+ u8@ res_putb
+  repeat
+end
+
+fn res_record ( rc :i dsec :i )
+  rc res_puti
+  32 res_putb
+  dsec res_puti
+  10 res_putb
+end
+
+fn write_res ( )
+  res_path fsmode_write fsopen0 -> var fd :i
+  fd 0 >= if
+    fd res_buf res_len fswrite drop
+    fd fsclose drop
+  then
+end
+
+fn run_timed ( cmd0 :a args0 :a -> :i :i )
+  sysmillis -> var t0 :i32
+  cmd0 args0 sysexec0 -> var rc :i
+  sysmillis t0 i32- 100 i>i32 i32/ i32>i -> var ds :i
+  ds 0 < if 0 -> ds then
+  rc ds
+end
+
+fn run_initial ( -> :i )
+  0 -> var is_st :i
+  0 -> var has_wait :i
+  sysargc -> var argc :i
+  0 init_args i8!
+  1 -> var i :i
+  begin i argc < while
+    i arg_tmp 63 sysargv -> var alen :i
+    alen 0 < if 0 -> alen then
+    0 arg_tmp alen a+ i8!
+    arg_tmp s_selftest strcmp0 0 = if
+      1 -> is_st
+    else
+      arg_tmp s_wait strcmp0 0 = if
+        1 -> has_wait
+      else
+        init_args 160 arg_tmp append_sp0
+      then
+    then
+    i 1 + -> i
+  repeat
+
+  has_wait 0 <> if
+    init_args 160 s_wait append_sp0
+  then
+
+  0 chn_buf i8!
+  is_st 0 <> if
+    target_arm64 if
+      chn_buf 512 s_st_arm64 append0
+      chn_buf 512 init_args append0
+      s_ir4c_arm64 chn_buf sysexec0
+      return
+    then
+    s_st_x16gs -> var st_prog :a
+    target_agon if s_st_agon -> st_prog then
+    target_bc32 if s_st_web  -> st_prog then
+    st_prog init_args sysexec0
+    return
+  then
+
+  chn_buf 512 s_ide append0
+  init_args u8@ 0 <> if
+    chn_buf 512 init_args append_sp0
+  then
+  target_arm64 if
+    0 res_buf i8!
+    res_buf 128 s_pano_arm64 append0
+    res_buf 128 chn_buf append0
+    s_ir4c_arm64 res_buf sysexec0
+    return
+  then
+  s_pano_x16gs -> var pano_prog :a
+  target_agon if s_pano_agon -> pano_prog then
+  target_bc32 if s_pano_web  -> pano_prog then
+  pano_prog chn_buf sysexec0
+end
+
+fn run_chain_loop ( )
+  begin
+    chain_path fsmode_read fsopen0 -> var fd :i
+    fd 0 < if return then
+    fd chn_buf 511 fsread -> var n :i
+    fd fsclose drop
+    chain_path fsdelete0 drop
+    n 0 <= if return then
+    0 chn_buf n a+ i8!
+
+    0 -> res_len
+    0 -> var failed :i
+    0 -> var res_written :i
+    chn_buf -> var p :a
+
+    begin
+      begin p u8@ 10 = p u8@ 13 = or while p 1 a+ -> p repeat
+      p u8@ 0 <>
+    while
+      p u8@ -> var kind :i
+      p 1 a+ -> p
+      p u8@ 32 = if p 1 a+ -> p then
+      p -> var line :a
+      begin p u8@ 0 <> p u8@ 10 <> and p u8@ 13 <> and while p 1 a+ -> p repeat
+      p u8@ 0 <> if
+        0 p i8!
+        p 1 a+ -> p
+      then
+
+      line -> var cmd0 :a
+      s_empty -> var args0 :a
+      line -> var q :a
+      begin q u8@ 0 <> q u8@ 9 <> and while q 1 a+ -> q repeat
+      q u8@ 9 = if
+        0 q i8!
+        q 1 a+ -> args0
+      then
+
+      kind 82 = if \ 'R'
+        failed 0 = if
+          cmd0 args0 run_timed -> var ds :i -> var rc :i
+          rc ds res_record
+          rc 0 <> if 1 -> failed then
+        else
+          -1 -1 res_record
+        then
+      else kind 87 = if \ 'W'
+        0 0 res_record
+        failed 0 = if
+          s_presskey type0
+          key drop
+          cr
+        then
+      else kind 65 = if \ 'A'
+        write_res
+        1 -> res_written
+        cmd0 args0 sysexec0 drop
+      then then then
+    repeat
+
+    res_written 0 = if write_res then
+  repeat
+end
+
+fn main ( -> :i )
+  run_initial -> var rc :i
+  rc 0 < if
+    s_err_launch type0
+    rc typei
+    cr
+    1 return
+  then
+  run_chain_loop
+  0
+end

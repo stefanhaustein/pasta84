@@ -288,6 +288,9 @@ end;
 procedure DoIdeAction(Act: Char);
 var
   Req: TIdeRequest;
+{$ifndef FPC}
+  Ir4File, Sidecar, Params, PanoArgs: String;
+{$endif}
 begin
   if FileName = '' then
   begin
@@ -302,6 +305,49 @@ begin
 
   BuildIdeRequest(Act, Req);
   WriteIdeFile(Req);
+{$ifndef FPC}
+  DeleteFile(Req.OutBin);
+  if HasBinSidecar then
+  begin
+    Sidecar := ReplaceExt(Req.Src, '.BIN');
+    DeleteFile(Sidecar);
+  end;
+  DeleteFile(ErrFile);
+
+  ChainBegin;
+  if HasExt(Req.Src, '.pas') then
+  begin
+    Ir4File := ReplaceExt(Req.Src, '.i4g');
+    DeleteFile(Ir4File);
+    ChainPastaParams(Req.Src, Params);
+    ChainStep('R', ToolDir + PastaTool, Params);
+    ChainIr4cParams(Ir4File, Req.OutBin, Params);
+    ChainStep('R', ToolDir + Ir4cTool, Params);
+  end
+  else
+  begin
+    ChainIr4cParams(Req.Src, Req.OutBin, Params);
+    ChainStep('R', ToolDir + Ir4cTool, Params);
+  end;
+
+  if Act = 'R' then
+  begin
+    ChainStep('R', Req.OutBin, Req.Args);
+    ChainStep('W', '', '');
+  end
+  else if WaitAfterCompile then
+    ChainStep('W', '', '');
+
+  PanoArgs := '--ide';
+  if WaitAfterCompile then AppendLit(PanoArgs, ' --wait');
+  if Req.Src <> '' then
+  begin
+    AppendLit(PanoArgs, ' ');
+    AppendVar(PanoArgs, Req.Src);
+  end;
+  ChainStep('A', ToolDir + PanoTool, PanoArgs);
+  ChainCommit;
+{$endif}
   Running := False;
 end;
 
@@ -595,8 +641,28 @@ var
   ErrMsg: TStatusMsg;
   ErrRow, ErrCol: Integer;
   HasErr: Boolean;
+{$ifndef FPC}
+  CRes: TChainResult;
+  CI: Integer;
+  AnyErr: Boolean;
+{$endif}
 begin
   if not ReadIdeFile(Req) then Exit;
+
+{$ifndef FPC}
+  if ((Req.Act = 'C') or (Req.Act = 'R')) and
+     ChainReadResults(CRes) then
+  begin
+    AnyErr := False;
+    for CI := 1 to CRes.Count do
+      if CRes.ExitCode[CI] <> 0 then
+        AnyErr := True;
+    if AnyErr then
+      Req.Act := 'ERR'
+    else
+      Req.Act := 'OK';
+  end;
+{$endif}
 
   RunArgs := Req.Args;
   SearchStr := Req.Search;

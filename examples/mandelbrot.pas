@@ -7,25 +7,24 @@
  *)
 program Mandelbrot;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
+{$i graph.pas}
 
 var
   X, Y, OldX, OldY, ReC, ImC, DC: Real;
-  K, L, N: Integer;
+  K, L, N, W, HalfH, MaxCol: Integer;
 
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
-  ClrScr;
-  DC := 3 / 256;
-  for K := 0 TO 255 do
+  OpenGraph(320, 240, 64);
+  W := GetMaxX + 1;
+  HalfH := (GetMaxY + 1) div 2;
+  MaxCol := GetMaxColor;
+  if MaxCol <= 1 then SetColor(White);
+  DC := 3.0 / W;
+  for K := 0 to W - 1 do
   begin
     ReC := -2.25 + K * DC;
 
-    for L := 0 TO 95 do
+    for L := 0 to HalfH - 1 do
     begin
       ImC := L * DC;
       X := 0; Y := 0;
@@ -36,14 +35,24 @@ begin
         X := Sqr(OldX) - Sqr(OldY) + ReC;
         Y := 2 * OldX * OldY + ImC;
         N := N + 1;
-      until (N > 100) or ((Sqr(X) + Sqr(Y) ) > 100);
+      until (N > 100) or ((Sqr(X) + Sqr(Y)) > 100);
 
-      if N > 100 (* or (N < 11) and (N mod 2 = 0) *) then
+      if MaxCol > 1 then
       begin
-        Plot(K, 88 + L);
-        Plot(K, 88 - L);
+        if N <= 100 then
+        begin
+          SetColor(1 + (N mod 15));
+          PutPixel(K, HalfH + L, GetColor);
+          PutPixel(K, HalfH - L, GetColor);
+        end;
       end
+      else if N > 100 then
+      begin
+        PutPixel(K, HalfH + L, White);
+        PutPixel(K, HalfH - L, White);
+      end;
     end;
   end;
   ReadKey;
+  CloseGraph;
 end.

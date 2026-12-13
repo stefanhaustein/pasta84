@@ -6,6 +6,7 @@ program Maze;
 
 {$a-,k-}
 {$i sysutils.pas}
+{$i graph.pas}
 
 const
   DX: array[0..3] of Integer = (5, -5, 0, 0);
@@ -22,7 +23,7 @@ begin
   SX[0] := StartX;
   SY[0] := StartY;
   SSeen[0] := 0;
-  Plot(StartX, StartY);
+  PutPixel(StartX, StartY, White);
   while SP >= 0 do
   begin
     if SSeen[SP] = 15 then
@@ -40,8 +41,7 @@ begin
         NY := Y + DY[D];
         if not Point(NX, NY) then
         begin
-          Plot(X, Y);
-          Draw(DX[D], DY[D]);
+          Line(X, Y, NX, NY);
           Inc(SP);
           SX[SP] := NX;
           SY[SP] := NY;
@@ -68,11 +68,11 @@ begin
 
     TDraw := GetTickCount;
 
-    Plot(0, 10);
-    Draw(255, 00);
-    Draw(0, 165);
-    Draw(-255, 0);
-    Draw(0, -165);
+    MoveTo(0, 10);
+    LineRel(255, 0);
+    LineRel(0, 165);
+    LineRel(-255, 0);
+    LineRel(0, -165);
 
     Carve(125, 85);
 

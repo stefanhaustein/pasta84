@@ -66,9 +66,18 @@ end
 
 fn pas_setcolor ( c :i )
   __pas_gfx_ensure
+  c __pas_gfx_fg_c = if
+    1 -> __pas_gfx_fg_set
+    return
+  then
   c -> __pas_gfx_fg_c
   1 -> __pas_gfx_fg_set
   c __pas_rgb gfxcolor
+end
+
+fn pas_getcolor ( -> :i )
+  __pas_gfx_ensure
+  __pas_gfx_fg_c
 end
 
 fn pas_setgraphmode ( m :i )
@@ -121,8 +130,63 @@ fn pas_point ( x :i y :i -> :i )
   c __pas_gfx_bg_native <> if 1 else 0 then
 end
 
+fn pas_moveto ( x :i y :i )
+  __pas_gfx_ensure
+  x -> __pas_gfx_curx
+  y -> __pas_gfx_cury
+end
+
+fn pas_lineto ( x :i y :i )
+  __pas_gfx_ensure
+  __pas_gfx_curx __pas_gfx_cury x y gfxline
+  x -> __pas_gfx_curx
+  y -> __pas_gfx_cury
+end
+
+fn pas_line ( x1 :i y1 :i x2 :i y2 :i )
+  __pas_gfx_ensure
+  x1 y1 x2 y2 gfxline
+  x2 -> __pas_gfx_curx
+  y2 -> __pas_gfx_cury
+end
+
+fn pas_putpixel ( x :i y :i c :i )
+  __pas_gfx_ensure
+  c __pas_gfx_fg_c = if
+    x y gfxpx
+    return
+  then
+  c __pas_rgb gfxcolor
+  x y gfxpx
+  __pas_gfx_fg_c __pas_rgb gfxcolor
+end
+
+fn pas_getpixel ( x :i y :i -> :i )
+  __pas_gfx_ensure
+  x y gfxgetpx
+end
+
+fn pas_closegraph ( )
+  0 pas_setgraphmode
+end
+
+fn pas_opengraph ( w :i h :i colors :i )
+  pas_closegraph
+  0 -> var bpp :i
+  colors 0 > if
+    1 -> var n :i
+    begin n colors < while
+      1 +-> bpp
+      n 1 << -> n
+    repeat
+    bpp 0 = if 1 -> bpp then
+  then
+  w h bpp __pas_gfx_init
+end
+
 fn pas_getmaxx ( -> :i ) gfxwidth 1 - end
 fn pas_getmaxy ( -> :i ) gfxheight 1 - end
+fn pas_getmaxcolor ( -> :i ) 1 gfxdepth << 1 - end
 
 fn pas_spr_count ( -> :i ) sprcount end
 fn pas_spr_imgcount ( -> :i ) sprimgcount end

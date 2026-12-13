@@ -8,6 +8,7 @@ program Hilbert;
 {$endif}
 
 {$a-}
+{$i graph.pas}
 
 const
   {$ifdef SYS_AGON}
@@ -20,9 +21,9 @@ procedure Recurse(N, DX, DY : Integer);
 begin
   if N > 0 then
   begin
-    Recurse(N - 1,  DY,  DX); Draw( DX,  DY);
-    Recurse(N - 1,  DX,  DY); Draw( DY,  DX);
-    Recurse(N - 1,  DX,  DY); Draw(-DX, -DY);
+    Recurse(N - 1,  DY,  DX); LineRel( DX,  DY);
+    Recurse(N - 1,  DX,  DY); LineRel( DY,  DX);
+    Recurse(N - 1,  DX,  DY); LineRel(-DX, -DY);
     Recurse(N - 1, -DY, -DX)
   end
 end;
@@ -32,6 +33,6 @@ begin
   SetCpuSpeed(3);
   {$endif}
   ClrScr;
-  Plot(StartX, StartY);
+  MoveTo(StartX, StartY);
   Recurse(Order, Step, 0)
 end.

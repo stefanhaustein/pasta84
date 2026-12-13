@@ -7,13 +7,14 @@ program Sierpinski;
   {$error Agon or ZX Spectrum 48K/128K/Next required.}
 {$endif}
 
+{$i graph.pas}
+
 procedure DrawTriangle(X1, Y1, X2, Y2, X3, Y3: Integer);
 begin
-  Plot(X1, Y1);
-
-  Draw(X2 - X1, Y2 - Y1);
-  Draw(X3 - X2, Y3 - Y2);
-  Draw(X1 - X3, Y1 - Y3);
+  MoveTo(X1, Y1);
+  LineTo(X2, Y2);
+  LineTo(X3, Y3);
+  LineTo(X1, Y1);
 end;
 
 {$a-}

@@ -11,6 +11,10 @@ uses Crt, SysUtils, Dos{$ifdef UNIX}, BaseUnix, TermIO{$endif};
 {$endif}
 
 {$i handoff.inc}
+{$ifndef FPC}
+{$i common.inc}
+{$i chain.inc}
+{$endif}
 
 const
   InitLineCap = 64;
@@ -83,6 +87,7 @@ var
   Running: Boolean;
   HasIdeRunner: Boolean;
   HasHybridUi: Boolean;
+  WaitAfterCompile: Boolean;
   HasMouse: Boolean;
   LastRightWidth: Integer;
   HdrPosDirty: Boolean;
@@ -597,7 +602,11 @@ var
 begin
   HasIdeRunner := False;
   HasHybridUi := False;
+  WaitAfterCompile := False;
   LoadArg := '';
+{$ifndef FPC}
+  InitTargetConfig;
+{$endif}
   for I := 1 to ParamCount do
   begin
     Arg := ParamStr(I);
@@ -605,6 +614,8 @@ begin
       HasIdeRunner := True
     else if Arg = '--hybrid' then
       HasHybridUi := True
+    else if Arg = '--wait' then
+      WaitAfterCompile := True
     else if LoadArg = '' then
       LoadArg := Arg;
   end;

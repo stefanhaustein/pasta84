@@ -47,8 +47,22 @@ def main():
     vfs_map = {}
 
     with tempfile.TemporaryDirectory() as tmpdir:
+        # 1. dolce.bc (pure IR4 chain-loader)
+        dolce_ir4 = os.path.join(ide_dir, "dolce.ir4")
+        dolce_bc = os.path.join(tmpdir, "dolce.bc")
+        r_d = subprocess.run(
+            [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", dolce_bc, dolce_ir4],
+            capture_output=True,
+            text=True,
+        )
+        if r_d.returncode != 0:
+            print(f"ir4c failed for {dolce_ir4}:\n{r_d.stdout}{r_d.stderr}", file=sys.stderr)
+            return r_d.returncode
+        with open(dolce_bc, "rb") as f:
+            vfs_map["/bin/dolce.bc"] = base64.b64encode(f.read()).decode("ascii")
+
+        # 2. pano.bc (Pascal IDE editor)
         for name, src in (
-            ("dolce.bc", os.path.join(ide_dir, "dolce.pas")),
             ("pano.bc", os.path.join(ide_dir, "pano.pas")),
         ):
             r1 = subprocess.run([pasta80, "--release", src], capture_output=True, text=True)
