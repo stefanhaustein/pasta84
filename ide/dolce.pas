@@ -59,13 +59,13 @@ begin
 end;
 
 procedure RunOutput;
-var
-  EmptyParams: String;
 begin
   WriteLn;
-  WriteLn('Running ', OutBin, '...');
-  SetLength(EmptyParams, 0);
-  RunBin(OutBin, '', EmptyParams);
+  if IdeReq.Args <> '' then
+    WriteLn('Running ', OutBin, ' ', IdeReq.Args, '...')
+  else
+    WriteLn('Running ', OutBin, '...');
+  RunBin(OutBin, '', IdeReq.Args);
 end;
 
 procedure WaitReturn(Prefix: TStr64; Force: Boolean);
@@ -105,7 +105,7 @@ begin
       Break;
     end;
 
-    if not ReadIdeFile(IdeReq) then
+    if (not ReadIdeFile(IdeReq)) or ((IdeReq.Act <> 'C') and (IdeReq.Act <> 'R')) then
       Break;
     SrcFile := IdeReq.Src;
     OutBin := ReplaceExt(SrcFile, ExeExt);

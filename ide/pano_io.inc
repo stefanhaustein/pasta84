@@ -236,37 +236,58 @@ begin
     DoWriteOut := DoSaveAs;
 end;
 
-procedure DoMainFile;
-begin
-  if MainFile <> '' then
-  begin
-    MainFile := '';
-    StatusMsg := '[ Main file cleared ]';
-    Exit;
-  end;
-  if FileName = '' then
-  begin
-    StatusMsg := '[ Save file before marking as main ]';
-    StatusError := True;
-    Exit;
-  end;
-  MainFile := FileName;
-  StatusMsg := '[ Main file: ' + BaseFileName(MainFile) + ' ]';
-end;
-
 procedure DoSetMainFile;
 var
   Picked: TFileName;
+  Res: Integer;
 begin
-  if not SelectFileBox('Set Main File', Picked) then Exit;
-  MainFile := Picked;
-  StatusMsg := '[ Main file: ' + BaseFileName(MainFile) + ' ]';
+  Res := SelectFileBoxEx('Set Main', 'None', Picked);
+  if Res = 1 then
+  begin
+    MainFile := Picked;
+    StatusMsg := '[ Main file: ' + BaseFileName(MainFile) + ' ]';
+  end
+  else if Res = 2 then
+  begin
+    MainFile := '';
+    StatusMsg := '[ Main file cleared ]';
+  end;
+end;
+
+procedure DoRunParams;
+begin
+  if not PromptBox('Parameters', 'Program arguments:', RunArgs) then Exit;
+  if RunArgs <> '' then
+    StatusMsg := '[ Parameters: ' + RunArgs + ' ]'
+  else
+    StatusMsg := '[ Parameters cleared ]';
+end;
+
+procedure BuildIdeRequest(Act: String; var Req: TIdeRequest);
+var
+  BuildSrc: TFileName;
+begin
+  BuildSrc := MainFile;
+  if BuildSrc = '' then
+    BuildSrc := FileName;
+  Req.Act := Act;
+  Req.Src := BuildSrc;
+  if BuildSrc <> '' then
+    Req.OutBin := ReplaceExt(BuildSrc, ExeExt)
+  else
+    Req.OutBin := '';
+  Req.Row := CurRow;
+  Req.Col := CurCol;
+  Req.Args := RunArgs;
+  Req.EditFile := FileName;
+  Req.MainFile := MainFile;
+  Req.Search := SearchStr;
+  Req.Repl := ReplaceStr;
 end;
 
 procedure DoIdeAction(Act: Char);
 var
   Req: TIdeRequest;
-  BuildSrc: TFileName;
 begin
   if FileName = '' then
   begin
@@ -279,15 +300,7 @@ begin
   else if not CommitCurLine then
     Exit;
 
-  BuildSrc := MainFile;
-  if BuildSrc = '' then
-    BuildSrc := FileName;
-
-  Req.Act := Act;
-  Req.Src := BuildSrc;
-  Req.OutBin := ReplaceExt(BuildSrc, ExeExt);
-  Req.Row := CurRow;
-  Req.Col := CurCol;
+  BuildIdeRequest(Act, Req);
   WriteIdeFile(Req);
   Running := False;
 end;
@@ -584,44 +597,90 @@ var
   HasErr: Boolean;
 begin
   if not ReadIdeFile(Req) then Exit;
-  DeleteFile(TmpFile);
 
-  if (FileName = '') and (Req.Src <> '') then
-    LoadFile(Req.Src);
+  RunArgs := Req.Args;
+  SearchStr := Req.Search;
+  ReplaceStr := Req.Repl;
 
-  if Req.Act = 'ERR' then
+  if (Req.Act = 'ERR') or (Req.Act = 'OK') then
   begin
-    HasErr := ReadFirstError(ErrSrc, ErrRow, ErrCol, ErrMsg);
-    if HasErr and (ErrRow > 0) then
+    MainFile := Req.MainFile;
+    if (FileName = '') and (Req.EditFile <> '') then
+      LoadFile(Req.EditFile)
+    else if (FileName = '') and (Req.Src <> '') then
+      LoadFile(Req.Src);
+
+    if Req.Act = 'ERR' then
     begin
-      if (ErrSrc <> '') and (ErrSrc <> Req.Src) then
-        MainFile := Req.Src;
-      if (ErrSrc <> '') and (ErrSrc <> FileName) then
-        LoadFile(ErrSrc);
-      ErrorRow := ErrRow;
-      GotoPos(ErrRow, ErrCol);
+      HasErr := ReadFirstError(ErrSrc, ErrRow, ErrCol, ErrMsg);
+      if HasErr and (ErrRow > 0) then
+      begin
+        if (ErrSrc <> '') and (ErrSrc <> Req.Src) then
+          MainFile := Req.Src;
+        if (ErrSrc <> '') and (ErrSrc <> FileName) then
+          LoadFile(ErrSrc);
+        ErrorRow := ErrRow;
+        GotoPos(ErrRow, ErrCol);
+      end
+      else
+      begin
+        if (Req.EditFile <> '') and (Req.EditFile <> FileName) then
+          LoadFile(Req.EditFile);
+        GotoPos(Req.Row, Req.Col);
+      end;
+      EnsureVisible;
+
+      StatusError := True;
+      if HasErr and (ErrMsg <> '') then
+        StatusMsg := '[ ' + ErrMsg + ' ]'
+      else
+        StatusMsg := '[ Build failed ]';
     end
     else
+    begin
+      if (Req.EditFile <> '') and (Req.EditFile <> FileName) then
+        LoadFile(Req.EditFile);
       GotoPos(Req.Row, Req.Col);
-    EnsureVisible;
+      EnsureVisible;
+      StatusMsg := '[ Built ' + Req.OutBin + ' ]';
+    end;
 
-    StatusError := True;
-    if HasErr and (ErrMsg <> '') then
-      StatusMsg := '[ ' + ErrMsg + ' ]'
-    else
-      StatusMsg := '[ Build failed ]';
+    Req.Act := 'NONE';
+    WriteIdeFile(Req);
   end
-  else if Req.Act = 'OK' then
+  else if Req.Act = 'NONE' then
   begin
-    GotoPos(Req.Row, Req.Col);
-    EnsureVisible;
-    StatusMsg := '[ Built ' + Req.OutBin + ' ]';
+    if FileName = '' then
+    begin
+      MainFile := Req.MainFile;
+      if Req.EditFile <> '' then
+        LoadFile(Req.EditFile)
+      else if Req.Src <> '' then
+        LoadFile(Req.Src);
+      if FileName <> '' then
+      begin
+        GotoPos(Req.Row, Req.Col);
+        EnsureVisible;
+      end;
+    end
+    else if FileName = Req.EditFile then
+    begin
+      MainFile := Req.MainFile;
+      GotoPos(Req.Row, Req.Col);
+      EnsureVisible;
+    end;
   end;
 end;
 
 procedure QuitEditor;
+var
+  Req: TIdeRequest;
 begin
-  if HasIdeRunner then DeleteFile(TmpFile);
+  if HasIdeRunner then
+  begin
+    BuildIdeRequest('NONE', Req);
+    WriteIdeFile(Req);
+  end;
   Running := False;
 end;
 

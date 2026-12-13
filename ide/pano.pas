@@ -46,7 +46,6 @@ const
   evCompile = 20;
   evRun      = 21;
   evOpen     = 22;
-  evMainFile = 23;
   evSaveAs   = 24;
   evGoto     = 25;
   evFind     = 26;
@@ -54,6 +53,7 @@ const
   evNew      = 28;
   evMouse    = 29;
   evSetMain  = 30;
+  evParams   = 31;
 
 type
   PString = ^String;
@@ -66,7 +66,7 @@ var
   StatusRow: Integer;
   Lines: PLineArray;
   LineCap: Integer;
-  FileName, MainFile: TFileName;
+  FileName, MainFile, RunArgs: TFileName;
   SearchStr, ReplaceStr: TFileName;
   CurLine: String;
   CurLineDirty: Boolean;
@@ -176,7 +176,7 @@ begin
     case KeyCh of
       'N': DecodeMenuAction := evNew;
       'A': DecodeMenuAction := evSaveAs;
-      'M': DecodeMenuAction := evMainFile;
+      'P': DecodeMenuAction := evParams;
       'S': DecodeMenuAction := evSetMain;
     else
       DecodeMenuAction := evNone;
@@ -426,10 +426,10 @@ begin
       if HasIdeRunner then DoIdeAction('C');
     evRun:
       if HasIdeRunner then DoIdeAction('R');
-    evMainFile:
-      if HasIdeRunner then DoMainFile;
     evSetMain:
       if HasIdeRunner then DoSetMainFile;
+    evParams:
+      if HasIdeRunner then DoRunParams;
     evGoto:
       DoGotoLine;
     evFind:
@@ -618,6 +618,7 @@ begin
   InitBuffer;
   FileName := '';
   MainFile := '';
+  RunArgs := '';
   SearchStr := '';
   ReplaceStr := '';
   Running := True;

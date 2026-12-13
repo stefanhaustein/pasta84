@@ -4,7 +4,7 @@ const
   MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|^X:Exit';
   MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
   MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
-  MenuRun  = 'Run|^B:Build|^R:Run|.M:Toggle Main|.S:Set Main...';
+  MenuRun  = 'Run|^B:Build|^R:Run|.P:Parameters...|.S:Set Main...';
 
 procedure SetEditorColors;
 begin
@@ -651,39 +651,66 @@ begin
   if KeyPressed then ;
 end;
 
+function DialogButtonsX(X, W: Integer; OkBtn, AltBtn: String): Integer;
+var
+  BX: Integer;
+begin
+  BX := X + W - 13 - Length(OkBtn);
+  if AltBtn <> '' then
+    BX := BX - 4 - Length(AltBtn);
+  if BX < X + 2 then BX := X + 2;
+  DialogButtonsX := BX;
+end;
+
+procedure DrawDialogButtons(X, BY, W, Btn, BtnCount: Integer; OkBtn, AltBtn: String);
+begin
+  GotoXY(DialogButtonsX(X, W, OkBtn, AltBtn), BY);
+  if Btn = BtnCount - 1 then SetBarColors else SetChromeColors;
+  Write(' Cancel ');
+  SetChromeColors;
+  Write('  ');
+  if AltBtn <> '' then
+  begin
+    if Btn = 1 then SetBarColors else SetChromeColors;
+    Write(' ', AltBtn, ' ');
+    SetChromeColors;
+    Write('  ');
+  end;
+  if Btn = 0 then SetBarColors else SetChromeColors;
+  Write(' ', OkBtn, ' ');
+  SetChromeColors;
+end;
+
+function HitDialogButtons(SX, X, W: Integer; OkBtn, AltBtn: String): Integer;
+var
+  BX1, BX2: Integer;
+begin
+  HitDialogButtons := -1;
+  BX1 := DialogButtonsX(X, W, OkBtn, AltBtn);
+  if (SX >= BX1) and (SX <= BX1 + 7) then
+  begin
+    HitDialogButtons := 0;
+    Exit;
+  end;
+  BX2 := BX1 + 10;
+  if AltBtn <> '' then
+  begin
+    if (SX >= BX2) and (SX < BX2 + Length(AltBtn) + 2) then
+    begin
+      HitDialogButtons := 2;
+      Exit;
+    end;
+    BX2 := BX2 + Length(AltBtn) + 4;
+  end;
+  if (SX >= BX2) and (SX <= BX2 + Length(OkBtn) + 1) then
+    HitDialogButtons := 1;
+end;
+
 function ConfirmBox(Title, Msg: String): Integer;
 var
-  W, H, X, Y, Sel, PadL, Ev, Res, SX, SY, BtnRow, BX: Integer;
+  W, H, X, Y, Sel, PadL, Ev, Res, Hit: Integer;
   Ch, UpCh: Char;
   MEv: TMouseEvent;
-
-  procedure DrawBtn(Idx: Integer; BtnText: String);
-  begin
-    if Idx = Sel then
-      SetBarColors
-    else
-      SetChromeColors;
-    Write(BtnText);
-  end;
-
-  procedure DrawButtons;
-  var
-    BtnRow, BX: Integer;
-  begin
-    BtnRow := Y + H - 2;
-    if BtnRow <= Y then BtnRow := Y + 1;
-    BX := X + W - 22;
-    if BX < X + 1 then BX := X + 1;
-    GotoXY(BX, BtnRow);
-    DrawBtn(2, ' Cancel ');
-    SetChromeColors;
-    Write('  ');
-    DrawBtn(1, ' No ');
-    SetChromeColors;
-    Write('  ');
-    DrawBtn(0, ' Yes ');
-  end;
-
 begin
   SetHostModal(True);
   W := Length(Msg) + 4;
@@ -699,7 +726,7 @@ begin
   Write(Msg);
 
   Sel := 0;
-  DrawButtons;
+  DrawDialogButtons(X, Y + H - 2, W, Sel, 3, 'Yes', 'No');
   Res := -1;
   while True do
   begin
@@ -707,12 +734,12 @@ begin
     if (Ev = evLeft) then
     begin
       Sel := (Sel + 1) mod 3;
-      DrawButtons;
+      DrawDialogButtons(X, Y + H - 2, W, Sel, 3, 'Yes', 'No');
     end
     else if (Ev = evRight) or (Ev = evTab) then
     begin
       Sel := (Sel + 2) mod 3;
-      DrawButtons;
+      DrawDialogButtons(X, Y + H - 2, W, Sel, 3, 'Yes', 'No');
     end
     else if Ev = evEnter then
     begin
@@ -738,17 +765,12 @@ begin
       GetMouseEvent(MEv);
       if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
       begin
-        SX := MEv.X + 1;
-        SY := MEv.Y + 1;
-        BtnRow := Y + H - 2;
-        if BtnRow <= Y then BtnRow := Y + 1;
-        BX := X + W - 22;
-        if BX < X + 1 then BX := X + 1;
-        if SY = BtnRow then
+        if (MEv.Y + 1) = Y + H - 2 then
         begin
-          if (SX >= BX) and (SX <= BX + 7) then begin Res := -1; Break; end
-          else if (SX >= BX + 10) and (SX <= BX + 13) then begin Res := 0; Break; end
-          else if (SX >= BX + 16) and (SX <= BX + 20) then begin Res := 1; Break; end;
+          Hit := HitDialogButtons(MEv.X + 1, X, W, 'Yes', 'No');
+          if Hit = 0 then begin Res := -1; Break; end
+          else if Hit = 2 then begin Res := 0; Break; end
+          else if Hit = 1 then begin Res := 1; Break; end;
         end;
       end;
     end;
@@ -763,40 +785,9 @@ end;
 
 function PromptBoxEx(Title, LabelText, OkBtn, AltBtn: String; var Value: TFileName): Integer;
 var
-  W, H, X, Y, FieldW, VisStart, Ev, Btn, BtnCount, Res, SX, SY, BX1, BX2: Integer;
+  W, H, X, Y, FieldW, VisStart, VisLen, PosIdx, Ev, Btn, BtnCount, Res, Hit, SX, SY: Integer;
   Ch: Char;
   MEv: TMouseEvent;
-
-  procedure DrawButtons;
-  var
-    BX: Integer;
-  begin
-    if AltBtn = '' then
-    begin
-      BX := X + W - 21;
-      if BX < X + 2 then BX := X + 2;
-      GotoXY(BX, Y + 5);
-      SetChromeColors;
-      if W >= 24 then
-        Write('Esc:Cancel  Enter:OK');
-      Exit;
-    end;
-    BX := X + W - 17 - Length(AltBtn) - Length(OkBtn);
-    if BX < X + 2 then BX := X + 2;
-    GotoXY(BX, Y + 5);
-    if Btn = 2 then SetBarColors else SetChromeColors;
-    Write(' Cancel ');
-    SetChromeColors;
-    Write('  ');
-    if Btn = 1 then SetBarColors else SetChromeColors;
-    Write(' ', AltBtn, ' ');
-    SetChromeColors;
-    Write('  ');
-    if Btn = 0 then SetBarColors else SetChromeColors;
-    Write(' ', OkBtn, ' ');
-    SetChromeColors;
-  end;
-
 begin
   SetHostModal(True);
   W := 48;
@@ -810,25 +801,35 @@ begin
   Write(LabelText);
 
   Btn := 0;
-  if AltBtn = '' then BtnCount := 1 else BtnCount := 3;
-  DrawButtons;
+  if AltBtn = '' then BtnCount := 2 else BtnCount := 3;
+  DrawDialogButtons(X, Y + 5, W, Btn, BtnCount, OkBtn, AltBtn);
 
   FieldW := W - 4;
   if FieldW < 4 then FieldW := 4;
+  VisStart := 1;
+  PosIdx := Length(Value) + 1;
   Res := 0;
 
   while True do
   begin
     CursorOff;
+    if PosIdx < 1 then PosIdx := 1;
+    if PosIdx > Length(Value) + 1 then PosIdx := Length(Value) + 1;
+    if PosIdx < VisStart then VisStart := PosIdx;
+    if PosIdx >= VisStart + FieldW then VisStart := PosIdx - FieldW + 1;
+    if (VisStart > 1) and (Length(Value) - VisStart + 1 < FieldW - 1) then
+    begin
+      VisStart := Length(Value) - FieldW + 2;
+      if VisStart < 1 then VisStart := 1;
+    end;
     GotoXY(X + 2, Y + 3);
     SetBarColors;
-    if Length(Value) >= FieldW then
-      VisStart := Length(Value) - FieldW + 2
-    else
-      VisStart := 1;
-    Write(Copy(Value, VisStart, FieldW - 1));
-    WriteSpaces(FieldW - (Length(Value) - VisStart + 1));
-    GotoXY(X + 2 + (Length(Value) - VisStart + 1), Y + 3);
+    VisLen := Length(Value) - VisStart + 1;
+    if VisLen > FieldW then VisLen := FieldW;
+    if VisLen < 0 then VisLen := 0;
+    Write(Copy(Value, VisStart, VisLen));
+    WriteSpaces(FieldW - VisLen);
+    GotoXY(X + 2 + (PosIdx - VisStart), Y + 3);
     CursorOn;
 
     Ev := ReadKeyEvent(Ch);
@@ -840,24 +841,47 @@ begin
     else if (Ev = evTab) and (BtnCount > 1) then
     begin
       Btn := (Btn + 1) mod BtnCount;
-      DrawButtons;
+      DrawDialogButtons(X, Y + 5, W, Btn, BtnCount, OkBtn, AltBtn);
     end
     else if Ev = evEnter then
     begin
       if Btn = 0 then Res := 1
-      else if Btn = 1 then Res := 2
+      else if (AltBtn <> '') and (Btn = 1) then Res := 2
       else Res := 0;
       Break;
     end
+    else if Ev = evLeft then
+    begin
+      if PosIdx > 1 then Dec(PosIdx);
+    end
+    else if Ev = evRight then
+    begin
+      if PosIdx <= Length(Value) then Inc(PosIdx);
+    end
+    else if Ev = evHome then
+      PosIdx := 1
+    else if Ev = evEnd then
+      PosIdx := Length(Value) + 1
     else if Ev = evBacksp then
     begin
-      if Length(Value) > 0 then
-        Delete(Value, Length(Value), 1);
+      if PosIdx > 1 then
+      begin
+        Delete(Value, PosIdx - 1, 1);
+        Dec(PosIdx);
+      end;
+    end
+    else if Ev = evDel then
+    begin
+      if PosIdx <= Length(Value) then
+        Delete(Value, PosIdx, 1);
     end
     else if Ev = evChar then
     begin
       if Length(Value) < 64 then
-        Value := Value + Ch;
+      begin
+        Insert(Ch, Value, PosIdx);
+        Inc(PosIdx);
+      end;
     end
     else if Ev = evMouse then
     begin
@@ -866,23 +890,21 @@ begin
       begin
         SX := MEv.X + 1;
         SY := MEv.Y + 1;
-        if SY = Y + 5 then
+        if SY = Y + 3 then
         begin
-          if AltBtn = '' then
+          if (SX >= X + 2) and (SX < X + 2 + FieldW) then
           begin
-            BX1 := X + W - 21;
-            if BX1 < X + 2 then BX1 := X + 2;
-            if (SX >= BX1) and (SX <= BX1 + 9) then begin Res := 0; Break; end
-            else if (SX >= BX1 + 12) and (SX <= BX1 + 19) then begin Res := 1; Break; end;
-          end
-          else
+            PosIdx := VisStart + (SX - (X + 2));
+            if PosIdx > Length(Value) + 1 then PosIdx := Length(Value) + 1;
+          end;
+        end
+        else if SY = Y + 5 then
+        begin
+          Hit := HitDialogButtons(SX, X, W, OkBtn, AltBtn);
+          if Hit >= 0 then
           begin
-            BX1 := X + W - 17 - Length(AltBtn) - Length(OkBtn);
-            if BX1 < X + 2 then BX1 := X + 2;
-            BX2 := BX1 + 10 + Length(AltBtn) + 2;
-            if (SX >= BX1) and (SX <= BX1 + 7) then begin Res := 0; Break; end
-            else if (SX >= BX1 + 10) and (SX < BX2) then begin Res := 2; Break; end
-            else if (SX >= BX2 + 2) and (SX <= BX2 + 2 + Length(OkBtn) + 1) then begin Res := 1; Break; end;
+            Res := Hit;
+            Break;
           end;
         end;
       end;
@@ -901,15 +923,14 @@ begin
   PromptBox := PromptBoxEx(Title, LabelText, 'OK', '', Value) = 1;
 end;
 
-function SelectFileBox(Title: String; var OutName: TFileName): Boolean;
+function SelectFileBoxEx(OkBtn, AltBtn: String; var OutName: TFileName): Integer;
 const
   MaxDirEntries = 128;
 var
   Entries: array[0..127] of String[32];
-  Count, W, H, X, Y, ListRows, HalfList, Sel, TopIdx, I, Ev, SX, SY, ClickIdx, MaxTop: Integer;
+  Count, W, H, X, Y, ListRows, HalfList, Sel, TopIdx, I, Ev, SX, SY, ClickIdx, MaxTop, Btn, BtnCount, Res, Hit: Integer;
   CurDir, BrowseDir, DirName, Mask: String;
   Ch, UpCh: Char;
-  Res: Boolean;
   MEv: TMouseEvent;
 
   procedure SortRange(Lo, Hi: Integer);
@@ -1036,12 +1057,12 @@ var
     MaxNameW := W - 4;
     if MaxNameW < 4 then MaxNameW := 4;
 
-    MaxPathW := W - 13;
+    MaxPathW := W - 2;
     if MaxPathW < 4 then MaxPathW := 4;
     PathS := CurDir;
     if Length(PathS) > MaxPathW then
       PathS := '...' + Copy(PathS, Length(PathS) - MaxPathW + 4, MaxPathW - 3);
-    TitleS := 'Open File: ' + PathS;
+    TitleS := PathS;
     GotoXY(X, Y);
     SetBarColors;
     Write(' ', TitleS);
@@ -1057,11 +1078,7 @@ var
     GotoXY(X + W - 3, Y + H - 3);
     SetChromeColors;
     Write('[v]');
-    if W >= 26 then
-    begin
-      GotoXY(X + W - 23, Y + H - 2);
-      Write('Esc:Cancel  Enter:Open');
-    end;
+    DrawDialogButtons(X, Y + H - 2, W, Btn, BtnCount, OkBtn, AltBtn);
   end;
 
   procedure MoveSel(NewSel: Integer);
@@ -1133,7 +1150,7 @@ var
         OutName := Copy(Entries[Sel], 1, 64)
       else
         OutName := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
-      Res := True;
+      Res := 1;
       ActivateSelection := True;
     end;
   end;
@@ -1142,24 +1159,36 @@ begin
   SetHostModal(True);
   W := 44;
   H := 17;
-  DrawBox(W, H, Title, X, Y);
+  DrawBox(W, H, '', X, Y);
   ListRows := H - 5;
   if ListRows < 1 then ListRows := 1;
   HalfList := ListRows div 2;
   if HalfList < 1 then HalfList := 1;
 
+  Btn := 0;
+  if AltBtn = '' then BtnCount := 2 else BtnCount := 3;
   BrowseDir := '';
+  I := Length(FileName);
+  while (I > 0) and (FileName[I] <> '/') do
+    Dec(I);
+  if (I > 1) and (FileName[1] <> '/') and (Pos(':', FileName) = 0) then
+    BrowseDir := Copy(FileName, 1, I - 1);
   LoadEntries;
   Sel := 0;
   TopIdx := 0;
   DrawList;
 
-  Res := False;
+  Res := 0;
   while True do
   begin
     Ev := ReadKeyEvent(Ch);
     if (Ev = evEsc) or (Ev = evCancel) then
       Break
+    else if Ev = evTab then
+    begin
+      Btn := (Btn + 1) mod BtnCount;
+      DrawDialogButtons(X, Y + H - 2, W, Btn, BtnCount, OkBtn, AltBtn);
+    end
     else if (Ev = evUp) and (Sel > 0) then
       MoveSel(Sel - 1)
     else if (Ev = evDown) and (Sel < Count - 1) then
@@ -1215,13 +1244,14 @@ begin
             DrawList;
           end;
         end
-        else if (SY = Y + H - 2) and (W >= 26) then
+        else if SY = Y + H - 2 then
         begin
-          if (SX >= X + W - 23) and (SX <= X + W - 14) then
-            Break
-          else if (SX >= X + W - 11) and (SX <= X + W - 2) and (Count > 0) then
+          Hit := HitDialogButtons(SX, X, W, OkBtn, AltBtn);
+          if Hit = 0 then begin Res := 0; Break; end
+          else if Hit = 2 then begin Res := 2; Break; end
+          else if (Hit = 1) and (Count > 0) then
           begin
-            if ActivateSelection then Break;
+            if ActivateSelection then begin Res := 1; Break; end;
           end;
         end
         else if (SY >= Y + 2) and (SY <= Y + 1 + ListRows) and (SX >= X + 2) and (SX <= X + W - 3) then
@@ -1231,7 +1261,7 @@ begin
           begin
             if ClickIdx = Sel then
             begin
-              if ActivateSelection then Break;
+              if ActivateSelection then begin Res := 1; Break; end;
             end
             else
               MoveSel(ClickIdx);
@@ -1239,9 +1269,22 @@ begin
         end;
       end;
     end
-    else if (Ev = evEnter) and (Count > 0) then
+    else if Ev = evEnter then
     begin
-      if ActivateSelection then Break;
+      if Btn = 0 then
+      begin
+        if (Count > 0) and ActivateSelection then begin Res := 1; Break; end;
+      end
+      else if (AltBtn <> '') and (Btn = 1) then
+      begin
+        Res := 2;
+        Break;
+      end
+      else
+      begin
+        Res := 0;
+        Break;
+      end;
     end;
   end;
 
@@ -1249,12 +1292,12 @@ begin
   SetEditorColors;
   PlaceCursor;
   CursorOn;
-  SelectFileBox := Res;
+  SelectFileBoxEx := Res;
 end;
 
 function OpenFileBox(var OutName: TFileName): Boolean;
 begin
-  OpenFileBox := SelectFileBox('Open File', OutName);
+  OpenFileBox := SelectFileBoxEx('Open', '', OutName) = 1;
 end;
 
 function EnsureVisible: Boolean;

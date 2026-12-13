@@ -5,47 +5,49 @@ program Maze;
 {$endif}
 
 {$a-,k-}
+{$i sysutils.pas}
 
 const
-{$ifdef SYS_AGON}
-  MsPerFrame = 17;
-{$else}
-  MsPerFrame = 20;
-{$endif}
+  DX: array[0..3] of Integer = (5, -5, 0, 0);
+  DY: array[0..3] of Integer = (0, 0, 5, -5);
 
-procedure Recurse(OldX, OldY, X, Y: Integer);
 var
-  Seen: Byte;
+  SX, SY, SSeen: array[0..1699] of Byte;
+
+procedure Carve(StartX, StartY: Integer);
+var
+  SP, X, Y, NX, NY, D, Bit: Integer;
 begin
-  if Point(X, Y) then Exit;
-
-  Plot(OldX, OldY);
-  Draw(X - OldX, Y - OldY);
-
-  Seen := 0;
-  while Seen <> 15 do
+  SP := 0;
+  SX[0] := StartX;
+  SY[0] := StartY;
+  SSeen[0] := 0;
+  Plot(StartX, StartY);
+  while SP >= 0 do
   begin
-    case Random(4) of
-      0: if (Seen and 1) = 0 then
-         begin
-           Recurse(X, Y, X + 5, Y);
-           Seen := Seen or 1;
-         end;
-      1: if (Seen and 2) = 0 then
-         begin
-           Recurse(X, Y, X - 5, Y);
-           Seen := Seen or 2;
-         end;
-      2: if (Seen and 4) = 0 then
-         begin
-           Recurse(X, Y, X, Y + 5);
-           Seen := Seen or 4;
-         end;
-      3: if (Seen and 8) = 0 then
-         begin
-           Recurse(X, Y, X, Y - 5);
-           Seen := Seen or 8;
-         end;
+    if SSeen[SP] = 15 then
+      Dec(SP)
+    else
+    begin
+      D := Random(4);
+      Bit := 1 shl D;
+      if (SSeen[SP] and Bit) = 0 then
+      begin
+        SSeen[SP] := SSeen[SP] or Bit;
+        X := SX[SP];
+        Y := SY[SP];
+        NX := X + DX[D];
+        NY := Y + DY[D];
+        if not Point(NX, NY) then
+        begin
+          Plot(X, Y);
+          Draw(DX[D], DY[D]);
+          Inc(SP);
+          SX[SP] := NX;
+          SY[SP] := NY;
+          SSeen[SP] := 0;
+        end;
+      end;
     end;
   end;
 end;
@@ -62,9 +64,9 @@ begin
   repeat
     ClrScr;
     (* On the Agon, the VDP fills asynchronously, so there's nothing to measure. *)
-    Write('Draw: ', TDraw * MsPerFrame:5:0, ' ms    Fill: ', TFill * MsPerFrame:5:0, ' ms');
+    Write('Draw: ', TDraw:5:0, ' ms    Fill: ', TFill:5:0, ' ms');
 
-    TDraw := Frames;
+    TDraw := GetTickCount;
 
     Plot(0, 10);
     Draw(255, 00);
@@ -72,13 +74,13 @@ begin
     Draw(-255, 0);
     Draw(0, -165);
 
-    Recurse(125, 85, 125, 85);
+    Carve(125, 85);
 
-    TDraw := Frames - TDraw;
+    TDraw := GetTickCount - TDraw;
 
-    TFill := Frames;
+    TFill := GetTickCount;
     FloodFill(126, 86);
-    TFill := Frames - TFill;
+    TFill := GetTickCount - TFill;
 
     Delay(2000);
   until KeyPressed;

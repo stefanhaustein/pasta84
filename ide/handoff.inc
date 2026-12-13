@@ -1,7 +1,7 @@
-{ handoff.inc - Shared PANO.TMP / PANO.ERR handoff protocol and filename helpers }
+{ handoff.inc - Shared PANO.CTX / PANO.ERR handoff protocol and filename helpers }
 
 const
-  TmpFile = 'PANO.TMP';
+  TmpFile = 'PANO.CTX';
   ErrFile = 'PANO.ERR';
 
 type
@@ -13,6 +13,11 @@ type
     OutBin: TFileName;
     Row: Integer;
     Col: Integer;
+    Args: TFileName;
+    EditFile: TFileName;
+    MainFile: TFileName;
+    Search: TFileName;
+    Repl: TFileName;
   end;
 
 function ReplaceExt(Name, NewExt: String): String;
@@ -53,12 +58,22 @@ begin
     Exit;
   end;
 
+  Req.Args := '';
+  Req.EditFile := '';
+  Req.MainFile := '';
+  Req.Search := '';
+  Req.Repl := '';
   {$I-}
   ReadLn(T, Req.Act);
   ReadLn(T, Req.Src);
   ReadLn(T, Req.OutBin);
   ReadLn(T, RowS);
   ReadLn(T, ColS);
+  if not Eof(T) then ReadLn(T, Req.Args);
+  if not Eof(T) then ReadLn(T, Req.EditFile);
+  if not Eof(T) then ReadLn(T, Req.MainFile);
+  if not Eof(T) then ReadLn(T, Req.Search);
+  if not Eof(T) then ReadLn(T, Req.Repl);
   Close(T);
   Err := IOResult;
   {$I+}
@@ -68,7 +83,7 @@ begin
   Val(ColS, Req.Col, Code);
   if Code <> 0 then Req.Col := 1;
 
-  ReadIdeFile := (Err = 0) and (Req.Src <> '');
+  ReadIdeFile := (Err = 0) and ((Req.Src <> '') or (Req.EditFile <> '') or (Req.Act = 'NONE'));
 end;
 
 procedure WriteIdeFile(var Req: TIdeRequest);
@@ -82,6 +97,11 @@ begin
   WriteLn(T, Req.OutBin);
   WriteLn(T, Req.Row);
   WriteLn(T, Req.Col);
+  WriteLn(T, Req.Args);
+  WriteLn(T, Req.EditFile);
+  WriteLn(T, Req.MainFile);
+  WriteLn(T, Req.Search);
+  WriteLn(T, Req.Repl);
   Close(T);
 end;
 
