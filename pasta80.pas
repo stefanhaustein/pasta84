@@ -799,6 +799,15 @@ type
    * size of a type. This, although working, is slightly ugly and maybe worth a
    * clean-up.
    *)
+  TSymbolFlag = (sfMagic,               // Magics are built into the compiler
+                 sfReference,           // Symbol is a reference (var param)
+                 sfParam,               // Symbol is a procedure/function param
+                 sfForward,             // Forward-declared procedure/function
+                 sfExternal,            // External, to be resolved later
+                 sfIrEscaped);          // Promoted local escaped via address-of
+
+  TSymbolFlags = set of TSymbolFlag;
+
   TSymStr = String[47];
   PSymbol = ^TSymbol;
   PParamList = ^TParamList;
@@ -817,15 +826,10 @@ type
     IndexType: PSymbol;                 // Index type of arrays
     Low, High: Integer;                 // Values of a range or an array index
     Prev, Next: PSymbol;                // Previous and next in linked list
-    IsMagic: Boolean;                   // Magics are built into the compiler
-    IsRef: Boolean;                     // Symbol is a reference (var param)
-    IsParam: Boolean;                   // Symbol is a procedure/function param
-    IsForward: Boolean;                 // Forward-declared procedure/function
-    IsExternal: Boolean;                // External, to be resolved later
+    Flags: TSymbolFlags;                // Boolean properties, see above
     SavedParams: PSymbol;               // Original parameters, forward-case only
     IrC, IrI, IrA, IrF: Integer;
     IrPromoted: Byte;
-    IrEscaped: Boolean;
     WithC, WithI, WithA, WithF: Integer;
     LibMask: Integer;
   end;
@@ -975,7 +979,7 @@ begin
   begin
     Kind := SymbolTable^.Kind;
 
-    if ((Kind = scProc) or (Kind = scFunc)) and SymbolTable^.IsForward then
+    if ((Kind = scProc) or (Kind = scFunc)) and (sfForward in SymbolTable^.Flags) then
       Error('Unresolved forward declaration "' + SymbolTable^.Name + '"');
 
     FreeAndNilSymbol(SymbolTable);
@@ -1102,7 +1106,7 @@ begin
     if Sym2^.Kind = scVar then
     begin
       Sym^.Params^.Types[I-1] := Sym2^.DataType;
-      Sym^.Params^.IsRef[I-1] := Sym2^.IsRef;
+      Sym^.Params^.IsRef[I-1] := sfReference in Sym2^.Flags;
       I := I - 1;
     end;
     Sym2 := Sym2^.Prev;
@@ -1142,7 +1146,8 @@ end;
 procedure SetDataType(Sym: PSymbol; DataType: PSymbol; IsParam: Boolean);
 begin
   Sym^.DataType := DataType;
-  Sym^.IsParam := IsParam;
+  if IsParam then
+    Include(Sym^.Flags, sfParam);
 
   if not ((Level = 0) and (Sym^.Tag = '')) then
   begin
@@ -1150,7 +1155,7 @@ begin
     Sym^.IrI := IR4Frame.I;
     Sym^.IrA := IR4Frame.A;
     Sym^.IrF := IR4Frame.F;
-    if Sym^.IsRef then
+    if sfReference in Sym^.Flags then
       Inc(IR4Frame.A)
     else
     begin
@@ -1204,7 +1209,7 @@ var
   Sym: PSymbol;
 begin
   Sym := CreateSymbol(Kind, Name);
-  Sym^.IsMagic := True;
+  Include(Sym^.Flags, sfMagic);
   RegisterMagic := Sym;
 end;
 
@@ -1305,7 +1310,7 @@ begin
 
   MemArray := CreateSymbol(scVar, 'Mem');
   MemArray^.DataType := dtByte;
-  MemArray^.IsMagic := True;
+  Include(MemArray^.Flags, sfMagic);
 
   AssertProc := RegisterMagic(scProc, 'Assert');
   DebugProc := RegisterMagic(scProc, 'Debug');
@@ -1385,7 +1390,7 @@ var
 begin
   Sym := CreateSymbol(Kind, Name);
   Sym^.DataType := RetType;
-  Sym^.IsExternal := True;
+  Include(Sym^.Flags, sfExternal);
   Sym^.Tag := Tag;
   Sym^.LibMask := LibMask;
   NewExt := Sym;
@@ -2538,7 +2543,7 @@ begin
       Len := Length(IR4Head^.Text);
       while (Fix <> nil) and (Fix^.Chunk = IR4Head) do
       begin
-        if Fix^.Sym^.IrEscaped then
+        if sfIrEscaped in Fix^.Sym^.Flags then
         begin
           if Fix^.Offset > Pos then
             Write(Target, Copy(IR4Head^.Text, Pos, Fix^.Offset - Pos));
@@ -2979,7 +2984,7 @@ begin
   P := SymbolTable;
   while (P <> nil) and (P <> Sym) do
   begin
-    if (P^.Kind = scVar) and (P^.Tag <> 'RESULT') and P^.IsParam and (ParamCount < 16) then
+    if (P^.Kind = scVar) and (P^.Tag <> 'RESULT') and (sfParam in P^.Flags) and (ParamCount < 16) then
     begin
       Params[ParamCount] := P;
       Inc(ParamCount);
@@ -2996,7 +3001,7 @@ begin
       Params[I]^.IrI := IR4Frame.I;
       Params[I]^.IrA := IR4Frame.A;
       Params[I]^.IrF := IR4Frame.F;
-      if Params[I]^.IsRef then
+      if sfReference in Params[I]^.Flags then
         Inc(IR4Frame.A)
       else
       begin
@@ -3009,9 +3014,9 @@ begin
     P := SymbolTable;
     while (P <> nil) and (P <> CurrentScope) do
     begin
-      if (P^.Kind = scVar) and (not P^.IsParam) then
+      if (P^.Kind = scVar) and (not (sfParam in P^.Flags)) then
       begin
-        if (not P^.IsRef) and (not P^.IrEscaped) and (P^.Value2 = 0) and
+        if (P^.Flags * [sfReference, sfIrEscaped] = []) and (P^.Value2 = 0) and
            ((P^.Tag = '') or (P^.Tag = 'RESULT')) and
            IsIR4ScalarType(P^.DataType) and (IR4PromotedCount < 96) then
         begin
@@ -3025,7 +3030,7 @@ begin
           P^.IrI := IR4Frame.I;
           P^.IrA := IR4Frame.A;
           P^.IrF := IR4Frame.F;
-          if P^.IsRef then
+          if sfReference in P^.Flags then
             Inc(IR4Frame.A)
           else
           begin
@@ -3050,7 +3055,7 @@ begin
     ParamIdx := ParamCount - 1 - I;
     if Params[I]^.DataType = dtReal then
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :f'
-    else if (Params[I]^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType]) or Params[I]^.IsRef then
+    else if (Params[I]^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType]) or (sfReference in Params[I]^.Flags) then
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :a'
     else
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :i';
@@ -3082,16 +3087,16 @@ begin
     LAddr := '_locals';
     if (Params[I]^.IrC <> 0) or (Params[I]^.IrI <> 0) or (Params[I]^.IrA <> 0) or (Params[I]^.IrF <> 0) then
       LAddr := '_locals ' + IR4TupleExprStr(Params[I]^.IrC, Params[I]^.IrI, Params[I]^.IrA, Params[I]^.IrF) + ' a+';
-    if (Params[I]^.DataType^.Kind = scStringType) and not Params[I]^.IsRef then
+    if (Params[I]^.DataType^.Kind = scStringType) and not (sfReference in Params[I]^.Flags) then
     begin
       IR4NeedLib(IR4LibStr);
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IntToStr(Params[I]^.DataType^.Value - 1) + ' pas_strcopy_clamp drop');
     end
-    else if (Params[I]^.DataType^.Kind = scSetType) and not Params[I]^.IsRef then
+    else if (Params[I]^.DataType^.Kind = scSetType) and not (sfReference in Params[I]^.Flags) then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' 32 memcpy')
-    else if (Params[I]^.DataType^.Kind in [scArrayType, scRecordType]) and not Params[I]^.IsRef then
+    else if (Params[I]^.DataType^.Kind in [scArrayType, scRecordType]) and not (sfReference in Params[I]^.Flags) then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IR4TupleExprStr(Params[I]^.DataType^.IrC, Params[I]^.DataType^.IrI, Params[I]^.DataType^.IrA, Params[I]^.DataType^.IrF) + ' memcpy')
-    else if (Params[I]^.DataType^.Kind = scPointerType) or Params[I]^.IsRef then
+    else if (Params[I]^.DataType^.Kind = scPointerType) or (sfReference in Params[I]^.Flags) then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' swap a!')
     else if Params[I]^.DataType = dtReal then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' swap f!')
@@ -3124,7 +3129,7 @@ begin
         P := P^.Prev;
       if P <> nil then
       begin
-        if (P^.IrPromoted <> 0) and (not P^.IrEscaped) then
+        if (P^.IrPromoted <> 0) and (not (sfIrEscaped in P^.Flags)) then
           EmitIR4LocalOp(P, lkRead)
         else
         begin
@@ -3158,7 +3163,7 @@ begin
   for I := 0 to IR4PromotedCount - 1 do
   begin
     P := IR4PromotedSyms[I];
-    if P^.IrEscaped then
+    if sfIrEscaped in P^.Flags then
     begin
       P^.IrC := IR4MaxFrame.C;
       P^.IrI := IR4MaxFrame.I;
@@ -3180,7 +3185,7 @@ begin
     IR4OutLn('  var _locals :bytes ' + IntToStr(Total));
   end;
   for I := 0 to IR4PromotedCount - 1 do
-    if not IR4PromotedSyms[I]^.IrEscaped then
+    if not (sfIrEscaped in IR4PromotedSyms[I]^.Flags) then
       IR4OutLn('  var _lv' + IntToStr(I) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
@@ -3204,7 +3209,7 @@ begin
     begin
       if Muted = 0 then
       begin
-        IrEscaped := True;
+        Include(Flags, sfIrEscaped);
         EmitIR4LocalOp(Sym, lkAddr);
       end;
       Exit;
@@ -3213,7 +3218,7 @@ begin
     begin
       if Tag[1] in ['0'..'9', '-'] then
         EmitI(Tag + ' i>a')
-      else if IsIR4ScalarType(DataType) and (Value2 = 0) and (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and not IsRef then
+      else if IsIR4ScalarType(DataType) and (Value2 = 0) and (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and not (sfReference in Flags) then
         EmitI('& ' + Tag)
       else
         EmitI(Tag);
@@ -3227,7 +3232,7 @@ begin
       if (IrC <> 0) or (IrI <> 0) or (IrA <> 0) or (IrF <> 0) then
         EmitI(IR4TupleExprStr(IrC, IrI, IrA, IrF) + ' a+');
     end;
-    if IsRef then
+    if sfReference in Flags then
       EmitI('a@');
     if (WithC <> 0) or (WithI <> 0) or (WithA <> 0) or (WithF <> 0) then
       EmitI(IR4TupleExprStr(WithC, WithI, WithA, WithF) + ' a+')
@@ -3243,15 +3248,15 @@ begin
       not (Tag[1] in ['0'..'9', '-']) and
       IsIR4ScalarType(DataType) and (Value2 = 0) and
       (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
-      not IsRef;
+      not (sfReference in Flags);
 end;
 
 function IsSimpleLocalScalar(Sym: PSymbol): Boolean;
 begin
   with Sym^ do
-    IsSimpleLocalScalar := (IrPromoted <> 0) and (not IrEscaped) and
+    IsSimpleLocalScalar := (IrPromoted <> 0) and (not (sfIrEscaped in Flags)) and
       (Value2 = 0) and (WithC = 0) and (WithI = 0) and (WithA = 0) and (WithF = 0) and
-      not IsRef;
+      not (sfReference in Flags);
 end;
 
 (**
@@ -3868,7 +3873,7 @@ var
       if (Length(Variable^.Tag) > 0) and (Variable^.Tag[1] in ['0'..'9', '-']) then
         EmitI(Variable^.Tag + ' i>a')
       else if (Offset = 0) and (IrOffC = 0) and (IrOffI = 0) and (IrOffA = 0) and (IrOffF = 0) and
-         IsIR4ScalarType(Variable^.DataType) and not Variable^.IsRef then
+         IsIR4ScalarType(Variable^.DataType) and not (sfReference in Variable^.Flags) then
         EmitI('& ' + Variable^.Tag)
       else
         EmitI(Variable^.Tag);
@@ -5247,7 +5252,7 @@ begin
     while (Sym <> nil) and (Sym^.Kind = scVar) and (Sym^.Tag = 'RESULT') do
       Sym := Lookup(Sym^.Name, Sym^.Prev, nil);
 
-    if (Sym^.Kind = scVar) and (Sym^.IsMagic) then
+    if (Sym^.Kind = scVar) and (sfMagic in Sym^.Flags) then
     begin
       NextToken;
       T := ParseBuiltInVarRead(Sym);
@@ -5283,7 +5288,7 @@ begin
       end;
       NextToken;
     end
-    else if (Sym^.Kind = scFunc) and (Sym^.IsMagic) then
+    else if (Sym^.Kind = scFunc) and (sfMagic in Sym^.Flags) then
     begin
       T := ParseBuiltInFunction(Sym);
     end
@@ -5661,7 +5666,7 @@ begin
     FieldRef^.WithI := Field^.IrI;
     FieldRef^.WithA := Field^.IrA;
     FieldRef^.WithF := Field^.IrF;
-    FieldRef^.IsRef := True;
+    Include(FieldRef^.Flags, sfReference);
     FieldRef^.Level := Level;
     Field := Field^.Prev;
   end;
@@ -5829,7 +5834,7 @@ begin
   begin
     Sym := LookupGlobalOrFail(Scanner.StrValue);
 
-    if (Sym^.Kind = scProc) and (Sym^.IsMagic) then
+    if (Sym^.Kind = scProc) and (sfMagic in Sym^.Flags) then
     begin
       ParseBuiltInProcedure(Sym, BreakTarget, ContTarget);
     end
@@ -5842,7 +5847,7 @@ begin
 
       EmitCall(Sym);
     end
-    else if (Sym^.Kind = scFunc) and (Sym^.IsMagic) then
+    else if (Sym^.Kind = scFunc) and (sfMagic in Sym^.Flags) then
     begin
       T := ParseBuiltInFunction(Sym);
       EmitI('drop');
@@ -5857,7 +5862,7 @@ begin
       EmitCall(Sym);
       EmitI('drop');
     end
-    else if (Sym^.Kind = scVar) and (Sym^.IsMagic) then
+    else if (Sym^.Kind = scVar) and (sfMagic in Sym^.Flags) then
     begin
       NextToken;
       ParseBuiltInVarWrite(Sym);
@@ -7007,11 +7012,13 @@ var
 begin
   Old := SymbolTable;
   ParseVar;
-  SymbolTable^.IsRef := IsRef;
+  if IsRef then
+    Include(SymbolTable^.Flags, sfReference);
   while Scanner.Token = toComma do
   begin
     NextToken; ParseVar;
-    SymbolTable^.IsRef := IsRef;
+    if IsRef then
+      Include(SymbolTable^.Flags, sfReference);
   end;
 
   if not IsRef or (Scanner.Token = toColon) then
@@ -7106,13 +7113,13 @@ begin
   NextToken; Expect(toIdent);
 
   FwdSym := Lookup(Scanner.StrValue, SymbolTable, CurrentScope);
-  if (FwdSym <> nil) and (FwdSym^.IsForward) then
+  if (FwdSym <> nil) and (sfForward in FwdSym^.Flags) then
   begin
     if ((Token = toProcedure) and (FwdSym^.Kind <> scProc)) or
        ((Token = toFunction) and (FwdSym^.Kind <> scFunc)) then
       Error('Proc/Func mismatch');
 
-    FwdSym^.IsForward := False;
+    Exclude(FwdSym^.Flags, sfForward);
 
     OpenScope(True);
     IR4Frame.C := FwdSym^.IrC;
@@ -7223,7 +7230,7 @@ begin
       if Scanner.Token = toExternal then
       begin
         NextToken;
-        NewSym^.IsExternal := True;
+        Include(NewSym^.Flags, sfExternal);
         if Scanner.Token = toString then
         begin
           NewSym^.Tag := Scanner.StrValue;
@@ -7234,7 +7241,7 @@ begin
       end
       else if Scanner.Token = toForward then
       begin
-        NewSym^.IsForward := True;
+        Include(NewSym^.Flags, sfForward);
         NextToken;
         EmitIR4Fwd(NewSym);
       end
@@ -7251,7 +7258,7 @@ begin
       NextToken;
     end;
 
-    if NewSym^.IsForward then
+    if sfForward in NewSym^.Flags then
     begin
       NewSym^.IrC := IR4Frame.C;
       NewSym^.IrI := IR4Frame.I;
@@ -7271,7 +7278,7 @@ begin
     end
   end;
 
-  if not NewSym^.IsExternal and not NewSym^.IsForward then
+  if NewSym^.Flags * [sfExternal, sfForward] = [] then
   begin
     if Scanner.Token = toInline then
       Error('Inline assembly not supported')
