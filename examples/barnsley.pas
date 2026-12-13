@@ -1,38 +1,24 @@
 (**
  * Barnsley fern fractal.
  *)
-program Farn;
+program Barnsley;
 
-{$ifdef SYS_CPM}
-  {$error Agon or ZX Spectrum 48K/128K/Next required.}
-{$endif}
+{$i graph.pas}
 
 const
-  {$ifdef SYS_AGON}
-    Width = 1024;
-    Height = 768;
-    Cycles = -1;  //65535 due to wrap-around
-  {$else}
-    Width = 256;
-    Height = 176;
-    Cycles = 8191;
-  {$endif}
+  Cycles = 8191;
 
 var
+  Width, Height: Integer;
   X, Y, XN, YN, R, FX, FY: Real;
   T, U, PX, PY, OX, OY, V: Integer;
   C: Char;
 
 begin
-  {$ifdef SYS_ZXNEXT}
-  SetCpuSpeed(3);
-  {$endif}
-
-  {$ifdef SYS_AGON}
-    SetGraphMode(19);
-  {$else}
-    Border(0);
-  {$endif}
+  SetGraphMode(2);
+  Width := GetMaxX + 1;
+  Height := GetMaxY + 1;
+  Border(0);
 
   TextBackground(Black);
   TextColor(Green);
@@ -91,8 +77,5 @@ begin
 
   C := ReadKey;
 
-  {$ifdef SYS_AGON}
   SetGraphMode(0);
-  {$endif}
-
 end.

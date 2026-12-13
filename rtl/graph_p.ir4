@@ -121,6 +121,9 @@ fn pas_point ( x :i y :i -> :i )
   c __pas_gfx_bg_native <> if 1 else 0 then
 end
 
+fn pas_getmaxx ( -> :i ) gfxwidth 1 - end
+fn pas_getmaxy ( -> :i ) gfxheight 1 - end
+
 fn pas_spr_count ( -> :i ) sprcount end
 fn pas_spr_imgcount ( -> :i ) sprimgcount end
 fn pas_spr_maxw ( -> :i ) sprmaxw end

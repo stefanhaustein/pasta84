@@ -1,6 +1,7 @@
 program Boing;
 
 {$A+,U-}
+{$i graph.pas}
 {$i sprites.pas}
 {$i sound.pas}
 
@@ -40,7 +41,7 @@ begin
   if (Py and 3) <> 0 then Exit;
   SetColor(Magenta);
   Idx := Py shr 2;
-  YBot := GraphHeight - 24;
+  YBot := GetMaxY - 23;
   Dy := (YBot - 16) div 10;
   if Idx < 11 then
   begin
@@ -63,7 +64,7 @@ var
   YBot, X, Sub: Integer;
 begin
   SetColor(Magenta);
-  YBot := GraphHeight - 24;
+  YBot := GetMaxY - 23;
   X := Margin + Step * Margin;
   Sub := Margin shr 1;
   if X <= GridRight then
@@ -302,10 +303,10 @@ begin
   end;
 
   SetGraphMode(2);
-  Margin := GraphWidth div 8;
-  HalfW := GraphWidth div 2;
-  GridRight := GraphWidth - Margin;
-  if GraphWidth < 320 then BallSize := 48 else BallSize := 64;
+  Margin := (GetMaxX + 1) div 8;
+  HalfW := (GetMaxX + 1) div 2;
+  GridRight := (GetMaxX + 1) - Margin;
+  if GetMaxX + 1 < 320 then BallSize := 48 else BallSize := 64;
   BallLeft := Margin - 10;
   BallRight := GridRight - BallSize;
   ShadOffX := (BallSize * 10) div 64;
@@ -349,7 +350,7 @@ begin
   ShowGrid(ShadSprBase, ShadTiles, True);
   ShowGrid(BallSprBase, BallTiles, True);
 
-  Floor8 := (GraphHeight - 12 - BallSize) shl 4;
+  Floor8 := (GetMaxY + 1 - 12 - BallSize) shl 4;
   while not KeyPressed do
   begin
     Inc(X, Vx);
@@ -388,7 +389,6 @@ begin
     end;
     MoveGrid(ShadSprBase, X + ShadOffX + ShadSkipX, (Y8 shr 4) - 2, ShadCols, ShadRows);
     MoveGrid(BallSprBase, X, Y8 shr 4, BallCols, BallRows);
-    SfxTick;
     Inc(Tick);
   end;
 

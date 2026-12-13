@@ -3,4 +3,3 @@
 
 procedure SfxPlay(Ch, Freq, Vol, Env, Dur: Integer); external 'sfxplay';
 procedure SfxStop(Ch: Integer); external 'sfxstop';
-procedure SfxTick; external 'sfxtick';

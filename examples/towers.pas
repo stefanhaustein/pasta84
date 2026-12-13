@@ -17,10 +17,6 @@
  *)
 program Towers;
 
-{$ifndef SYS_ZX}
-  {$error ZX Spectrum 48K/128K/Next required.}
-{$endif}
-
 {$a-} { Needed because Hanoi is recursive }
 
 const

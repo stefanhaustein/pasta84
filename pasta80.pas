@@ -1511,9 +1511,6 @@ begin
   NewExt1(scProc, 'SetColor', dtInteger, False, nil, 'pas_setcolor', IR4LibGraph);
   NewExt1(scProc, 'SetGraphMode', dtInteger, False, nil, 'pas_setgraphmode', IR4LibGraph);
   NewExt1(scProc, 'Border', dtInteger, False, nil, 'pas_border', IR4LibGraph);
-  NewExt0(scFunc, 'GraphWidth', dtInteger, 'gfxwidth', IR4LibGraph);
-  NewExt0(scFunc, 'GraphHeight', dtInteger, 'gfxheight', IR4LibGraph);
-  NewExt0(scProc, 'WaitVSync', nil, 'gfxvsync', IR4LibGraph);
 
   NewExt1(scProc, 'Sound', dtInteger, False, nil, 'pas_sound', IR4LibSound);
   NewExt0(scProc, 'NoSound', nil, 'pas_nosound', IR4LibSound);
