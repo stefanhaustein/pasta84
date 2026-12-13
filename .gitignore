@@ -7,12 +7,10 @@ __pycache__/
 *.BIN
 /pasta80
 /pasta80.exe
-/pasta80.i4g
 /pasta80.o
 /pasta84
 /pasta84.exe
 /pasta84.o
-/selftest.i4g
 TODO.md
 VERSION.md
 RELEASE.md
@@ -25,7 +23,6 @@ local
 /tests/*.[0-9][0-9][0-9]
 /tests/*.brk
 /tests/*.com
-/tests/*.i4g
 /tests/*.log
 /tests/*.lst
 /tests/*.ovr
@@ -39,7 +36,6 @@ local
 /examples/*.[0-9][0-9][0-9]
 /examples/*.brk
 /examples/*.com
-/examples/*.i4g
 /examples/*.log
 /examples/*.lst
 /examples/*.ovr
@@ -52,7 +48,6 @@ local
 /ide/*.[0-9][0-9][0-9]
 /ide/*.brk
 /ide/*.com
-/ide/*.i4g
 /ide/*.log
 /ide/*.lst
 /ide/*.ovr

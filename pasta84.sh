@@ -97,7 +97,7 @@ case "$INPUT" in
   *.pas|*.PAS) STEM="${INPUT%.*}" ;;
   *)           STEM="$INPUT" ;;
 esac
-IR4="$STEM.ir4"
+IR4="$STEM.i4g"
 
 if [ "$HAS_OUT" -eq 0 ]; then
   case "$TARGET" in
