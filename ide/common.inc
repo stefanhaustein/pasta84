@@ -1,13 +1,11 @@
-{ common.inc - Shared target config and string helpers for dolce and selftest }
+{ common.inc - Shared target config and string helpers for pano and selftest }
 
 type
   TStr64 = String[64];
   TStr16 = String[16];
 
 var
-  SrcFile, OutBin: String;
-  IdeReq: TIdeRequest;
-  TestDir, HostRoute, Ir4cFlags, ToolDir, RootDir, IdeBanner: String;
+  TestDir, HostRoute, Ir4cFlags, ToolDir, RootDir: String;
   PanoTool, PastaTool, Ir4cTool: TStr16;
   HasBinSidecar: Boolean;
 
@@ -22,7 +20,6 @@ begin
     TargetArg := 'agon';
     RootDir := '/';
     ToolDir := '/bin/';
-    IdeBanner := 'I wish I could get eZ80 support in Spectrum Next for Christmas...';
   end
   else if HasSystemTarget(SystemTargetAmiga) then
   begin
@@ -30,7 +27,6 @@ begin
     TargetArg := 'amiga';
     RootDir := '';
     ToolDir := 'C:';
-    IdeBanner := 'Welcome to PASTA/80 on AmigaOS!';
   end
   else if HasSystemTarget(SystemTargetArm64) then
   begin
@@ -38,7 +34,6 @@ begin
     TargetArg := 'arm64';
     RootDir := '';
     ToolDir := '';
-    IdeBanner := 'Welcome to PASTA/80 on ARM64!';
   end
   else if HasSystemTarget(SystemTargetWeb) then
   begin
@@ -46,7 +41,6 @@ begin
     TargetArg := 'bc32 --platform web';
     RootDir := '/';
     ToolDir := '/bin/';
-    IdeBanner := 'Welcome to PASTA/80 on the Web!';
   end
   else if HasSystemTarget(SystemTargetX16GS) then
   begin
@@ -54,7 +48,6 @@ begin
     TargetArg := 'x16gs';
     RootDir := '';
     ToolDir := '';
-    IdeBanner := '';
   end;
 
   TestDir := RootDir + 'pasta84/tests/';

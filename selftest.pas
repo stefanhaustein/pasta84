@@ -3,10 +3,8 @@ program Selftest;
 {$A+,U-}
 
 {$i sysutils.pas}
-{$i sysexec.pas}
 {$i ide/handoff.inc}
 {$i ide/common.inc}
-{$i ide/exec.inc}
 {$i ide/chain.inc}
 
 const
@@ -23,17 +21,6 @@ type
 
 var
   Suites: array[1..NumSuites] of TSuite;
-  SuiteStartMs: Real;
-
-procedure StartSuiteTimer;
-begin
-  SuiteStartMs := GetTickCount;
-end;
-
-function ReadSuiteDSec: Integer;
-begin
-  ReadSuiteDSec := Round((GetTickCount - SuiteStartMs) / 100.0);
-end;
 
 procedure WriteDSecCol(DSec: Integer);
 begin
@@ -84,80 +71,6 @@ begin
     OutName[K] := C;
   end;
   AppendLit(OutName, '.BIN');
-end;
-
-procedure RunOneSuite(Idx: Integer);
-var
-  Ir4File, Sidecar, Params: String;
-  Ok: Boolean;
-  F: Integer;
-begin
-  ResetSuite(Suites[Idx]);
-
-  SrcFile := TestDir;
-  AppendLit(SrcFile, Suites[Idx].Name);
-  AppendLit(SrcFile, '.pas');
-  if not FileExists(SrcFile) then
-  begin
-    SrcFile := '';
-    AppendLit(SrcFile, Suites[Idx].Name);
-    AppendLit(SrcFile, '.pas');
-  end;
-  if not FileExists(SrcFile) then
-  begin
-    WriteLn('Missing: ', SrcFile);
-    Exit;
-  end;
-
-  Ir4File := ReplaceExt(SrcFile, '.i4g');
-  OutBin := Suites[Idx].Name + ExeExt;
-  MakeUpperSidecar(Suites[Idx].Name, Sidecar);
-  DeleteFile(Ir4File);
-  DeleteFile(OutBin);
-  if HasBinSidecar then
-    DeleteFile(Sidecar);
-
-  StartSuiteTimer;
-  WriteLn('Building ', Suites[Idx].Name, '...');
-  Ok := RunPasta(SrcFile);
-  Suites[Idx].PastaDSec := ReadSuiteDSec;
-  if not Ok then
-  begin
-    WriteLn('Pascal compile failed: ', Suites[Idx].Name);
-    Exit;
-  end;
-
-  StartSuiteTimer;
-  Ok := RunIr4c(Ir4File);
-  Suites[Idx].Ir4cDSec := ReadSuiteDSec;
-  DeleteFile(Ir4File);
-  if not Ok then
-  begin
-    WriteLn('IR4 compile failed: ', Suites[Idx].Name);
-    Exit;
-  end;
-
-  Write(#12);
-  if Suites[Idx].Name = 'params' then
-    Params := 'TIC TAC     TOE'
-  else
-    SetLength(Params, 0);
-  StartSuiteTimer;
-  RunBin(OutBin, '', Params);
-  Suites[Idx].RunDSec := ReadSuiteDSec;
-  DeleteFile(OutBin);
-  if HasBinSidecar then
-    DeleteFile(Sidecar);
-
-  if (DosExitCode >= 100) and (DosExitCode <= 250) then
-  begin
-    F := DosExitCode - 100;
-    if F > Suites[Idx].Exp then
-      F := Suites[Idx].Exp;
-    Suites[Idx].Ran := True;
-    Suites[Idx].Failed := F;
-    Suites[Idx].Passed := Suites[Idx].Exp - F;
-  end;
 end;
 
 function SumDSec(A, B, C: Integer): Integer;
@@ -331,17 +244,6 @@ begin
   ChainStep('A', SelftestToolName, '--resume');
   ChainCommit;
   QueueSuiteChain := True;
-end;
-
-procedure RunSuites(SingleOnly: Boolean; var Filter: String);
-var
-  I: Integer;
-begin
-  for I := 1 to NumSuites do
-  begin
-    if (not SingleOnly) or (Suites[I].Name = Filter) then
-      RunOneSuite(I);
-  end;
 end;
 
 procedure PrintReport(SingleOnly: Boolean; var Filter: String);
