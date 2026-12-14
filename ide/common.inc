@@ -53,9 +53,9 @@ begin
   TestDir := RootDir + 'pasta84/tests/';
   HostRoute := TargetName + ' ---> ' + TargetName;
   if HasSystemTarget(SystemTargetArm64) then
-    Ir4cFlags := '--verbose -t arm64 -I pasta84/rtl -o '
+    Ir4cFlags := '--progress -t arm64 -I pasta84/rtl -o '
   else
-    Ir4cFlags := '--verbose -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
+    Ir4cFlags := '--progress -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
   if HasBinSidecar then
   begin
     PanoTool := 'PANO' + ExeExt;
