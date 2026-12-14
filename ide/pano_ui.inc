@@ -1,7 +1,7 @@
 { ui.inc - Screen rendering and viewport scrolling for pano }
 
 const
-  MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|^X:Exit';
+  MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|.?:About...|^X:Exit';
   MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
   MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
   MenuRun  = 'Run|^B:Build|^R:Run|.P:Parameters...|.S:Set Main...';
@@ -781,6 +781,74 @@ begin
   PlaceCursor;
   CursorOn;
   ConfirmBox := Res;
+end;
+
+procedure WriteCenteredBoxLine(X, Y, W: Integer; Msg: String);
+var
+  PadL: Integer;
+begin
+  if Length(Msg) > W - 2 then
+    Msg := Copy(Msg, 1, W - 2);
+  PadL := (W - Length(Msg)) div 2;
+  GotoXY(X + PadL, Y);
+  SetChromeColors;
+  Write(Msg);
+end;
+
+procedure AboutBox;
+var
+  W, H, X, Y, BX, Ev: Integer;
+  Ch, UpCh: Char;
+  Line2, MemS: String;
+  MEv: TMouseEvent;
+begin
+  SetHostModal(True);
+  Line2 := 'Target: ' + TargetName;
+  if MemAvailKB > 0 then
+  begin
+    Str(MemAvailKB, MemS);
+    Line2 := Line2 + ', Free: ' + MemS + ' KB';
+  end;
+  W := 34;
+  H := 7;
+  DrawBox(W, H, 'About Pano', X, Y);
+
+  WriteCenteredBoxLine(X, Y + 2, W, 'Pano - PASTA/80 & IR4th IDE');
+  WriteCenteredBoxLine(X, Y + 3, W, Line2);
+
+  BX := X + W - 6;
+  if BX < X + 2 then BX := X + 2;
+  GotoXY(BX, Y + H - 2);
+  SetBarColors;
+  Write(' OK ');
+  SetChromeColors;
+
+  while True do
+  begin
+    Ev := ReadKeyEvent(Ch);
+    if (Ev = evEnter) or (Ev = evEsc) or (Ev = evCancel) then
+      Break
+    else if Ev = evChar then
+    begin
+      UpCh := UpCase(Ch);
+      if (Ch = ' ') or (UpCh = 'O') then
+        Break;
+    end
+    else if Ev = evMouse then
+    begin
+      GetMouseEvent(MEv);
+      if (MEv.Action = MouseActionDown) and ((MEv.Buttons and MouseLeftButton) <> 0) then
+      begin
+        if ((MEv.Y + 1) = Y + H - 2) and (MEv.X + 1 >= BX) and (MEv.X + 1 <= BX + 3) then
+          Break;
+      end;
+    end;
+  end;
+
+  RestoreBox(Y, H);
+  SetEditorColors;
+  PlaceCursor;
+  CursorOn;
 end;
 
 function PromptBoxEx(Title, LabelText, OkBtn, AltBtn: String; var Value: TFileName): Integer;

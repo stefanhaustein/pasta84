@@ -58,6 +58,7 @@ const
   evMouse    = 29;
   evSetMain  = 30;
   evParams   = 31;
+  evAbout    = 32;
 
 type
   PString = ^String;
@@ -183,6 +184,7 @@ begin
       'A': DecodeMenuAction := evSaveAs;
       'P': DecodeMenuAction := evParams;
       'S': DecodeMenuAction := evSetMain;
+      '?': DecodeMenuAction := evAbout;
     else
       DecodeMenuAction := evNone;
     end;
@@ -435,6 +437,8 @@ begin
       if HasIdeRunner then DoSetMainFile;
     evParams:
       if HasIdeRunner then DoRunParams;
+    evAbout:
+      AboutBox;
     evGoto:
       DoGotoLine;
     evFind:

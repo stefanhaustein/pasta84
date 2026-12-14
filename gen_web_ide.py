@@ -9,11 +9,11 @@ import sys
 import tempfile
 
 
-def add_dir(vfs_map, vfs_prefix, host_dir):
+def add_dir(vfs_map, vfs_prefix, host_dir, exts=(".ir4",)):
     for root, _, files in os.walk(host_dir):
         rel_root = os.path.relpath(root, host_dir)
         for name in sorted(files):
-            if not name.endswith(".ir4"):
+            if not name.endswith(exts):
                 continue
             hp = os.path.join(root, name)
             vp = vfs_prefix if rel_root == "." else f"{vfs_prefix}/{rel_root}"
@@ -87,13 +87,40 @@ def main():
             vfs_map[f"/bin/{name}"] = base64.b64encode(f.read()).decode("ascii")
 
     add_dir(vfs_map, "/lib", os.path.join(root_dir, "lib"))
-    add_dir(vfs_map, "/pasta84/rtl", rtl_dir)
+    add_dir(vfs_map, "/pasta84/rtl", rtl_dir, exts=(".ir4", ".pas", ".inc"))
 
-    for ex in ("fibo.pas", "hello.pas"):
+    for ex in ("fibo.pas",):
         p = os.path.join(examples_dir, ex)
         if os.path.exists(p):
             with open(p, "rb") as f:
                 vfs_map[f"/{ex}"] = base64.b64encode(f.read()).decode("ascii")
+
+    # Skip examples that compile for web but access ZX Spectrum RAM directly.
+    skip_examples = {"towers.pas"}
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for name in sorted(os.listdir(examples_dir)):
+            if not name.endswith(".pas") or name in skip_examples:
+                continue
+            src = os.path.join(examples_dir, name)
+            if not os.path.isfile(src):
+                continue
+            tmp_pas = os.path.join(tmpdir, name)
+            with open(src, "rb") as f:
+                pas_bytes = f.read()
+            with open(tmp_pas, "wb") as f:
+                f.write(pas_bytes)
+            r1 = subprocess.run([pasta80, "--release", tmp_pas], capture_output=True, text=True)
+            if r1.returncode != 0:
+                continue
+            tmp_i4g = os.path.splitext(tmp_pas)[0] + ".i4g"
+            tmp_bc = os.path.splitext(tmp_pas)[0] + ".bc"
+            r2 = subprocess.run(
+                [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", tmp_bc, tmp_i4g],
+                capture_output=True,
+                text=True,
+            )
+            if r2.returncode == 0:
+                vfs_map[f"/examples/{name}"] = base64.b64encode(pas_bytes).decode("ascii")
 
     out_js = os.path.join(out_dir, "ide_vfs.js")
     with open(out_js, "w", encoding="ascii") as f:

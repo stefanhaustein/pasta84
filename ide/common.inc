@@ -6,12 +6,13 @@ type
 
 var
   TestDir, HostRoute, Ir4cFlags, ToolDir, RootDir: String;
+  TargetName: TStr64;
   PanoTool, PastaTool, Ir4cTool: TStr16;
   HasBinSidecar: Boolean;
 
 procedure InitTargetConfig;
 var
-  TargetName, TargetArg: TStr64;
+  TargetArg: TStr64;
 begin
   HasBinSidecar := HasSystemTarget(SystemTargetX16GS);
   if HasSystemTarget(SystemTargetAgon) then
