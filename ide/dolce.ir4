@@ -21,6 +21,8 @@ data s_pano_x16gs "PANO.PRG" 0 :i8 end
 data s_st_x16gs   "SELFTEST.PRG" 0 :i8 end
 data s_pano_web   "/bin/pano.bc" 0 :i8 end
 data s_st_web     "/bin/selftest.bc" 0 :i8 end
+data s_pano_atari "pano.tos" 0 :i8 end
+data s_st_atari   "selftest.tos" 0 :i8 end
 
 data s_ir4c_arm64 "./build/ir4c" 0 :i8 end
 data s_pano_arm64 "--run --quiet -o build/pano_arm64.bin -I pasta84/rtl pasta84/ide/pano.i4g -- " 0 :i8 end
@@ -29,6 +31,7 @@ data s_st_arm64   "--run --quiet -o build/selftest_arm64.bin -I pasta84/rtl past
 var chn_buf   :bytes 512
 var res_buf   :bytes 128
 var res_len   :i
+var opt_wait  :i
 var init_args :bytes 160
 var arg_tmp   :bytes 64
 
@@ -143,6 +146,7 @@ fn run_initial ( -> :i )
   repeat
 
   has_wait 0 <> if
+    1 -> opt_wait
     init_args 160 s_wait append_sp0
   then
 
@@ -155,8 +159,9 @@ fn run_initial ( -> :i )
       return
     then
     s_st_x16gs -> var st_prog :a
-    target_agon if s_st_agon -> st_prog then
-    target_bc32 if s_st_web  -> st_prog then
+    target_agon  if s_st_agon  -> st_prog then
+    target_bc32  if s_st_web   -> st_prog then
+    target_atari if s_st_atari -> st_prog then
     st_prog init_args sysexec0
     return
   then
@@ -173,8 +178,9 @@ fn run_initial ( -> :i )
     return
   then
   s_pano_x16gs -> var pano_prog :a
-  target_agon if s_pano_agon -> pano_prog then
-  target_bc32 if s_pano_web  -> pano_prog then
+  target_agon  if s_pano_agon  -> pano_prog then
+  target_bc32  if s_pano_web   -> pano_prog then
+  target_atari if s_pano_atari -> pano_prog then
   pano_prog chn_buf sysexec0
 end
 
@@ -226,7 +232,7 @@ fn run_chain_loop ( )
         then
       else kind 87 = if \ 'W'
         0 0 res_record
-        failed 0 = if
+        failed 0 = opt_wait 0 <> or if
           s_presskey type0
           key drop
           cr

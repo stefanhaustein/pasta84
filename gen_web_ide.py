@@ -89,12 +89,6 @@ def main():
     add_dir(vfs_map, "/lib", os.path.join(root_dir, "lib"))
     add_dir(vfs_map, "/pasta84/rtl", rtl_dir, exts=(".ir4", ".pas", ".inc"))
 
-    for ex in ("fibo.pas",):
-        p = os.path.join(examples_dir, ex)
-        if os.path.exists(p):
-            with open(p, "rb") as f:
-                vfs_map[f"/{ex}"] = base64.b64encode(f.read()).decode("ascii")
-
     # Skip examples that compile for web but access ZX Spectrum RAM directly.
     skip_examples = {"towers.pas"}
     with tempfile.TemporaryDirectory() as tmpdir:

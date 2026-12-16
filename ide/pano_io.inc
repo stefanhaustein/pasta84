@@ -357,6 +357,7 @@ function ReadFirstError(var OutFile: TFileName;
 var
   T: Text;
   LineS: String;
+  FallbackMsg: TStatusMsg;
   Err: Byte;
   Found: Boolean;
 begin
@@ -365,6 +366,7 @@ begin
   ErrRow := 0;
   ErrCol := 1;
   ErrMsg := '';
+  FallbackMsg := '';
   {$I-}
   Assign(T, ErrFile);
   Reset(T);
@@ -376,12 +378,21 @@ begin
       ReadLn(T, LineS);
       Err := IOResult;
       if (Err = 0) and (not Found) and (LineS <> '') then
+      begin
+        if FallbackMsg = '' then
+          FallbackMsg := Copy(LineS, 1, 76);
         Found := ParseErrorLine(LineS, OutFile, ErrRow, ErrCol, ErrMsg);
+      end;
     end;
     Close(T);
     Err := IOResult;
   end;
   {$I+}
+  if (not Found) and (FallbackMsg <> '') then
+  begin
+    ErrMsg := FallbackMsg;
+    Found := True;
+  end;
   ReadFirstError := Found;
 end;
 

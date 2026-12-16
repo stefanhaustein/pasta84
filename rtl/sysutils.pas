@@ -8,7 +8,7 @@ type
     SystemTargetBc32, SystemTargetCpm, SystemTargetZx81, SystemTargetSpectrum,
     SystemTargetZxNext, SystemTargetAgon, SystemTargetSim65, SystemTargetSim65816,
     SystemTargetX16GS, SystemTargetC64, SystemTargetX16, SystemTargetVirt,
-    SystemTargetWeb, SystemTargetAmiga
+    SystemTargetWeb, SystemTargetAmiga, SystemTargetAtari
   );
 
 (* Returns monotonic milliseconds as Real (Delphi/FPC return DWORD/Cardinal,

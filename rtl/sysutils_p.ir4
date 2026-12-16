@@ -36,5 +36,6 @@ fn pas_has_target ( t :i -> :i )
   t 19 = if target_virt return then
   t 20 = if target_web return then
   t 21 = if target_amiga return then
+  t 22 = if target_atari return then
   0
 end

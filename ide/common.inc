@@ -29,6 +29,13 @@ begin
     RootDir := '';
     ToolDir := 'C:';
   end
+  else if HasSystemTarget(SystemTargetAtari) then
+  begin
+    TargetName := 'Atari';
+    TargetArg := 'atari';
+    RootDir := '';
+    ToolDir := '';
+  end
   else if HasSystemTarget(SystemTargetArm64) then
   begin
     TargetName := 'ARM64';
