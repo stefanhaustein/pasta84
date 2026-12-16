@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def add_dir(vfs_map, vfs_prefix, host_dir, exts=(".ir4",)):
@@ -116,8 +117,18 @@ def main():
             if r2.returncode == 0:
                 vfs_map[f"/examples/{name}"] = base64.b64encode(pas_bytes).decode("ascii")
 
+    bundle_mtime_ms = int(time.time() * 1000)
+    r_ts = subprocess.run(
+        ["git", "-C", root_dir, "log", "-1", "--format=%ct"],
+        capture_output=True,
+        text=True,
+    )
+    if r_ts.returncode == 0 and r_ts.stdout.strip().isdigit():
+        bundle_mtime_ms = int(r_ts.stdout.strip()) * 1000
+
     out_js = os.path.join(out_dir, "ide_vfs.js")
     with open(out_js, "w", encoding="ascii") as f:
+        f.write(f"window.IR4_IDE_VFS_MTIME = {bundle_mtime_ms};\n")
         f.write("window.IR4_IDE_VFS = ")
         json.dump(vfs_map, f, separators=(",", ":"))
         f.write(";\n")
