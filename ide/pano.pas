@@ -648,15 +648,15 @@ begin
   LastRightWidth := 0;
   HdrPosDirty := False;
 
-  if LoadArg <> '' then
+  if HasIdeRunner then
+    ResumeIdeState(LoadArg);
+  if (FileName = '') and (LoadArg <> '') then
   begin
     LoadFile(LoadArg);
     if (not HasHybridUi) and (not StatusError) and
        (Length(StatusMsg) > 2) and (StatusMsg[Length(StatusMsg)] = ']') then
       StatusMsg := Copy(StatusMsg, 1, Length(StatusMsg) - 2) + ', Esc: Menu ]';
   end;
-  if HasIdeRunner then
-    ResumeIdeState;
 end;
 
 var

@@ -38,8 +38,8 @@ begin
   end
   else if HasSystemTarget(SystemTargetArm64) then
   begin
-    TargetName := 'ARM64';
-    TargetArg := 'arm64';
+    TargetName := 'macOS';
+    TargetArg := 'macos';
     RootDir := '';
     ToolDir := '';
   end
@@ -61,7 +61,7 @@ begin
   TestDir := RootDir + 'pasta84/tests/';
   HostRoute := TargetName + ' ---> ' + TargetName;
   if HasSystemTarget(SystemTargetArm64) then
-    Ir4cFlags := '--progress -t arm64 -I pasta84/rtl -o '
+    Ir4cFlags := '--progress -t ' + TargetArg + ' -I pasta84/rtl -o '
   else
     Ir4cFlags := '--progress -t ' + TargetArg + ' -I ' + RootDir + 'pasta84/rtl -I ' + RootDir + 'lib -o ';
   if HasBinSidecar then

@@ -645,7 +645,7 @@ begin
   GotoPos(MR, MC);
 end;
 
-procedure ResumeIdeState;
+procedure ResumeIdeState(LoadArg: TFileName);
 var
   Req: TIdeRequest;
   ErrSrc: TFileName;
@@ -727,7 +727,7 @@ begin
   end
   else if Req.Act = 'NONE' then
   begin
-    if FileName = '' then
+    if (FileName = '') and (LoadArg = '') then
     begin
       MainFile := Req.MainFile;
       if Req.EditFile <> '' then

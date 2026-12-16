@@ -626,7 +626,7 @@ def _host_cmd_web(root, suite, out_bin):
 
 
 HOST_TARGETS = {
-    "arm64": ("_arm64.bin", "arm64", (), None),
+    "arm64": ("_arm64", "macos" if sys.platform == "darwin" else "linux", (), lambda _r, _s, out: [out]),
     "cpm": (".com", "cpm-ovl", (), _host_cmd_cpm),
     "virt": (".elf", "virt", (), _host_cmd_virt),
     "web": ("_web.bin", "bc32", ("--platform", "web"), _host_cmd_web),
@@ -640,14 +640,9 @@ def run_single_host_suite(root, target, suite, workdir):
     ext, ir4_target, ir4_flags, cmd_fn = spec
     out_path = os.path.join(workdir, f"{suite}{ext}")
     if target == "arm64":
-        ir4 = compile_pas_to_ir4(root, suite, workdir)
-        if not ir4:
+        if not build_suite(root, suite, workdir, ir4_target, out_path, ir4_flags):
             return None, None
-        ir4c = os.path.join(root, "build", "ir4c")
-        rtl = os.path.join(root, "pasta84", "rtl")
-        cmd = [ir4c, "-I", rtl, "-t", ir4_target, "-o", out_path, "--run", ir4]
-        if suite == "params":
-            cmd += ["--", *PARAMS_ARGS]
+        cmd = [out_path] + (list(PARAMS_ARGS) if suite == "params" else [])
         res = run_with_timeout(cmd, timeout=30, cwd=workdir)
         if res is None:
             return None, None
@@ -1024,8 +1019,13 @@ def run_ide_seam_test(root):
             return False
         ir4c = os.path.join(root, "build", "ir4c")
         rtl = os.path.join(root, "pasta84", "rtl")
-        out_bin = os.path.join(workdir, "ide_seam_arm64.bin")
-        res = run_with_timeout([ir4c, "-I", rtl, "-t", "arm64", "-o", out_bin, "--run", ir4], timeout=30, cwd=workdir)
+        out_bin = os.path.join(workdir, "ide_seam_arm64")
+        host_t = "macos" if sys.platform == "darwin" else "linux"
+        res = run_with_timeout([ir4c, "-I", rtl, "-t", host_t, "-o", out_bin, ir4], timeout=30, cwd=workdir)
+        if res is None or res.returncode != 0:
+            sys.stderr.write("error: ide_seam compilation failed\n")
+            return False
+        res = run_with_timeout([out_bin], timeout=30, cwd=workdir)
         if res is None or res.returncode != 0:
             sys.stderr.write("error: ide_seam test execution failed\n")
             return False

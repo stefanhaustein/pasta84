@@ -36,44 +36,17 @@ begin
 end;
 
 procedure ResolveArm64Chain(var Cmd, Args: String);
-var
-  Ir4Path, FullArgs: String;
 begin
-  if (Cmd = 'pano') or (Cmd = 'pano.bin') then
-  begin
-    Cmd := './build/ir4c';
-    FullArgs := '--run --quiet -o build/pano_arm64.bin -I pasta84/rtl pasta84/ide/pano.i4g -- ';
-    AppendVar(FullArgs, Args);
-    Args := FullArgs;
-  end
-  else if (Cmd = 'selftest') or (Cmd = 'selftest.bin') then
-  begin
-    Cmd := './build/ir4c';
-    FullArgs := '--run --quiet -o build/selftest_arm64.bin -I pasta84/rtl pasta84/selftest.i4g -- ';
-    AppendVar(FullArgs, Args);
-    Args := FullArgs;
-  end
-  else if (Cmd = 'pasta80') or (Cmd = 'pasta80.bin') then
+  if Cmd = 'pano' then
+    Cmd := './build/pano'
+  else if Cmd = 'selftest' then
+    Cmd := './build/selftest'
+  else if Cmd = 'pasta80' then
     Cmd := './pasta84/pasta80'
-  else if (Cmd = 'ir4c') or (Cmd = 'ir4c.bin') then
+  else if Cmd = 'ir4c' then
     Cmd := './build/ir4c'
-  else if HasExt(Cmd, '.bin') then
-  begin
-    Ir4Path := ReplaceExt(Cmd, '.i4g');
-    if (not FileExists(ReplaceExt(Cmd, '.pas'))) and FileExists(ReplaceExt(Cmd, '.ir4')) then
-      Ir4Path := ReplaceExt(Cmd, '.ir4');
-    FullArgs := '--run --quiet -o ';
-    AppendVar(FullArgs, Cmd);
-    AppendLit(FullArgs, ' -I pasta84/rtl ');
-    AppendVar(FullArgs, Ir4Path);
-    if Args <> '' then
-    begin
-      AppendLit(FullArgs, ' -- ');
-      AppendVar(FullArgs, Args);
-    end;
-    Cmd := './build/ir4c';
-    Args := FullArgs;
-  end;
+  else if (Length(Cmd) > 0) and (Cmd[1] <> '.') and (Cmd[1] <> '/') then
+    Cmd := './' + Cmd;
 end;
 
 procedure ChainStep(Kind: Char; Cmd, Args: String);
