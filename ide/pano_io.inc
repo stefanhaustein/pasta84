@@ -828,6 +828,8 @@ end;
 function DoOpenFile: Boolean;
 var
   Name: TFileName;
+  Req: TIdeRequest;
+  PanoArgs: String;
 begin
   if not ConfirmDiscard then
   begin
@@ -848,6 +850,28 @@ begin
     DoOpenFile := False;
     Exit;
   end;
+
+{$ifndef FPC}
+  if HasIdeRunner and HasExt(Name, '.tga') then
+  begin
+    BuildIdeRequest('NONE', Req);
+    WriteIdeFile(Req);
+    ChainBegin;
+    ChainStep('R', ToolDir + TelaTool, Name);
+    PanoArgs := '--ide';
+    if WaitAfterCompile then AppendLit(PanoArgs, ' --wait');
+    if FileName <> '' then
+    begin
+      AppendLit(PanoArgs, ' ');
+      AppendVar(PanoArgs, FileName);
+    end;
+    ChainStep('A', ToolDir + PanoTool, PanoArgs);
+    ChainCommit;
+    Running := False;
+    DoOpenFile := False;
+    Exit;
+  end;
+{$endif}
 
   LoadFile(Name);
   CurRow := 1;

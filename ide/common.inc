@@ -7,7 +7,7 @@ type
 var
   TestDir, HostRoute, Ir4cFlags, ToolDir, RootDir: String;
   TargetName: TStr64;
-  PanoTool, PastaTool, Ir4cTool: TStr16;
+  PanoTool, PastaTool, Ir4cTool, TelaTool: TStr16;
   HasBinSidecar: Boolean;
 
 procedure InitTargetConfig;
@@ -69,12 +69,14 @@ begin
     PanoTool := 'PANO' + ExeExt;
     PastaTool := 'PASTA80' + ExeExt;
     Ir4cTool := 'IR4C' + ExeExt;
+    TelaTool := 'TELA' + ExeExt;
   end
   else
   begin
     PanoTool := 'pano' + ExeExt;
     PastaTool := 'pasta80' + ExeExt;
     Ir4cTool := 'ir4c' + ExeExt;
+    TelaTool := 'tela' + ExeExt;
   end;
 end;
 

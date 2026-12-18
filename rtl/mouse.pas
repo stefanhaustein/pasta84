@@ -28,6 +28,7 @@ procedure DoneMouse; external 'pas_donemouse';
 function GetMouseX: Integer; external 'pas_getmousex';
 function GetMouseY: Integer; external 'pas_getmousey';
 function GetMouseButtons: Integer; external 'pas_getmousebuttons';
+procedure GetMouseState(var X, Y, Buttons: Integer); external 'pas_getmousestate';
 
 procedure InitMouse;
 begin

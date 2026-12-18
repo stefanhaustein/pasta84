@@ -8,3 +8,9 @@ fn pas_donemouse ( ) 0 mouseenable end
 fn pas_getmousex ( -> :i ) mousecol end
 fn pas_getmousey ( -> :i ) mouserow end
 fn pas_getmousebuttons ( -> :i ) mousebtn end
+
+fn pas_getmousestate ( px :a py :a pbtn :a )
+  mousex px !
+  mousey py !
+  mousebtn pbtn !
+end

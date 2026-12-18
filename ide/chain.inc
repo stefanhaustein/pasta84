@@ -39,6 +39,8 @@ procedure ResolveArm64Chain(var Cmd, Args: String);
 begin
   if Cmd = 'pano' then
     Cmd := './build/pano'
+  else if Cmd = 'tela' then
+    Cmd := './build/tela'
   else if Cmd = 'selftest' then
     Cmd := './build/selftest'
   else if Cmd = 'pasta80' then

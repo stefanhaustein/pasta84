@@ -619,7 +619,7 @@ def _host_cmd_virt(root, suite, out_elf):
 
 def _host_cmd_web(root, suite, out_bin):
     js = find_js_runner()
-    vm_js = os.path.join(root, "tools", "web", "ir4_vm.js")
+    vm_js = os.path.join(root, "tools", "web", "ir4vm.js")
     if os.path.basename(js[0]) == "jsc":
         return js + [vm_js, "--", out_bin]
     return js + [vm_js, out_bin]
