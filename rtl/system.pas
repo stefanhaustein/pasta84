@@ -163,16 +163,29 @@ end;
 (* Built-in: procedure Continue;                *)
 (* Built-in: procedure Exit;                    *)
 
-{$ifdef sys_agon}
+{ Color constants for sys_agon and sys_ir4 use ANSI 0..15 order
+  (0..7 non-bright, 8..15 bright), matching termfg/termbg directly on all
+  IR4th targets and default CGA/ANSI 16-color palettes. Graphics calls
+  (SetColor, PutPixel, GetPixel, Border, DefineSprite) take target-native
+  palette indices 0..GetMaxColor with no hidden RGB translation. }
+{$if defined(sys_agon) or defined(sys_ir4)}
 const
-  Black   = 0;
-  Blue    = 4;
-  Red     = 1;
-  Magenta = 5;
-  Green   = 2;
-  Cyan    = 6;
-  Yellow  = 3;
-  White   = 7;
+  Black        = 0;
+  Red          = 1;
+  Green        = 2;
+  Yellow       = 3;
+  Blue         = 4;
+  Magenta      = 5;
+  Cyan         = 6;
+  White        = 7;
+  DarkGray     = 8;
+  LightRed     = 9;
+  LightGreen   = 10;
+  LightYellow  = 11;
+  LightBlue    = 12;
+  LightMagenta = 13;
+  LightCyan    = 14;
+  BrightWhite  = 15;
 {$else}
 const
   Black   = 0;

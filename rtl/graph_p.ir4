@@ -4,35 +4,24 @@ require "graphics.ir4"
 require "sprite.ir4"
 require "crt_p.ir4"
 
+\ Graphics color model: SetColor, PutPixel, GetPixel, Border, and DefineSprite
+\ pass target-native palette indices (0..GetMaxColor) straight through to
+\ lib/graphics.ir4 and lib/sprite.ir4 with no hidden RGB translation, matching
+\ Turbo Pascal BGI and rtl-reference.md.
+
 var __pas_gfx_bg_native :i
 var __pas_gfx_curx :i
 var __pas_gfx_cury :i
-var __pas_spr_pal :bytes 16
-
-fn __pas_rgb ( c :i -> :i )
-  0 -> var r :i
-  0 -> var g :i
-  0 -> var b :i
-  c 2 and 0 <> if 255 -> r then
-  c 4 and 0 <> if 255 -> g then
-  c 1 and 0 <> if 255 -> b then
-  c 8 and 0 <> if
-    r 0 = if 85 -> r then
-    g 0 = if 85 -> g then
-    b 0 = if 85 -> b then
-  then
-  r g b gfxrgb
-end
 
 fn __pas_gfx_clrscr ( )
-  __pas_gfx_bg_c __pas_rgb dup -> __pas_gfx_bg_native gfxcolor
+  __pas_gfx_bg_c dup -> __pas_gfx_bg_native gfxcolor
   gfxclear
   __pas_gfx_fg_set 0 = if 7 -> __pas_gfx_fg_c then
-  __pas_gfx_fg_c __pas_rgb gfxcolor
+  __pas_gfx_fg_c gfxcolor
 end
 
 fn __pas_gfx_fg ( c :i )
-  c __pas_rgb gfxcolor
+  c gfxcolor
 end
 
 fn __pas_gfx_outc ( c :i )
@@ -72,7 +61,7 @@ fn pas_setcolor ( c :i )
   then
   c -> __pas_gfx_fg_c
   1 -> __pas_gfx_fg_set
-  c __pas_rgb gfxcolor
+  c gfxcolor
 end
 
 fn pas_getcolor ( -> :i )
@@ -94,7 +83,7 @@ fn pas_setgraphmode ( m :i )
 end
 
 fn pas_border ( c :i )
-  c __pas_rgb gfxborder
+  c gfxborder
 end
 
 fn pas_plot ( x :i y :i )
@@ -156,9 +145,9 @@ fn pas_putpixel ( x :i y :i c :i )
     x y gfxpx
     return
   then
-  c __pas_rgb gfxcolor
+  c gfxcolor
   x y gfxpx
-  __pas_gfx_fg_c __pas_rgb gfxcolor
+  __pas_gfx_fg_c gfxcolor
 end
 
 fn pas_getpixel ( x :i y :i -> :i )
@@ -196,10 +185,5 @@ fn pas_spr_show ( id :i on :i ) id on sprshow drop end
 
 fn pas_spr_define ( img :i w :i h :i data :a pal :a ncolors :i -> :i )
   ncolors 16 > if 16 -> ncolors then
-  0 -> var i :i
-  begin i ncolors < while
-    pal i a+ u8@ __pas_rgb __pas_spr_pal i a+ i8!
-    1 +-> i
-  repeat
-  img w h data __pas_spr_pal ncolors sprimg
+  img w h data pal ncolors sprimg
 end

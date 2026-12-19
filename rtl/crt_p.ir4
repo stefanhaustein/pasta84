@@ -10,13 +10,6 @@ var __pas_gfx_fg_c :i
 var __pas_gfx_bg_c :i
 var __pas_key_buf :i
 
-fn __pas_ansi_col ( c :i -> :i )
-  c 8 and
-  c 4 and 1 u>> or
-  c 2 and 1 u>> or
-  c 1 and 2 << or
-end
-
 fn pas_clrscr ( )
   0 -> __pas_txt_x
   0 -> __pas_txt_y
@@ -54,12 +47,12 @@ end
 fn pas_textfg ( c :i )
   c -> __pas_gfx_fg_c
   1 -> __pas_gfx_fg_set
-  __pas_gfx_active 0 <> if c __pas_gfx_fg_fn ( :i ) else c __pas_ansi_col termfg then
+  __pas_gfx_active 0 <> if c __pas_gfx_fg_fn ( :i ) else c termfg then
 end
 
 fn pas_textbg ( c :i )
   c -> __pas_gfx_bg_c
-  __pas_gfx_active 0 = if c __pas_ansi_col termbg then
+  __pas_gfx_active 0 = if c termbg then
 end
 
 fn pas_cursor_on ( )
