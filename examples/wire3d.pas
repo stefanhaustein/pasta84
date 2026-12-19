@@ -148,28 +148,28 @@ var
 begin
   if Id = 0 then
   begin
-    NumVerts := 10; NumFaces := 14; NumEdges := 22; ShipColor := Cyan;
+    NumVerts := 10; NumFaces := 14; NumEdges := 22; ShipColor := RGBToColor(0, 255, 255);
     for I := 0 to 9 do begin VX[I] := M0VX[I]; VY[I] := M0VY[I]; VZ[I] := M0VZ[I]; end;
     for I := 0 to 13 do begin FA[I] := M0FA[I]; FB[I] := M0FB[I]; FC[I] := M0FC[I]; end;
     for I := 0 to 21 do begin EV0[I] := M0EV0[I]; EV1[I] := M0EV1[I]; EF0[I] := M0EF0[I]; EF1[I] := M0EF1[I]; end;
   end
   else if Id = 1 then
   begin
-    NumVerts := 18; NumFaces := 8; NumEdges := 26; ShipColor := Green;
+    NumVerts := 18; NumFaces := 8; NumEdges := 26; ShipColor := RGBToColor(0, 255, 0);
     for I := 0 to 17 do begin VX[I] := M1VX[I]; VY[I] := M1VY[I]; VZ[I] := M1VZ[I]; end;
     for I := 0 to 7 do begin FA[I] := M1FA[I]; FB[I] := M1FB[I]; FC[I] := M1FC[I]; end;
     for I := 0 to 25 do begin EV0[I] := M1EV0[I]; EV1[I] := M1EV1[I]; EF0[I] := M1EF0[I]; EF1[I] := M1EF1[I]; end;
   end
   else if Id = 2 then
   begin
-    NumVerts := 10; NumFaces := 8; NumEdges := 20; ShipColor := Yellow;
+    NumVerts := 10; NumFaces := 8; NumEdges := 20; ShipColor := RGBToColor(255, 255, 0);
     for I := 0 to 9 do begin VX[I] := M2VX[I]; VY[I] := M2VY[I]; VZ[I] := M2VZ[I]; end;
     for I := 0 to 7 do begin FA[I] := M2FA[I]; FB[I] := M2FB[I]; FC[I] := M2FC[I]; end;
     for I := 0 to 19 do begin EV0[I] := M2EV0[I]; EV1[I] := M2EV1[I]; EF0[I] := M2EF0[I]; EF1[I] := M2EF1[I]; end;
   end
   else
   begin
-    NumVerts := 9; NumFaces := 8; NumEdges := 18; ShipColor := White;
+    NumVerts := 9; NumFaces := 8; NumEdges := 18; ShipColor := RGBToColor(255, 255, 255);
     for I := 0 to 8 do begin VX[I] := M3VX[I]; VY[I] := M3VY[I]; VZ[I] := M3VZ[I]; end;
     for I := 0 to 7 do begin FA[I] := M3FA[I]; FB[I] := M3FB[I]; FC[I] := M3FC[I]; end;
     for I := 0 to 17 do begin EV0[I] := M3EV0[I]; EV1[I] := M3EV1[I]; EF0[I] := M3EF0[I]; EF1[I] := M3EF1[I]; end;
@@ -236,7 +236,7 @@ var
   I, NewCnt, X1, Y1, X2, Y2: Integer;
   Vis: Boolean;
 begin
-  SetColor(Black);
+  SetColor(RGBToColor(0, 0, 0));
   for I := 0 to OldCnt - 1 do
     Line(OldX1[I], OldY1[I], OldX2[I], OldY2[I]);
 
@@ -315,8 +315,8 @@ begin
     end;
   end;
 
-  TextBackground(Black);
-  SetColor(White);
+  TextBackground(RGBToColor(0, 0, 0));
+  SetColor(RGBToColor(255, 255, 255));
   ClrScr;
   CloseGraph;
 end.

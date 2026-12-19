@@ -8,21 +8,10 @@ program Tela;
 const
   MaxPixels = 8192;
   MaxDim    = 64;
-  { Standard PASTA/80 16-color RGBI palette: R, G, B (0..255) }
-  PalR: array[0..15] of Byte = (
-      0,   0, 255, 255,   0,   0, 255, 170,
-     85,  85, 255, 255,  85,  85, 255, 255
-  );
-  PalG: array[0..15] of Byte = (
-      0,   0,   0,   0, 255, 255, 255, 170,
-     85,  85,  85,  85, 255, 255, 255, 255
-  );
-  PalB: array[0..15] of Byte = (
-      0, 255,   0, 255,   0, 255,   0, 170,
-     85, 255,  85, 255,  85, 255,  85, 255
-  );
 
 var
+  PalR, PalG, PalB: array[0..15] of Byte;
+  UiBg, UiDark, UiGray, UiWhite: Integer;
   Pixels: array[0..8191] of Byte;
   TempBuf: array[0..8191] of Byte;
   FileName: String[64];
@@ -95,26 +84,30 @@ begin
     Line(X, Y + Row, X + W - 1, Y + Row);
 end;
 
-function ClosestRgbColor(R, G, B: Integer): Byte;
+procedure InitPalette;
 var
-  I, BestI: Integer;
-  DR, DG, DB, Dist, BestDist: Integer;
+  I, R, G, B: Integer;
 begin
-  BestI := 0;
-  BestDist := 32767;
   for I := 0 to 15 do
   begin
-    DR := (R - Integer(PalR[I])) shr 2;
-    DG := (G - Integer(PalG[I])) shr 2;
-    DB := (B - Integer(PalB[I])) shr 2;
-    Dist := DR * DR + DG * DG + DB * DB;
-    if Dist < BestDist then
-    begin
-      BestDist := Dist;
-      BestI := I;
-    end;
+    GetRGBPalette(I, R, G, B);
+    PalR[I] := Byte(R);
+    PalG[I] := Byte(G);
+    PalB[I] := Byte(B);
   end;
-  ClosestRgbColor := Byte(BestI);
+  UiBg := RGBToColor(0, 0, 0);
+  UiDark := RGBToColor(85, 85, 85);
+  UiGray := RGBToColor(170, 170, 170);
+  UiWhite := RGBToColor(255, 255, 255);
+end;
+
+function ContrastDot(Col: Integer): Integer;
+begin
+  if Integer(PalR[Col and 15]) + Integer(PalG[Col and 15]) +
+     Integer(PalB[Col and 15]) < 300 then
+    ContrastDot := UiGray
+  else
+    ContrastDot := UiBg;
 end;
 
 function LoadTga(Name: String): Boolean;
@@ -183,7 +176,7 @@ begin
     Read(F, R);
     for J := 4 to CMapBytes do
       Read(F, B);
-    CMap[I] := ClosestRgbColor(R, G, Bl);
+    CMap[I] := Byte(RGBToColor(R, G, Bl));
   end;
   if CMapLen > 0 then CMap[0] := 0;
 
@@ -342,7 +335,7 @@ begin
   if CellSize > 3 then
   begin
     FillBox(Px + 1, Py + 1, CellSize - 1, CellSize - 1, Col);
-    SetColor(8);
+    SetColor(UiDark);
     Line(Px, Py, Px + CellSize - 1, Py);
     Line(Px, Py, Px, Py + CellSize - 1);
   end
@@ -350,10 +343,7 @@ begin
     FillBox(Px, Py, CellSize, CellSize, Col);
   if (TransCol >= 0) and (Col = TransCol) then
   begin
-    if (Col = 0) or (Col = 1) or (Col = 8) then
-      DotCol := 7
-    else
-      DotCol := Black;
+    DotCol := ContrastDot(Col);
     if CellSize > 3 then
       PutPixel(Px + CellSize div 2, Py + CellSize div 2, DotCol)
     else
@@ -368,9 +358,9 @@ begin
   Px := GridX + CurX * CellSize;
   Py := GridY + CurY * CellSize;
   if Show then
-    Col := White
+    Col := UiWhite
   else if CellSize > 3 then
-    Col := 8
+    Col := UiDark
   else
     Col := Pixels[CurFrame * FrameBytes + CurY * FrameW + CurX];
   DrawRect(Px, Py, CellSize + 1, CellSize + 1, Col);
@@ -405,15 +395,12 @@ begin
     Y := PalY + Row * PalCell;
     FillBox(X + 1, Y + 1, PalCell - 2, PalCell - 2, I);
     if I = CurColor then
-      DrawRect(X, Y, PalCell, PalCell, White)
+      DrawRect(X, Y, PalCell, PalCell, UiWhite)
     else
-      DrawRect(X, Y, PalCell, PalCell, 8);
+      DrawRect(X, Y, PalCell, PalCell, UiDark);
     if (TransCol >= 0) and (I = TransCol) then
     begin
-      if (I = 0) or (I = 1) or (I = 8) then
-        DotCol := 7
-      else
-        DotCol := Black;
+      DotCol := ContrastDot(I);
       FillBox(X + PalCell div 2 - 1, Y + PalCell div 2 - 1, 2, 2, DotCol);
     end;
   end;
@@ -430,7 +417,7 @@ begin
   else
     Col := X div 8 + 1;
   Row := Y div 8 + 1;
-  SetColor(Black);
+  SetColor(UiBg);
   GotoXY(Col, Row);
   Write(LabelText);
   if (HotIdx >= 1) and (HotIdx <= Length(LabelText)) then
@@ -442,7 +429,7 @@ end;
 
 procedure DrawButton(X, Y, W: Integer; LabelText: String);
 begin
-  DrawButtonCol(X, Y, W, 7, LabelText, 0, True);
+  DrawButtonCol(X, Y, W, UiGray, LabelText, 0, True);
 end;
 
 procedure DrawButtons;
@@ -454,21 +441,21 @@ begin
   DrawButton(BtnX + 5,  BtnY, 14, '<');
   DrawButton(BtnX + 21, BtnY, 14, '>');
   if Playing then
-    DrawButtonCol(BtnX + 37, BtnY, 14, 15, 'O', 0, True)
+    DrawButtonCol(BtnX + 37, BtnY, 14, UiWhite, 'O', 0, True)
   else
-    DrawButtonCol(BtnX + 37, BtnY, 14, 7, 'O', 0, True);
+    DrawButtonCol(BtnX + 37, BtnY, 14, UiGray, 'O', 0, True);
   DrawButton(BtnX + 53, BtnY, 14, '+');
   DrawButton(BtnX + 69, BtnY, 14, '-');
 
-  DrawButtonCol(BtnX, BtnY + 16, 96, 7, 'Size:' + WS + 'x' + HS, 3, False);
+  DrawButtonCol(BtnX, BtnY + 16, 96, UiGray, 'Size:' + WS + 'x' + HS, 3, False);
 
   if TransCol >= 0 then
-    DrawButtonCol(BtnX, BtnY + 32, 96, 15, 'Transparent', 1, False)
+    DrawButtonCol(BtnX, BtnY + 32, 96, UiWhite, 'Transparent', 1, False)
   else
-    DrawButtonCol(BtnX, BtnY + 32, 96, 7, 'Transparent', 1, False);
+    DrawButtonCol(BtnX, BtnY + 32, 96, UiGray, 'Transparent', 1, False);
 
-  DrawButtonCol(BtnX, BtnY + 48, 96, 7, 'Save', 1, False);
-  DrawButtonCol(BtnX, BtnY + 64, 96, 7, 'Quit', 1, False);
+  DrawButtonCol(BtnX, BtnY + 48, 96, UiGray, 'Save', 1, False);
+  DrawButtonCol(BtnX, BtnY + 64, 96, UiGray, 'Quit', 1, False);
 end;
 
 procedure DrawFrameLabel;
@@ -477,8 +464,8 @@ var
 begin
   Str(CurFrame + 1, S1);
   Str(NumFrames, S2);
-  FillBox(PalX + 56, StatusY, ScrW - PalX - 56, 8, Black);
-  SetColor(White);
+  FillBox(PalX + 56, StatusY, ScrW - PalX - 56, 8, UiBg);
+  SetColor(UiWhite);
   GotoXY(PalX div 8 + 8, StatusY div 8 + 1);
   Write(S1 + '/' + S2);
 end;
@@ -487,8 +474,8 @@ procedure DrawBottomBar;
 var
   Title: String;
 begin
-  FillBox(0, ScrH - 16, ScrW, 12, Black);
-  SetColor(White);
+  FillBox(0, ScrH - 16, ScrW, 12, UiBg);
+  SetColor(UiWhite);
   GotoXY(1, (ScrH div 8) - 1);
   if StatusMsg <> '' then
     Write(StatusMsg)
@@ -559,15 +546,15 @@ end;
 
 procedure RedrawAll;
 begin
-  TextBackground(Black);
-  SetColor(White);
+  TextBackground(UiBg);
+  SetColor(UiWhite);
   ClrScr;
   ComputeLayout;
   DrawFullFrame;
-  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, 7);
+  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiGray);
   DrawPalette;
   DrawButtons;
-  SetColor(White);
+  SetColor(UiWhite);
   GotoXY(PalX div 8 + 1, StatusY div 8 + 1);
   Write('Frame: ');
   DrawFrameLabel;
@@ -617,8 +604,8 @@ begin
   begin
     if NeedDraw then
     begin
-      FillBox(0, ScrH - 16, ScrW, 12, Black);
-      SetColor(White);
+      FillBox(0, ScrH - 16, ScrW, 12, UiBg);
+      SetColor(UiWhite);
       GotoXY(1, (ScrH div 8) - 1);
       Write(Prompt + Buf + '_');
       NeedDraw := False;
@@ -800,8 +787,8 @@ var
 begin
   if Dirty then
   begin
-    FillBox(0, ScrH - 16, ScrW, 12, Black);
-    SetColor(White);
+    FillBox(0, ScrH - 16, ScrW, 12, UiBg);
+    SetColor(UiWhite);
     GotoXY(1, (ScrH div 8) - 1);
     Write('Discard unsaved changes (y/n)?');
     while not KeyPressed do Delay(15);
@@ -831,11 +818,11 @@ begin
     for X := 0 to CW - 1 do
       TempBuf[Y * NW + X] := Pixels[Base + Y * FrameW + X];
 
-  FillBox(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, Black);
+  FillBox(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiBg);
   if ShowPreview then
-    FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, Black)
+    FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, UiBg)
   else
-    FillBox(PrevX, PrevY, 36, 36, Black);
+    FillBox(PrevX, PrevY, 36, 36, UiBg);
 
   ClearAllPixels;
   for I := 0 to NW * NH - 1 do
@@ -852,10 +839,10 @@ begin
   StatusMsg := '';
   ComputeLayout;
   DrawFullFrame;
-  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, 7);
+  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiGray);
   Str(FrameW, WS);
   Str(FrameH, HS);
-  DrawButtonCol(BtnX, BtnY + 16, 96, 7, 'Size:' + WS + 'x' + HS, 3, False);
+  DrawButtonCol(BtnX, BtnY + 16, 96, UiGray, 'Size:' + WS + 'x' + HS, 3, False);
   if not WasDirty then DrawBottomBar;
 end;
 
@@ -1020,14 +1007,17 @@ begin
 end;
 
 begin
+  OpenGraph(320, 240, 16);
+  InitPalette;
+
   FrameW := 16;
   FrameH := 16;
   NumFrames := 1;
   CurFrame := 0;
   CurX := 0;
   CurY := 0;
-  CurColor := 15;
-  BgColor := 0;
+  CurColor := UiWhite;
+  BgColor := UiBg;
   TransCol := -1;
   PrevBtn := 0;
   Dirty := False;
@@ -1048,7 +1038,6 @@ begin
     end;
   end;
 
-  OpenGraph(320, 240, 16);
   HasMouse := DetectMouse > 0;
   if HasMouse then InitMouse;
 

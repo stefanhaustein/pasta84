@@ -21,10 +21,13 @@ var
   ShadCols, ShadRows, ShadTiles, ShadSkipX: Integer;
   MaxFrames, NumFrames, ShadSprBase, BallSprBase: Integer;
   Margin, GridRight, HalfW, BallSize, BallLeft, BallRight: Integer;
+  GridCol, BgCol: Integer;
 
 procedure DrawGridBg;
 begin
-  TextBackground(7);
+  BgCol := RGBToColor(170, 170, 170);
+  GridCol := RGBToColor(170, 0, 170);
+  TextBackground(BgCol);
   ClrScr;
 end;
 
@@ -33,7 +36,7 @@ var
   Idx, YBot, Dy, Y, Ext: Integer;
 begin
   if (Py and 3) <> 0 then Exit;
-  SetColor(Magenta);
+  SetColor(GridCol);
   Idx := Py shr 2;
   YBot := GetMaxY - 23;
   Dy := (YBot - 16) div 10;
@@ -57,7 +60,7 @@ procedure DrawGridStep(Step: Integer);
 var
   YBot, X, Sub: Integer;
 begin
-  SetColor(Magenta);
+  SetColor(GridCol);
   YBot := GetMaxY - 23;
   X := Margin + Step * Margin;
   Sub := Margin shr 1;
@@ -244,9 +247,9 @@ var
   F: Integer;
 begin
   NumFrames := 0;
-  BallPal[0] := White;
-  BallPal[1] := Red;
-  ShadowPal[0] := Black;
+  BallPal[0] := Byte(RGBToColor(255, 255, 255));
+  BallPal[1] := Byte(RGBToColor(255, 0, 0));
+  ShadowPal[0] := Byte(RGBToColor(0, 0, 0));
   PrecomputeSphere;
   UploadShadow;
   DrawGridStep(0);

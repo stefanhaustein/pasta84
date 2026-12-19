@@ -10,6 +10,7 @@ const
 
 var
   Width, Height, MaxCol: Integer;
+  BgCol, GreenCol, LightGreenCol, FgCol: Integer;
   X, Y, XN, YN, R, FX, FY: Real;
   T, U, PX, PY, OX, OY, V: Integer;
   C: Char;
@@ -19,10 +20,14 @@ begin
   MaxCol := GetMaxColor;
   Width := GetMaxX + 1;
   Height := GetMaxY + 1;
-  Border(0);
+  BgCol := RGBToColor(0, 0, 0);
+  GreenCol := RGBToColor(0, 170, 0);
+  LightGreenCol := RGBToColor(85, 255, 85);
+  FgCol := RGBToColor(255, 255, 255);
+  Border(BgCol);
 
-  TextBackground(Black);
-  TextColor(Green);
+  TextBackground(BgCol);
+  TextColor(GreenCol);
   ClrScr;
 
   X := 0.0;
@@ -69,12 +74,12 @@ begin
       if MaxCol > 1 then
       begin
         if GetPixel(PX, PY) <= 0 then
-          PutPixel(PX, PY, Green)
+          PutPixel(PX, PY, GreenCol)
         else
-          PutPixel(PX, PY, 12);
+          PutPixel(PX, PY, LightGreenCol);
       end
       else
-        PutPixel(PX, PY, White);
+        PutPixel(PX, PY, FgCol);
     end;
 
     X := XN;

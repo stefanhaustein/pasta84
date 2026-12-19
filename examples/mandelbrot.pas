@@ -18,7 +18,7 @@ begin
   W := GetMaxX + 1;
   HalfH := (GetMaxY + 1) div 2;
   MaxCol := GetMaxColor;
-  if MaxCol <= 1 then SetColor(White);
+  if MaxCol <= 1 then SetColor(MaxCol);
   DC := 3.0 / W;
   for K := 0 to W - 1 do
   begin
@@ -41,15 +41,15 @@ begin
       begin
         if N <= 100 then
         begin
-          SetColor(1 + (N mod 15));
+          SetColor(1 + (N mod MaxCol));
           PutPixel(K, HalfH + L, GetColor);
           PutPixel(K, HalfH - L, GetColor);
         end;
       end
       else if N > 100 then
       begin
-        PutPixel(K, HalfH + L, White);
-        PutPixel(K, HalfH - L, White);
+        PutPixel(K, HalfH + L, MaxCol);
+        PutPixel(K, HalfH - L, MaxCol);
       end;
     end;
   end;

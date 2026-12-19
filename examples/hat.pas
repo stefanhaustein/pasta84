@@ -22,7 +22,6 @@ const
   h0              = 56;  // Number of slices, 2x64 total
   n0              = 64;  // Max angle of sinusoidal to revolve, 270 deg
   nSlices         = 32;  // Half the number of slices
-  Colors          : array[0..3] of Byte = (10, 14, 12, 13); // Bright Red, Yellow, Green, Cyan
 
 var
   { Working variables from Python version }
@@ -37,7 +36,8 @@ var
 
   { New variables for Pascal conversion }
   scrX, scrY, i   : Integer;
-  MaxCol          : Integer;
+  MaxCol, WhiteCol: Integer;
+  Colors          : array[0..3] of Integer;
   zz, szx, szy    : Real;                   // For optimization
   Watermarks      : array[0..1023] of Integer; // Highest pixel drawn per x-value
   Count           : Byte;                   // Stripe counter
@@ -45,7 +45,12 @@ var
 begin
   OpenGraph(320, 240, 64);
   MaxCol := GetMaxColor;
-  SetColor(White);
+  WhiteCol := RGBToColor(255, 255, 255);
+  Colors[0] := RGBToColor(255, 85, 85);
+  Colors[1] := RGBToColor(255, 255, 85);
+  Colors[2] := RGBToColor(85, 255, 85);
+  Colors[3] := RGBToColor(85, 255, 255);
+  SetColor(WhiteCol);
   scrX := GetMaxX + 1;
   scrY := GetMaxY + 1;
   if scrX > 1024 then scrX := 1024;
@@ -88,14 +93,14 @@ begin
       begin
         if MaxCol > 1 then
         begin
-          PutPixel(x1, y1, White);
+          PutPixel(x1, y1, WhiteCol);
           if (Watermarks[x1] < scrY) and (y1 + 1 < Watermarks[x1]) then
             Line(x1, y1 + 1, x1, Watermarks[x1] - 1);
         end
         else if Odd(Count) and (Watermarks[x1] < scrY) then
           Line(x1, y1, x1, Watermarks[x1] - 1)
         else
-          PutPixel(x1, y1, White);
+          PutPixel(x1, y1, WhiteCol);
         Watermarks[x1] := y1;
       end;
     end;

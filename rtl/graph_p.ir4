@@ -177,6 +177,21 @@ fn pas_getmaxx ( -> :i ) gfxwidth 1 - end
 fn pas_getmaxy ( -> :i ) gfxheight 1 - end
 fn pas_getmaxcolor ( -> :i ) 1 gfxdepth << 1 - end
 
+fn pas_rgbtocolor ( r :i g :i b :i -> :i )
+  __pas_gfx_ensure
+  r g b gfxrgb
+end
+
+fn pas_getrgbpalette ( idx :i pr :a pg :a pb :a )
+  __pas_gfx_ensure
+  idx gfxgetpal pb ! pg ! pr !
+end
+
+fn pas_setrgbpalette ( idx :i r :i g :i b :i )
+  __pas_gfx_ensure
+  idx r g b gfxsetpal
+end
+
 fn pas_spr_count ( -> :i ) sprcount end
 fn pas_spr_imgcount ( -> :i ) sprimgcount end
 fn pas_spr_maxw ( -> :i ) sprmaxw end

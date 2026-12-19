@@ -10,6 +10,7 @@ const
 
 var
   SX, SY, SSeen: array[0..1699] of Byte;
+  FgCol: Integer;
 
 procedure Carve(StartX, StartY: Integer);
 var
@@ -19,7 +20,7 @@ begin
   SX[0] := StartX;
   SY[0] := StartY;
   SSeen[0] := 0;
-  PutPixel(StartX, StartY, White);
+  PutPixel(StartX, StartY, FgCol);
   while SP >= 0 do
   begin
     if SSeen[SP] = 15 then
@@ -55,6 +56,8 @@ var
 begin
   Randomize;
   OpenGraph(256, 176, 2);
+  FgCol := RGBToColor(255, 255, 255);
+  SetColor(FgCol);
   MazeW := GetMaxX;
   if MazeW > 255 then MazeW := 255;
   MazeW := (MazeW div 5) * 5;
