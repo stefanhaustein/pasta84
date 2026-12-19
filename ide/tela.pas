@@ -8,10 +8,24 @@ program Tela;
 const
   MaxPixels = 8192;
   MaxDim    = 64;
+  DefPalR: array[0..15] of Byte = (
+      0, 170,   0, 170,   0, 170,   0, 170,
+     85, 255,  85, 255,  85, 255,  85, 255
+  );
+  DefPalG: array[0..15] of Byte = (
+      0,   0, 170,  85,   0,   0, 170, 170,
+     85,  85, 255, 255,  85,  85, 255, 255
+  );
+  DefPalB: array[0..15] of Byte = (
+      0,   0,   0,   0, 170, 170, 170, 170,
+     85,  85,  85,  85, 255, 255, 255, 255
+  );
 
 var
   PalR, PalG, PalB: array[0..15] of Byte;
-  UiBg, UiDark, UiGray, UiWhite: Integer;
+  PalDepth: Integer;
+  IsolatedUi: Boolean;
+  UiBg, UiMid, UiFg: Integer;
   Pixels: array[0..8191] of Byte;
   TempBuf: array[0..8191] of Byte;
   FileName: String[64];
@@ -23,7 +37,8 @@ var
   ShowPreview: Boolean;
   FrameW, FrameH, NumFrames, CurFrame: Integer;
   CurX, CurY, CurColor, BgColor, TransCol, PrevBtn: Integer;
-  Dirty, Playing, HasMouse, Running: Boolean;
+  Dirty, Playing, HasMouse, Running, EditingColor, UndoWasDirty: Boolean;
+  EditCh, UndoIdx, UndoR, UndoG, UndoB: Integer;
   PlayFrame, PrevFrame: Integer;
   LastAnimMs: Real;
 
@@ -84,28 +99,209 @@ begin
     Line(X, Y + Row, X + W - 1, Y + Row);
 end;
 
+function StepChan(Val, Delta: Integer): Integer;
+var
+  V: Integer;
+begin
+  if Delta > 1 then
+  begin
+    if Val >= 255 then V := 255
+    else V := ((Val div 17) + 1) * 17;
+  end
+  else if Delta < -1 then
+  begin
+    if Val <= 0 then V := 0
+    else V := ((Val - 1) div 17) * 17;
+  end
+  else
+  begin
+    V := Val + Delta;
+    if V < 0 then V := 0;
+    if V > 255 then V := 255;
+  end;
+  StepChan := V;
+end;
+
+procedure DrawHexByte(X, Y, V: Integer);
+const
+  HexChars: String[16] = '0123456789ABCDEF';
+var
+  S: String[2];
+begin
+  SetLength(S, 2);
+  S[1] := HexChars[((V shr 4) and 15) + 1];
+  S[2] := HexChars[(V and 15) + 1];
+  OutTextXY(X, Y, S);
+end;
+
+function CanSetPalette(Idx, R, G, B: Integer): Boolean;
+var
+  I, L, MinL, MaxL: Integer;
+begin
+  if IsolatedUi then
+  begin
+    CanSetPalette := True;
+    Exit;
+  end;
+  MinL := 1000;
+  MaxL := -1;
+  for I := 0 to 15 do
+  begin
+    if I = Idx then
+      L := R + G + B
+    else
+      L := Integer(PalR[I]) + Integer(PalG[I]) + Integer(PalB[I]);
+    if L < MinL then MinL := L;
+    if L > MaxL then MaxL := L;
+  end;
+  CanSetPalette := (MaxL - MinL) >= 180;
+end;
+
+function UpdateUiColors: Boolean;
+var
+  I, L, MinL, MaxL, TargetL, Diff, Sat, Score, BestScore: Integer;
+  R, G, B, Mn, Mx: Integer;
+  NewBg, NewMid, NewFg: Integer;
+begin
+  if IsolatedUi then
+  begin
+    UpdateUiColors := False;
+    Exit;
+  end;
+  NewBg := 0;
+  NewFg := 0;
+  MinL := 1000;
+  MaxL := -1;
+  for I := 0 to 15 do
+  begin
+    L := Integer(PalR[I]) + Integer(PalG[I]) + Integer(PalB[I]);
+    if L < MinL then
+    begin
+      MinL := L;
+      NewBg := I;
+    end;
+    if L > MaxL then
+    begin
+      MaxL := L;
+      NewFg := I;
+    end;
+  end;
+  if NewFg = NewBg then NewFg := (NewBg + 1) and 15;
+  TargetL := MinL + (MaxL - MinL) div 3;
+  NewMid := NewFg;
+  BestScore := 32767;
+  for I := 0 to 15 do
+    if (I <> NewBg) and (I <> NewFg) then
+    begin
+      R := PalR[I]; G := PalG[I]; B := PalB[I];
+      L := R + G + B;
+      Diff := L - TargetL;
+      if Diff < 0 then Diff := -Diff;
+      Mn := R; if G < Mn then Mn := G; if B < Mn then Mn := B;
+      Mx := R; if G > Mx then Mx := G; if B > Mx then Mx := B;
+      Sat := Mx - Mn;
+      Score := Diff + Sat;
+      if Score < BestScore then
+      begin
+        BestScore := Score;
+        NewMid := I;
+      end;
+    end;
+  UpdateUiColors := (NewBg <> UiBg) or (NewMid <> UiMid) or (NewFg <> UiFg);
+  UiBg := NewBg;
+  UiMid := NewMid;
+  UiFg := NewFg;
+end;
+
+procedure ApplyPalette;
+var
+  I, L, MinL, MaxL: Integer;
+begin
+  if PalDepth > 0 then
+  begin
+    for I := 0 to 15 do
+      SetRGBPalette(I, PalR[I], PalG[I], PalB[I]);
+  end;
+  UpdateUiColors;
+  if (not IsolatedUi) and (PalDepth > 0) then
+  begin
+    MinL := Integer(PalR[UiBg]) + Integer(PalG[UiBg]) + Integer(PalB[UiBg]);
+    MaxL := Integer(PalR[UiFg]) + Integer(PalG[UiFg]) + Integer(PalB[UiFg]);
+    if MaxL - MinL < 180 then
+    begin
+      if MinL > 380 then
+        SetRGBPalette(UiBg, 0, 0, 0)
+      else
+        SetRGBPalette(UiFg, 255, 255, 255);
+    end;
+  end;
+end;
+
+function ClosestPalColor(R, G, B: Integer): Byte;
+var
+  I, DR, DG, DB, Dist, BestDist, BestI: Integer;
+begin
+  BestI := 0;
+  BestDist := 32767;
+  for I := 0 to 15 do
+  begin
+    DR := R - Integer(PalR[I]); if DR < 0 then DR := -DR;
+    DG := G - Integer(PalG[I]); if DG < 0 then DG := -DG;
+    DB := B - Integer(PalB[I]); if DB < 0 then DB := -DB;
+    Dist := DR + DG + DB;
+    if Dist < BestDist then
+    begin
+      BestDist := Dist;
+      BestI := I;
+    end;
+  end;
+  ClosestPalColor := Byte(BestI);
+end;
+
 procedure InitPalette;
 var
   I, R, G, B: Integer;
 begin
-  for I := 0 to 15 do
+  PalDepth := GetPaletteDepth;
+  IsolatedUi := (GetMaxColor >= 18) and (PalDepth > 0);
+  if IsolatedUi then
   begin
-    GetRGBPalette(I, R, G, B);
-    PalR[I] := Byte(R);
-    PalG[I] := Byte(G);
-    PalB[I] := Byte(B);
+    for I := 0 to 15 do
+    begin
+      SetRGBPalette(I, DefPalR[I], DefPalG[I], DefPalB[I]);
+      GetRGBPalette(I, R, G, B);
+      PalR[I] := Byte(R);
+      PalG[I] := Byte(G);
+      PalB[I] := Byte(B);
+    end;
+    UiBg := 16;
+    UiMid := 17;
+    UiFg := 18;
+    SetRGBPalette(UiBg, 0, 0, 0);
+    SetRGBPalette(UiMid, 120, 120, 120);
+    SetRGBPalette(UiFg, 255, 255, 255);
+  end
+  else
+  begin
+    for I := 0 to 15 do
+    begin
+      GetRGBPalette(I, R, G, B);
+      PalR[I] := Byte(R);
+      PalG[I] := Byte(G);
+      PalB[I] := Byte(B);
+    end;
+    UiBg := -1;
+    UiMid := -1;
+    UiFg := -1;
+    UpdateUiColors;
   end;
-  UiBg := RGBToColor(0, 0, 0);
-  UiDark := RGBToColor(85, 85, 85);
-  UiGray := RGBToColor(170, 170, 170);
-  UiWhite := RGBToColor(255, 255, 255);
 end;
 
 function ContrastDot(Col: Integer): Integer;
 begin
   if Integer(PalR[Col and 15]) + Integer(PalG[Col and 15]) +
      Integer(PalB[Col and 15]) < 300 then
-    ContrastDot := UiGray
+    ContrastDot := UiFg
   else
     ContrastDot := UiBg;
 end;
@@ -115,8 +311,10 @@ var
   F: file of Byte;
   Hdr: array[0..17] of Byte;
   IDBuf: array[0..7] of Byte;
-  CMap: array[0..255] of Byte;
+  SrcR, SrcG, SrcB, CMap: array[0..255] of Byte;
+  Freq: array[0..255] of Integer;
   I, J, IDLen, CMapLen, CMapBytes, W, H, TagFrames, Row, Col, SrcRow: Integer;
+  TotalPx, UsedCnt, Slot, BestIdx, BestCnt: Integer;
   B, R, G, Bl, Desc: Byte;
   Err: Byte;
 begin
@@ -153,7 +351,7 @@ begin
   Desc := Hdr[17];
 
   if (W < 1) or (W > MaxDim) or (H < 1) or (H > (MaxPixels div W)) or
-     (CMapLen > 256) or (CMapBytes < 3) then
+     (CMapLen < 1) or (CMapLen > 256) or (CMapBytes < 3) then
   begin
     {$I-} Close(F); Err := IOResult; {$I+}
     StatusMsg := 'Unsupported TGA size';
@@ -176,9 +374,10 @@ begin
     Read(F, R);
     for J := 4 to CMapBytes do
       Read(F, B);
-    CMap[I] := Byte(RGBToColor(R, G, Bl));
+    SrcR[I] := R;
+    SrcG[I] := G;
+    SrcB[I] := Bl;
   end;
-  if CMapLen > 0 then CMap[0] := 0;
 
   ClearAllPixels;
   for Row := 0 to H - 1 do
@@ -192,9 +391,9 @@ begin
       if Eof(F) then Break;
       Read(F, B);
       if B < CMapLen then
-        Pixels[SrcRow * W + Col] := CMap[B]
+        Pixels[SrcRow * W + Col] := B
       else
-        Pixels[SrcRow * W + Col] := B and 15;
+        Pixels[SrcRow * W + Col] := 0;
     end;
   end;
   Close(F);
@@ -218,6 +417,98 @@ begin
     if IDLen >= 7 then
       TransCol := IDBuf[6];
   end;
+
+  TotalPx := W * H;
+  if PalDepth > 0 then
+  begin
+    if CMapLen <= 16 then
+    begin
+      for I := 0 to CMapLen - 1 do
+      begin
+        PalR[I] := SrcR[I];
+        PalG[I] := SrcG[I];
+        PalB[I] := SrcB[I];
+      end;
+      ApplyPalette;
+    end
+    else
+    begin
+      for I := 0 to CMapLen - 1 do Freq[I] := 0;
+      for I := 0 to TotalPx - 1 do
+        Inc(Freq[Pixels[I]]);
+      if (TransCol >= 0) and (TransCol < CMapLen) and (Freq[TransCol] = 0) then
+        Freq[TransCol] := 1;
+      UsedCnt := 0;
+      for I := 0 to CMapLen - 1 do
+        if Freq[I] > 0 then Inc(UsedCnt);
+      if UsedCnt <= 16 then
+      begin
+        Slot := 0;
+        for I := 0 to CMapLen - 1 do
+          if Freq[I] > 0 then
+          begin
+            CMap[I] := Byte(Slot);
+            PalR[Slot] := SrcR[I];
+            PalG[Slot] := SrcG[I];
+            PalB[Slot] := SrcB[I];
+            Inc(Slot);
+          end
+          else
+            CMap[I] := 0;
+        ApplyPalette;
+      end
+      else
+      begin
+        Slot := 0;
+        if (TransCol >= 0) and (TransCol < CMapLen) then
+        begin
+          PalR[0] := SrcR[TransCol];
+          PalG[0] := SrcG[TransCol];
+          PalB[0] := SrcB[TransCol];
+          Freq[TransCol] := -1;
+          Slot := 1;
+        end;
+        while Slot < 16 do
+        begin
+          BestIdx := -1;
+          BestCnt := 0;
+          for I := 0 to CMapLen - 1 do
+            if Freq[I] > BestCnt then
+            begin
+              BestCnt := Freq[I];
+              BestIdx := I;
+            end;
+          if BestIdx < 0 then Break;
+          PalR[Slot] := SrcR[BestIdx];
+          PalG[Slot] := SrcG[BestIdx];
+          PalB[Slot] := SrcB[BestIdx];
+          Freq[BestIdx] := -1;
+          Inc(Slot);
+        end;
+        ApplyPalette;
+        for I := 0 to CMapLen - 1 do
+          CMap[I] := ClosestPalColor(SrcR[I], SrcG[I], SrcB[I]);
+        if (TransCol >= 0) and (TransCol < CMapLen) then
+          CMap[TransCol] := 0;
+        StatusMsg := 'Reduced to 16 colors';
+      end;
+      for I := 0 to TotalPx - 1 do
+        Pixels[I] := CMap[Pixels[I]];
+      if (TransCol >= 0) and (TransCol < CMapLen) then
+        TransCol := CMap[TransCol];
+    end;
+  end
+  else
+  begin
+    for I := 0 to CMapLen - 1 do
+      CMap[I] := ClosestPalColor(SrcR[I], SrcG[I], SrcB[I]);
+    for I := 0 to TotalPx - 1 do
+      Pixels[I] := CMap[Pixels[I]];
+    if (TransCol >= 0) and (TransCol < CMapLen) then
+      TransCol := CMap[TransCol];
+  end;
+
+  if (TransCol >= 16) then TransCol := -1;
   CurFrame := 0;
   CurX := 0;
   CurY := 0;
@@ -292,6 +583,7 @@ begin
   if Err = 0 then
   begin
     Dirty := False;
+    UndoWasDirty := True;
     SaveTga := True;
   end;
 end;
@@ -335,7 +627,7 @@ begin
   if CellSize > 3 then
   begin
     FillBox(Px + 1, Py + 1, CellSize - 1, CellSize - 1, Col);
-    SetColor(UiDark);
+    SetColor(UiMid);
     Line(Px, Py, Px + CellSize - 1, Py);
     Line(Px, Py, Px, Py + CellSize - 1);
   end
@@ -358,9 +650,9 @@ begin
   Px := GridX + CurX * CellSize;
   Py := GridY + CurY * CellSize;
   if Show then
-    Col := UiWhite
+    Col := UiFg
   else if CellSize > 3 then
-    Col := UiDark
+    Col := UiMid
   else
     Col := Pixels[CurFrame * FrameBytes + CurY * FrameW + CurX];
   DrawRect(Px, Py, CellSize + 1, CellSize + 1, Col);
@@ -395,9 +687,9 @@ begin
     Y := PalY + Row * PalCell;
     FillBox(X + 1, Y + 1, PalCell - 2, PalCell - 2, I);
     if I = CurColor then
-      DrawRect(X, Y, PalCell, PalCell, UiWhite)
+      DrawRect(X, Y, PalCell, PalCell, UiFg)
     else
-      DrawRect(X, Y, PalCell, PalCell, UiDark);
+      DrawRect(X, Y, PalCell, PalCell, UiMid);
     if (TransCol >= 0) and (I = TransCol) then
     begin
       DotCol := ContrastDot(I);
@@ -406,56 +698,98 @@ begin
   end;
 end;
 
-procedure DrawButtonCol(X, Y, W, BgCol: Integer; LabelText: String;
-                        HotIdx: Integer; Centered: Boolean);
+procedure DrawButtonOpt(X, Y, W: Integer; LabelText: String;
+                        HotIdx: Integer; Centered, Active: Boolean);
 var
-  Col, Row, UX: Integer;
+  BX, BW, BgCol, TX, UX: Integer;
 begin
-  FillBox(X, Y - 1, W, 11, BgCol);
   if Centered then
-    Col := (X + (W - Length(LabelText) * 8) div 2 + 4) div 8 + 1
+  begin
+    BX := X;
+    BW := W;
+    TX := BX + (BW - Length(LabelText) * 8) div 2;
+  end
   else
-    Col := X div 8 + 1;
-  Row := Y div 8 + 1;
+  begin
+    BX := X - 2;
+    BW := W + 2;
+    TX := X;
+  end;
+  if Active then
+    BgCol := UiFg
+  else
+    BgCol := UiMid;
+  FillBox(BX, Y - 2, BW, 13, BgCol);
   SetColor(UiBg);
-  GotoXY(Col, Row);
-  Write(LabelText);
+  OutTextXY(TX, Y, LabelText);
   if (HotIdx >= 1) and (HotIdx <= Length(LabelText)) then
   begin
-    UX := (Col + HotIdx - 2) * 8;
+    UX := TX + (HotIdx - 1) * 8;
     Line(UX, Y + 8, UX + 6, Y + 8);
   end;
 end;
 
-procedure DrawButton(X, Y, W: Integer; LabelText: String);
+procedure DrawColorPanel;
+var
+  C, RY, Val: Integer;
+  Lbl: String[1];
 begin
-  DrawButtonCol(X, Y, W, UiGray, LabelText, 0, True);
+  FillBox(BtnX - 2, BtnY - 2, 98, 13, UiBg);
+  SetColor(UiFg);
+  OutTextXY(BtnX, BtnY, 'RGB: #');
+  DrawHexByte(BtnX + 48, BtnY, PalR[CurColor]);
+  DrawHexByte(BtnX + 64, BtnY, PalG[CurColor]);
+  DrawHexByte(BtnX + 80, BtnY, PalB[CurColor]);
+  for C := 0 to 2 do
+  begin
+    RY := BtnY + 16 + C * 16;
+    if C = 0 then begin Lbl := 'R'; Val := PalR[CurColor]; end
+    else if C = 1 then begin Lbl := 'G'; Val := PalG[CurColor]; end
+    else begin Lbl := 'B'; Val := PalB[CurColor]; end;
+    if C = EditCh then
+    begin
+      FillBox(BtnX - 2, RY - 2, 14, 13, UiFg);
+      SetColor(UiBg);
+    end
+    else
+    begin
+      FillBox(BtnX - 2, RY - 2, 14, 13, UiBg);
+      SetColor(UiFg);
+    end;
+    OutTextXY(BtnX + 1, RY, Lbl);
+    DrawButtonOpt(BtnX + 14, RY, 20, '--', 0, True, Val > 0);
+    DrawButtonOpt(BtnX + 36, RY, 18, '-',  0, True, Val > 0);
+    DrawButtonOpt(BtnX + 56, RY, 18, '+',  0, True, Val < 255);
+    DrawButtonOpt(BtnX + 76, RY, 20, '++', 0, True, Val < 255);
+  end;
+  DrawButtonOpt(BtnX - 2,  BtnY + 64, 48, 'Done', 1, True, True);
+  DrawButtonOpt(BtnX + 48, BtnY + 64, 48, 'Undo', 1, True, UndoIdx >= 0);
 end;
 
 procedure DrawButtons;
 var
   WS, HS: String[8];
+  Multi: Boolean;
 begin
+  if EditingColor then
+  begin
+    DrawColorPanel;
+    Exit;
+  end;
   Str(FrameW, WS);
   Str(FrameH, HS);
-  DrawButton(BtnX + 5,  BtnY, 14, '<');
-  DrawButton(BtnX + 21, BtnY, 14, '>');
-  if Playing then
-    DrawButtonCol(BtnX + 37, BtnY, 14, UiWhite, 'O', 0, True)
-  else
-    DrawButtonCol(BtnX + 37, BtnY, 14, UiGray, 'O', 0, True);
-  DrawButton(BtnX + 53, BtnY, 14, '+');
-  DrawButton(BtnX + 69, BtnY, 14, '-');
+  Multi := NumFrames > 1;
+  DrawButtonOpt(BtnX - 2,  BtnY, 18, '<', 0, True, Multi);
+  DrawButtonOpt(BtnX + 18, BtnY, 18, '>', 0, True, Multi);
+  DrawButtonOpt(BtnX + 38, BtnY, 18, 'O', 0, True, Multi);
+  DrawButtonOpt(BtnX + 58, BtnY, 18, '+', 0, True, NumFrames < MaxFrames);
+  DrawButtonOpt(BtnX + 78, BtnY, 18, '-', 0, True, Multi);
 
-  DrawButtonCol(BtnX, BtnY + 16, 96, UiGray, 'Size:' + WS + 'x' + HS, 3, False);
-
-  if TransCol >= 0 then
-    DrawButtonCol(BtnX, BtnY + 32, 96, UiWhite, 'Transparent', 1, False)
-  else
-    DrawButtonCol(BtnX, BtnY + 32, 96, UiGray, 'Transparent', 1, False);
-
-  DrawButtonCol(BtnX, BtnY + 48, 96, UiGray, 'Save', 1, False);
-  DrawButtonCol(BtnX, BtnY + 64, 96, UiGray, 'Quit', 1, False);
+  DrawButtonOpt(BtnX, BtnY + 16, 96, 'Color', 1, False, PalDepth > 0);
+  DrawButtonOpt(BtnX, BtnY + 32, 96, 'Transparent', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 48, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
+  DrawButtonOpt(BtnX, BtnY + 64, 96, 'Save', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 80, 96, 'Quit', 1, False, True);
 end;
 
 procedure DrawFrameLabel;
@@ -465,7 +799,7 @@ begin
   Str(CurFrame + 1, S1);
   Str(NumFrames, S2);
   FillBox(PalX + 56, StatusY, ScrW - PalX - 56, 8, UiBg);
-  SetColor(UiWhite);
+  SetColor(UiFg);
   GotoXY(PalX div 8 + 8, StatusY div 8 + 1);
   Write(S1 + '/' + S2);
 end;
@@ -474,8 +808,8 @@ procedure DrawBottomBar;
 var
   Title: String;
 begin
-  FillBox(0, ScrH - 16, ScrW, 12, UiBg);
-  SetColor(UiWhite);
+  FillBox(0, ScrH - 16, ScrW, 14, UiBg);
+  SetColor(UiFg);
   GotoXY(1, (ScrH div 8) - 1);
   if StatusMsg <> '' then
     Write(StatusMsg)
@@ -547,14 +881,14 @@ end;
 procedure RedrawAll;
 begin
   TextBackground(UiBg);
-  SetColor(UiWhite);
+  SetColor(UiFg);
   ClrScr;
   ComputeLayout;
   DrawFullFrame;
-  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiGray);
+  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiMid);
   DrawPalette;
   DrawButtons;
-  SetColor(UiWhite);
+  SetColor(UiFg);
   GotoXY(PalX div 8 + 1, StatusY div 8 + 1);
   Write('Frame: ');
   DrawFrameLabel;
@@ -571,6 +905,7 @@ begin
   WasDirty := Dirty;
   Pixels[Idx] := Byte(Col);
   Dirty := True;
+  UndoWasDirty := True;
   DrawGridCell(X, Y);
   if (X = CurX) and (Y = CurY) then DrawCursorBox(True);
   if ShowPreview and (not Playing) then
@@ -605,7 +940,7 @@ begin
     if NeedDraw then
     begin
       FillBox(0, ScrH - 16, ScrW, 12, UiBg);
-      SetColor(UiWhite);
+      SetColor(UiFg);
       GotoXY(1, (ScrH div 8) - 1);
       Write(Prompt + Buf + '_');
       NeedDraw := False;
@@ -688,6 +1023,7 @@ begin
   Dirty := True;
   StatusMsg := '';
   DrawFrameLabel;
+  DrawButtons;
   if not WasDirty then DrawBottomBar;
 end;
 
@@ -706,6 +1042,7 @@ begin
     Pixels[StartOff + I] := Pixels[StartOff + FrameBytes + I];
   WasDirty := Dirty;
   Dec(NumFrames);
+  if NumFrames <= 1 then Playing := False;
   if CurFrame >= NumFrames then CurFrame := NumFrames - 1;
   Dirty := True;
   StatusMsg := '';
@@ -724,6 +1061,7 @@ begin
       end;
     end;
   DrawFrameLabel;
+  DrawButtons;
   if not WasDirty then DrawBottomBar;
 end;
 
@@ -755,12 +1093,12 @@ procedure TogglePlay;
 var
   OldF: Integer;
 begin
+  if NumFrames <= 1 then Exit;
   OldF := PlayFrame;
   Playing := not Playing;
   PlayFrame := CurFrame;
   LastAnimMs := GetTickCount;
   if not Playing then DiffPreview(OldF, CurFrame);
-  DrawButtons;
 end;
 
 procedure ToggleTransp;
@@ -771,7 +1109,6 @@ begin
     TransCol := CurColor;
   DrawFullFrame;
   DrawPalette;
-  DrawButtons;
 end;
 
 procedure SetBgColor(NewBg: Integer);
@@ -788,7 +1125,7 @@ begin
   if Dirty then
   begin
     FillBox(0, ScrH - 16, ScrW, 12, UiBg);
-    SetColor(UiWhite);
+    SetColor(UiFg);
     GotoXY(1, (ScrH div 8) - 1);
     Write('Discard unsaved changes (y/n)?');
     while not KeyPressed do Delay(15);
@@ -806,7 +1143,6 @@ procedure ApplyResize(NW, NH: Integer);
 var
   I, CW, CH, X, Y, Base: Integer;
   WasDirty: Boolean;
-  WS, HS: String[8];
 begin
   Base := CurFrame * FrameBytes;
   for I := 0 to NW * NH - 1 do TempBuf[I] := 0;
@@ -839,10 +1175,8 @@ begin
   StatusMsg := '';
   ComputeLayout;
   DrawFullFrame;
-  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiGray);
-  Str(FrameW, WS);
-  Str(FrameH, HS);
-  DrawButtonCol(BtnX, BtnY + 16, 96, UiGray, 'Size:' + WS + 'x' + HS, 3, False);
+  DrawRect(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiMid);
+  DrawButtons;
   if not WasDirty then DrawBottomBar;
 end;
 
@@ -891,9 +1225,117 @@ begin
   InBox := (MX >= X) and (MX < X + W) and (MY >= Y) and (MY < Y + H);
 end;
 
+procedure StartEditColor;
+begin
+  if PalDepth <= 0 then Exit;
+  UndoIdx := -1;
+  EditCh := 0;
+  EditingColor := True;
+  FillBox(BtnX - 2, BtnY - 2, 98, 94, UiBg);
+  DrawColorPanel;
+end;
+
+procedure EndEditColor;
+begin
+  if not EditingColor then Exit;
+  EditingColor := False;
+  FillBox(BtnX - 2, BtnY - 2, 98, 94, UiBg);
+  DrawButtons;
+end;
+
+procedure UndoEditColor;
+var
+  Idx, OldDot: Integer;
+  WasDirty, Switched: Boolean;
+begin
+  if UndoIdx < 0 then Exit;
+  if not CanSetPalette(UndoIdx, UndoR, UndoG, UndoB) then Exit;
+  Idx := UndoIdx;
+  OldDot := ContrastDot(Idx);
+  PalR[Idx] := Byte(UndoR);
+  PalG[Idx] := Byte(UndoG);
+  PalB[Idx] := Byte(UndoB);
+  SetRGBPalette(Idx, UndoR, UndoG, UndoB);
+  UndoIdx := -1;
+  WasDirty := Dirty;
+  Dirty := UndoWasDirty;
+  Switched := CurColor <> Idx;
+  CurColor := Idx;
+  if UpdateUiColors then
+    RedrawAll
+  else
+  begin
+    if Switched then DrawPalette;
+    if (Idx = TransCol) and (ContrastDot(Idx) <> OldDot) then
+    begin
+      DrawFullFrame;
+      DrawPalette;
+    end;
+    if Dirty <> WasDirty then DrawBottomBar;
+    DrawColorPanel;
+  end;
+end;
+
+procedure AdjustEditColor(Ch, Delta: Integer);
+var
+  R, G, B, OldDot: Integer;
+  WasDirty: Boolean;
+begin
+  EditCh := Ch;
+  R := PalR[CurColor];
+  G := PalG[CurColor];
+  B := PalB[CurColor];
+  if Ch = 0 then R := StepChan(R, Delta)
+  else if Ch = 1 then G := StepChan(G, Delta)
+  else B := StepChan(B, Delta);
+  if (R = PalR[CurColor]) and (G = PalG[CurColor]) and (B = PalB[CurColor]) then
+  begin
+    DrawColorPanel;
+    Exit;
+  end;
+  if not CanSetPalette(CurColor, R, G, B) then
+  begin
+    DrawColorPanel;
+    Exit;
+  end;
+  if UndoIdx <> CurColor then
+  begin
+    UndoIdx := CurColor;
+    UndoR := PalR[CurColor];
+    UndoG := PalG[CurColor];
+    UndoB := PalB[CurColor];
+    UndoWasDirty := Dirty;
+  end;
+  OldDot := ContrastDot(CurColor);
+  PalR[CurColor] := Byte(R);
+  PalG[CurColor] := Byte(G);
+  PalB[CurColor] := Byte(B);
+  SetRGBPalette(CurColor, R, G, B);
+  WasDirty := Dirty;
+  if (R = UndoR) and (G = UndoG) and (B = UndoB) then
+  begin
+    UndoIdx := -1;
+    Dirty := UndoWasDirty;
+  end
+  else
+    Dirty := True;
+  if UpdateUiColors then
+    RedrawAll
+  else
+  begin
+    if (CurColor = TransCol) and (ContrastDot(CurColor) <> OldDot) then
+    begin
+      DrawFullFrame;
+      DrawPalette;
+    end;
+    if Dirty <> WasDirty then DrawBottomBar;
+    DrawColorPanel;
+  end;
+end;
+
 procedure HandleMouse;
 var
-  MX, MY, Btn, GX, GY, PC, PR, NewCol: Integer;
+  MX, MY, Btn, GX, GY, PC, PR, NewCol, C, RY: Integer;
   Clicked: Boolean;
 begin
   if not HasMouse then Exit;
@@ -930,6 +1372,7 @@ begin
       begin
         CurColor := NewCol;
         DrawPalette;
+        if EditingColor then DrawColorPanel;
       end;
     end;
   end
@@ -937,23 +1380,48 @@ begin
     SetBgColor(CurColor)
   else if Clicked and (MY >= ScrH - 16) and (MY < ScrH - 4) then
     DoSave(True)
-  else if Clicked and InBox(MX, MY, BtnX + 5, BtnY - 2, 14, 12) then
+  else if Clicked and EditingColor then
+  begin
+    for C := 0 to 2 do
+    begin
+      RY := BtnY + 16 + C * 16;
+      if InBox(MX, MY, BtnX - 2, RY - 2, 14, 13) then
+      begin
+        if EditCh <> C then begin EditCh := C; DrawColorPanel; end;
+      end
+      else if InBox(MX, MY, BtnX + 14, RY - 2, 20, 13) then
+        AdjustEditColor(C, -17)
+      else if InBox(MX, MY, BtnX + 36, RY - 2, 18, 13) then
+        AdjustEditColor(C, -1)
+      else if InBox(MX, MY, BtnX + 56, RY - 2, 18, 13) then
+        AdjustEditColor(C, 1)
+      else if InBox(MX, MY, BtnX + 76, RY - 2, 20, 13) then
+        AdjustEditColor(C, 17);
+    end;
+    if InBox(MX, MY, BtnX - 2, BtnY + 62, 48, 13) then
+      EndEditColor
+    else if InBox(MX, MY, BtnX + 48, BtnY + 62, 48, 13) then
+      UndoEditColor;
+  end
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY - 2, 18, 13) then
     DoPrevFrame
-  else if Clicked and InBox(MX, MY, BtnX + 21, BtnY - 2, 14, 12) then
+  else if Clicked and InBox(MX, MY, BtnX + 18, BtnY - 2, 18, 13) then
     DoNextFrame
-  else if Clicked and InBox(MX, MY, BtnX + 37, BtnY - 2, 14, 12) then
+  else if Clicked and InBox(MX, MY, BtnX + 38, BtnY - 2, 18, 13) then
     TogglePlay
-  else if Clicked and InBox(MX, MY, BtnX + 53, BtnY - 2, 14, 12) then
+  else if Clicked and InBox(MX, MY, BtnX + 58, BtnY - 2, 18, 13) then
     AddFrame
-  else if Clicked and InBox(MX, MY, BtnX + 69, BtnY - 2, 14, 12) then
+  else if Clicked and InBox(MX, MY, BtnX + 78, BtnY - 2, 18, 13) then
     DeleteFrame
-  else if Clicked and InBox(MX, MY, BtnX, BtnY + 14, 96, 12) then
-    DoResize
-  else if Clicked and InBox(MX, MY, BtnX, BtnY + 30, 96, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 14, 98, 13) then
+    StartEditColor
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 30, 98, 13) then
     ToggleTransp
-  else if Clicked and InBox(MX, MY, BtnX, BtnY + 46, 96, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 46, 98, 13) then
+    DoResize
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 62, 98, 13) then
     DoSave(False)
-  else if Clicked and InBox(MX, MY, BtnX, BtnY + 62, 96, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 78, 98, 13) then
     DoQuit;
 end;
 
@@ -964,6 +1432,37 @@ begin
   if not KeyPressed then Exit;
   StatusMsg := '';
   Ch := ReadKey;
+  if EditingColor then
+  begin
+    if Ch = #0 then
+    begin
+      Ch := ReadKey;
+      case Ord(Ch) of
+        72: begin EditCh := (EditCh + 2) mod 3; DrawColorPanel; end;
+        80: begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
+        75: AdjustEditColor(EditCh, -1);
+        77: AdjustEditColor(EditCh, 1);
+        73: AdjustEditColor(EditCh, 17);
+        81: AdjustEditColor(EditCh, -17);
+      end;
+      Exit;
+    end;
+    case Ch of
+      #13, #10, ' ', #27, 'd', 'D', 'q', 'Q': EndEditColor;
+      'u', 'U': UndoEditColor;
+      'r', 'R': begin EditCh := 0; DrawColorPanel; end;
+      'g', 'G': begin EditCh := 1; DrawColorPanel; end;
+      'b', 'B': begin EditCh := 2; DrawColorPanel; end;
+      'i', 'I': begin EditCh := (EditCh + 2) mod 3; DrawColorPanel; end;
+      'k', 'K', #9: begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
+      'j', 'J', '-': AdjustEditColor(EditCh, -1);
+      'l', 'L', '+', '=': AdjustEditColor(EditCh, 1);
+      '[', '<', '_': AdjustEditColor(EditCh, -17);
+      ']', '>': AdjustEditColor(EditCh, 17);
+    end;
+    Exit;
+  end;
+
   if Ch = #0 then
   begin
     Ch := ReadKey;
@@ -991,6 +1490,7 @@ begin
     '-', '_': DeleteFrame;
     'p', 'P', 'o', 'O': TogglePlay;
     't', 'T': ToggleTransp;
+    'c', 'C': StartEditColor;
     'z', 'Z': DoResize;
     #9:
       begin
@@ -1007,7 +1507,7 @@ begin
 end;
 
 begin
-  OpenGraph(320, 240, 16);
+  OpenGraph(320, 240, 64);
   InitPalette;
 
   FrameW := 16;
@@ -1016,12 +1516,24 @@ begin
   CurFrame := 0;
   CurX := 0;
   CurY := 0;
-  CurColor := UiWhite;
-  BgColor := UiBg;
+  if IsolatedUi then
+  begin
+    CurColor := 15;
+    BgColor := 0;
+  end
+  else
+  begin
+    CurColor := UiFg;
+    BgColor := UiBg;
+  end;
   TransCol := -1;
   PrevBtn := 0;
   Dirty := False;
   Playing := False;
+  EditingColor := False;
+  UndoWasDirty := False;
+  UndoIdx := -1;
+  EditCh := 0;
   StatusMsg := '';
   FileName := '';
   ClearAllPixels;

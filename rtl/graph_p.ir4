@@ -155,6 +155,11 @@ fn pas_getpixel ( x :i y :i -> :i )
   x y gfxgetpx
 end
 
+fn pas_outtextxy ( x :i y :i s :a )
+  __pas_gfx_ensure
+  x y s 1 a+ s u8@ gfxtext
+end
+
 fn pas_closegraph ( )
   0 pas_setgraphmode
 end

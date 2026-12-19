@@ -4,6 +4,7 @@
 function GetMaxX: Integer; external 'pas_getmaxx';
 function GetMaxY: Integer; external 'pas_getmaxy';
 function GetMaxColor: Integer; external 'pas_getmaxcolor';
+function GetPaletteDepth: Integer; external 'gfxpaldepth';
 function GetColor: Integer; external 'pas_getcolor';
 procedure MoveTo(X, Y: Integer); external 'pas_moveto';
 procedure LineTo(X, Y: Integer); external 'pas_lineto';
@@ -13,6 +14,7 @@ procedure PutPixel(X, Y, Color: Integer); external 'pas_putpixel';
 function GetPixel(X, Y: Integer): Integer; external 'pas_getpixel';
 procedure OpenGraph(Width, Height, Colors: Integer); external 'pas_opengraph';
 procedure CloseGraph; external 'pas_closegraph';
+procedure OutTextXY(X, Y: Integer; TextString: String); external 'pas_outtextxy';
 function RGBToColor(R, G, B: Integer): Integer; external 'pas_rgbtocolor';
 procedure GetRGBPalette(ColorNum: Integer; var RedValue, GreenValue, BlueValue: Integer); external 'pas_getrgbpalette';
 procedure SetRGBPalette(ColorNum, RedValue, GreenValue, BlueValue: Integer); external 'pas_setrgbpalette';
