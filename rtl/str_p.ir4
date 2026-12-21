@@ -127,6 +127,27 @@ fn pas_strappend ( dst :a b :a -> :a )
   dst
 end
 
+fn pas_strappend_char ( dst :a c :i cap :i )
+  dst u8@ -> var la :i
+  la cap < if
+    1 +-> la
+    la dst i8!
+    c dst la a+ i8!
+  then
+end
+
+fn pas_strappend_clamp ( dst :a b :a cap :i )
+  dst u8@ -> var la :i
+  b u8@ -> var lb :i
+  cap la - -> var avail :i
+  avail 0 <= if return then
+  lb avail > if avail -> lb then
+  lb 0 > if
+    dst 1 a+ la a+ b 1 a+ lb memcpy
+    la lb + dst i8!
+  then
+end
+
 fn pas_copy ( s :a start :i cnt :i dst :a -> :a )
   s u8@ -> var len :i
   start 1 < if 1 -> start then

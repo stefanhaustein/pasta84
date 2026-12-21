@@ -409,72 +409,15 @@ end;
 var
   Ch: Char;
   I, Model, PrevAx, PrevAy, PrevAz, FrameCnt: Integer;
-  HintX, HintY, HintH, TargetH, HintColor, CharW, FpsNumX, FpsFrames: Integer;
+  HintX, HintY, HintH, TargetH, HintColor: Integer;
   Hint: String[24];
-  OldFps: array[1..3] of Char;
-  Now, RotStart, Elapsed, FrameT0, FrameMs, AvgFrameMs, FpsStart, FpsDt: Real;
-  Running, FpsShown: Boolean;
-
-procedure UpdateFps(Fps: Integer);
-var
-  I, X: Integer;
-  NewFps: array[1..3] of Char;
-  OneCh: String[1];
-begin
-  NewFps[1] := ' ';
-  NewFps[2] := ' ';
-  NewFps[3] := ' ';
-  if Fps >= 0 then
-  begin
-    if not FpsShown then
-    begin
-      SetColor(HintColor);
-      OutTextXY(0, 0, 'FPS: ');
-      FpsShown := True;
-    end;
-    if Fps > 999 then Fps := 999;
-    if Fps >= 100 then
-    begin
-      NewFps[1] := Chr(Ord('0') + (Fps div 100));
-      NewFps[2] := Chr(Ord('0') + ((Fps div 10) mod 10));
-      NewFps[3] := Chr(Ord('0') + (Fps mod 10));
-    end
-    else if Fps >= 10 then
-    begin
-      NewFps[1] := Chr(Ord('0') + (Fps div 10));
-      NewFps[2] := Chr(Ord('0') + (Fps mod 10));
-    end
-    else
-      NewFps[1] := Chr(Ord('0') + Fps);
-  end;
-
-  OneCh := ' ';
-  for I := 1 to 3 do
-    if NewFps[I] <> OldFps[I] then
-    begin
-      X := FpsNumX + (I - 1) * CharW;
-      if OldFps[I] <> ' ' then
-      begin
-        OneCh[1] := OldFps[I];
-        SetColor(BgColor);
-        OutTextXY(X, 0, OneCh);
-      end;
-      if NewFps[I] <> ' ' then
-      begin
-        OneCh[1] := NewFps[I];
-        SetColor(HintColor);
-        OutTextXY(X, 0, OneCh);
-      end;
-      OldFps[I] := NewFps[I];
-    end;
-end;
+  Now, RotStart, Elapsed, FrameT0, FrameMs, AvgFrameMs: Real;
+  Running: Boolean;
 
 begin
-  OpenGraph(640, 480, 16);
+  OpenGraph(320, 240, 16);
   Hint := 'Space: Next   Q: Quit';
   HintH := TextHeight(Hint);
-  CharW := TextWidth('0');
-  FpsNumX := TextWidth('FPS: ');
   HintY := ((GetMaxY + 1) div HintH - 1) * HintH;
   HintX := ((GetMaxX + 1) - TextWidth(Hint)) div 2;
   if HintX < 0 then HintX := 0;
@@ -508,12 +451,6 @@ begin
   FrameCnt := 0;
   AvgFrameMs := 0.0;
   RotStart := GetTickCount;
-  FpsStart := RotStart;
-  FpsFrames := 0;
-  FpsShown := False;
-  OldFps[1] := ' ';
-  OldFps[2] := ' ';
-  OldFps[3] := ' ';
   Running := True;
 
   while Running do
@@ -550,20 +487,6 @@ begin
       PrevAx := Ax;
       PrevAy := Ay;
       PrevAz := Az;
-      Inc(FpsFrames);
-    end;
-
-    FpsDt := Now - FpsStart;
-    if FpsDt >= 1000.0 then
-    begin
-      UpdateFps(Trunc(FpsFrames * 1000.0 / FpsDt + 0.5));
-      FpsFrames := 0;
-      FpsStart := Now;
-    end
-    else if FpsDt < 0.0 then
-    begin
-      FpsFrames := 0;
-      FpsStart := Now;
     end;
 
     if KeyPressed then
@@ -579,9 +502,6 @@ begin
         PrevAy := -1;
         FrameCnt := 0;
         AvgFrameMs := 0.0;
-        if FpsShown then UpdateFps(-1);
-        FpsFrames := 0;
-        FpsStart := Now;
       end
       else if (Ch = 'q') or (Ch = 'Q') or (Ch = #27) then
         Running := False;

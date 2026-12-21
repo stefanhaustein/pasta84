@@ -13,6 +13,7 @@ data s_wait       "--wait" 0 :i8 end
 data s_ide        "--ide" 0 :i8 end
 data s_empty      0 :i8 end
 data s_presskey   "Press any key to return..." 0 :i8 end
+data s_returning  "Returning to IDE..." 0 :i8 end
 data s_err_launch "Error launching " 0 :i8 end
 
 data s_pano_agon  "/bin/pano.bin" 0 :i8 end
@@ -223,6 +224,8 @@ fn run_chain_loop ( )
         failed 0 = opt_wait 0 <> or if
           s_presskey type0
           key drop
+          cr
+          s_returning type0
           cr
         then
       else kind 65 = if \ 'A'

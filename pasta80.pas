@@ -5600,10 +5600,14 @@ end;
  *)
 procedure ParseAssignment(Sym: PSymbol);
 var
-  T: PSymbol;
+  T, RT, RhsSym: PSymbol;
+  FirstStr: Boolean;
 begin
   if Sym^.Kind <> scVar then Error('"' + Scanner.StrValue + '" not a var.');
   NextToken;
+
+  T := Sym^.DataType;
+  while T^.Kind = scAliasType do T := T^.DataType;
 
   if (Scanner.Token = toBecomes) and (IsSimpleGlobalScalar(Sym) or IsSimpleLocalScalar(Sym)) then
   begin
@@ -5616,6 +5620,87 @@ begin
       EmitI('-> ' + Sym^.Tag)
     else
       EmitIR4LocalOp(Sym, lkWrite);
+  end
+  else if (Scanner.Token = toBecomes) and (Sym^.Tag <> 'RESULT') and (T^.Kind = scStringType) then
+  begin
+    NextToken;
+    if Scanner.Token = toIdent then
+      RhsSym := Lookup(Scanner.StrValue, SymbolTable, nil)
+    else
+      RhsSym := nil;
+    if RhsSym = Sym then
+    begin
+      NextToken;
+      if Scanner.Token = toAdd then
+      begin
+        NextToken;
+        EmitAddress(Sym);
+        RT := ParseTerm;
+        if Scanner.Token <> toAdd then
+        begin
+          if (Scanner.Token >= toEq) and (Scanner.Token <= toGeq) then
+            Error('Type mismatch');
+          IR4NeedLib(IR4LibStr);
+          if RT = dtChar then
+            EmitI(IntToStr(T^.Value - 1) + ' pas_strappend_char')
+          else
+          begin
+            TypeCheck(dtString, RT, tcExact);
+            EmitI(IntToStr(T^.Value - 1) + ' pas_strappend_clamp');
+          end;
+        end
+        else
+        begin
+          TypeCheck(dtString, RT, tcExact);
+          IR4NeedLib(IR4LibStr);
+          EmitAddress(Sym);
+          EmitI('swap ' + AllocIR4Temp(256) + ' pas_stradd');
+          while Scanner.Token = toAdd do
+          begin
+            NextToken;
+            TypeCheck(dtString, ParseTerm, tcExact);
+            EmitI('pas_strappend');
+          end;
+          EmitStore(T);
+        end;
+      end
+      else if Scanner.Token = toLBrack then
+      begin
+        EmitAddress(Sym);
+        EmitAddress(Sym);
+        RT := ParseSelectorChain(Sym, Sym^.DataType, -1);
+        EmitLoad(RT);
+        if Scanner.Token = toAdd then
+        begin
+          FirstStr := True;
+          while Scanner.Token = toAdd do
+          begin
+            RT := TypeCheck(dtString, RT, tcExact);
+            NextToken;
+            RT := TypeCheck(dtString, ParseTerm, tcExact);
+            IR4NeedLib(IR4LibStr);
+            if FirstStr then
+            begin
+              EmitI(AllocIR4Temp(256) + ' pas_stradd');
+              FirstStr := False;
+            end
+            else
+              EmitI('pas_strappend');
+          end;
+        end;
+        TypeCheck(T, RT, tcAssign);
+        EmitStore(T);
+      end
+      else if (Scanner.Token >= toEq) and (Scanner.Token <= toGeq) then
+        Error('Type mismatch');
+      (* Otherwise S := S (self-assignment no-op). *)
+    end
+    else
+    begin
+      EmitAddress(Sym);
+      TypeCheck(T, ParseExpression, tcAssign);
+      EmitStore(T);
+    end;
   end
   else
   begin
