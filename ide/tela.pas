@@ -37,7 +37,7 @@ var
   ShowPreview: Boolean;
   FrameW, FrameH, NumFrames, CurFrame: Integer;
   CurX, CurY, CurColor, BgColor, TransCol, PrevBtn: Integer;
-  Dirty, Playing, HasMouse, Running, EditingColor, UndoWasDirty: Boolean;
+  Dirty, Playing, HasMouse, Running, EditingColor, UndoWasDirty, PalFocus: Boolean;
   EditCh, UndoIdx, UndoR, UndoG, UndoB: Integer;
   PlayFrame, PrevFrame: Integer;
   LastAnimMs: Real;
@@ -599,11 +599,15 @@ begin
   CellW := MaxGridW div FrameW;
   CellH := MaxGridH div FrameH;
   if CellW < CellH then CellSize := CellW else CellSize := CellH;
-  if CellSize > 12 then CellSize := 12;
+  if CellSize > 16 then CellSize := 16;
   if CellSize < 2 then CellSize := 2;
 
   GridX := 8;
+  if MaxGridW > FrameW * CellSize then
+    GridX := 8 + (MaxGridW - FrameW * CellSize) div 2;
   GridY := 8;
+  if MaxGridH > FrameH * CellSize then
+    GridY := 8 + (MaxGridH - FrameH * CellSize) div 2;
   RightX := ((ScrW - 104) div 8) * 8;
 
   PalX := RightX;
@@ -649,7 +653,7 @@ var
 begin
   Px := GridX + CurX * CellSize;
   Py := GridY + CurY * CellSize;
-  if Show then
+  if Show and (not PalFocus) and (not EditingColor) then
     Col := UiFg
   else if CellSize > 3 then
     Col := UiMid
@@ -679,6 +683,10 @@ procedure DrawPalette;
 var
   I, Col, Row, X, Y, DotCol: Integer;
 begin
+  if PalFocus then
+    DrawRect(PalX - 2, PalY - 2, 4 * PalCell + 4, 4 * PalCell + 4, UiFg)
+  else
+    DrawRect(PalX - 2, PalY - 2, 4 * PalCell + 4, 4 * PalCell + 4, UiBg);
   for I := 0 to 15 do
   begin
     Col := I and 3;
@@ -719,7 +727,7 @@ begin
     BgCol := UiFg
   else
     BgCol := UiMid;
-  FillBox(BX, Y - 2, BW, 13, BgCol);
+  FillBox(BX, Y - 2, BW, 12, BgCol);
   SetColor(UiBg);
   OutTextXY(TX, Y, LabelText);
   if (HotIdx >= 1) and (HotIdx <= Length(LabelText)) then
@@ -734,7 +742,7 @@ var
   C, RY, Val: Integer;
   Lbl: String[1];
 begin
-  FillBox(BtnX - 2, BtnY - 2, 98, 13, UiBg);
+  FillBox(BtnX - 2, BtnY - 2, 98, 12, UiBg);
   SetColor(UiFg);
   OutTextXY(BtnX, BtnY, 'RGB: #');
   DrawHexByte(BtnX + 48, BtnY, PalR[CurColor]);
@@ -746,14 +754,14 @@ begin
     if C = 0 then begin Lbl := 'R'; Val := PalR[CurColor]; end
     else if C = 1 then begin Lbl := 'G'; Val := PalG[CurColor]; end
     else begin Lbl := 'B'; Val := PalB[CurColor]; end;
-    if C = EditCh then
+    if (C = EditCh) and (not PalFocus) then
     begin
-      FillBox(BtnX - 2, RY - 2, 14, 13, UiFg);
+      FillBox(BtnX - 2, RY - 2, 14, 12, UiFg);
       SetColor(UiBg);
     end
     else
     begin
-      FillBox(BtnX - 2, RY - 2, 14, 13, UiBg);
+      FillBox(BtnX - 2, RY - 2, 14, 12, UiBg);
       SetColor(UiFg);
     end;
     OutTextXY(BtnX + 1, RY, Lbl);
@@ -762,8 +770,8 @@ begin
     DrawButtonOpt(BtnX + 56, RY, 18, '+',  0, True, Val < 255);
     DrawButtonOpt(BtnX + 76, RY, 20, '++', 0, True, Val < 255);
   end;
-  DrawButtonOpt(BtnX - 2,  BtnY + 64, 48, 'Done', 1, True, True);
-  DrawButtonOpt(BtnX + 48, BtnY + 64, 48, 'Undo', 1, True, UndoIdx >= 0);
+  DrawButtonOpt(BtnX - 2,  BtnY + 68, 48, 'Done', 1, True, True);
+  DrawButtonOpt(BtnX + 48, BtnY + 68, 48, 'Undo', 1, True, UndoIdx >= 0);
 end;
 
 procedure DrawButtons;
@@ -785,11 +793,11 @@ begin
   DrawButtonOpt(BtnX + 58, BtnY, 18, '+', 0, True, NumFrames < MaxFrames);
   DrawButtonOpt(BtnX + 78, BtnY, 18, '-', 0, True, Multi);
 
-  DrawButtonOpt(BtnX, BtnY + 16, 96, 'Color', 1, False, PalDepth > 0);
-  DrawButtonOpt(BtnX, BtnY + 32, 96, 'Transparent', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 48, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
-  DrawButtonOpt(BtnX, BtnY + 64, 96, 'Save', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 80, 96, 'Quit', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 22, 96, 'Color', 1, False, PalDepth > 0);
+  DrawButtonOpt(BtnX, BtnY + 38, 96, 'Transparent', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 54, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
+  DrawButtonOpt(BtnX, BtnY + 76, 96, 'Save', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 92, 96, 'Quit', 1, False, True);
 end;
 
 procedure DrawFrameLabel;
@@ -800,8 +808,7 @@ begin
   Str(NumFrames, S2);
   FillBox(PalX + 56, StatusY, ScrW - PalX - 56, 8, UiBg);
   SetColor(UiFg);
-  GotoXY(PalX div 8 + 8, StatusY div 8 + 1);
-  Write(S1 + '/' + S2);
+  OutTextXY(PalX + 56, StatusY, S1 + '/' + S2);
 end;
 
 procedure DrawBottomBar;
@@ -810,9 +817,8 @@ var
 begin
   FillBox(0, ScrH - 16, ScrW, 14, UiBg);
   SetColor(UiFg);
-  GotoXY(1, (ScrH div 8) - 1);
   if StatusMsg <> '' then
-    Write(StatusMsg)
+    OutTextXY(0, ScrH - 16, StatusMsg)
   else
   begin
     if FileName = '' then
@@ -820,7 +826,7 @@ begin
     else
       Title := FileName;
     if Dirty then Title := Title + '*';
-    Write('File: ', Title);
+    OutTextXY(0, ScrH - 16, 'File: ' + Title);
     Line(0, ScrH - 8, 6, ScrH - 8);
   end;
 end;
@@ -889,8 +895,7 @@ begin
   DrawPalette;
   DrawButtons;
   SetColor(UiFg);
-  GotoXY(PalX div 8 + 1, StatusY div 8 + 1);
-  Write('Frame: ');
+  OutTextXY(PalX, StatusY, 'Frame: ');
   DrawFrameLabel;
   DrawBottomBar;
 end;
@@ -939,10 +944,9 @@ begin
   begin
     if NeedDraw then
     begin
-      FillBox(0, ScrH - 16, ScrW, 12, UiBg);
+      FillBox(0, ScrH - 16, ScrW, 14, UiBg);
       SetColor(UiFg);
-      GotoXY(1, (ScrH div 8) - 1);
-      Write(Prompt + Buf + '_');
+      OutTextXY(0, ScrH - 16, Prompt + Buf + '_');
       NeedDraw := False;
     end;
     if not KeyPressed then
@@ -987,12 +991,22 @@ end;
 procedure DoSave(AskName: Boolean);
 var
   NameBuf: String;
+  I: Integer;
+  HasDot: Boolean;
 begin
   NameBuf := FileName;
   if AskName or (NameBuf = '') then
   begin
     if not PromptText('Save as: ', NameBuf) then Exit;
     if NameBuf = '' then Exit;
+    HasDot := False;
+    for I := Length(NameBuf) downto 1 do
+    begin
+      if (NameBuf[I] = '/') or (NameBuf[I] = '\') or (NameBuf[I] = ':') then Break;
+      if NameBuf[I] = '.' then begin HasDot := True; Break; end;
+    end;
+    if (not HasDot) and (Length(NameBuf) <= 60) then
+      NameBuf := NameBuf + '.tga';
     FileName := NameBuf;
   end;
   if SaveTga(FileName) then
@@ -1124,10 +1138,9 @@ var
 begin
   if Dirty then
   begin
-    FillBox(0, ScrH - 16, ScrW, 12, UiBg);
+    FillBox(0, ScrH - 16, ScrW, 14, UiBg);
     SetColor(UiFg);
-    GotoXY(1, (ScrH div 8) - 1);
-    Write('Discard unsaved changes (y/n)?');
+    OutTextXY(0, ScrH - 16, 'Discard unsaved changes (y/n)?');
     while not KeyPressed do Delay(15);
     Ch := ReadKey;
     if (Ch = 'y') or (Ch = 'Y') then
@@ -1225,13 +1238,44 @@ begin
   InBox := (MX >= X) and (MX < X + W) and (MY >= Y) and (MY < Y + H);
 end;
 
+procedure SetPalFocus(On: Boolean);
+begin
+  if PalFocus = On then Exit;
+  PalFocus := On;
+  DrawCursorBox(not PalFocus);
+  DrawPalette;
+  if EditingColor then DrawColorPanel;
+end;
+
+procedure MovePalette(DX, DY: Integer);
+var
+  PC, PR, NewCol: Integer;
+begin
+  PC := (CurColor and 3) + DX;
+  PR := (CurColor shr 2) + DY;
+  if PC < 0 then PC := 0;
+  if PC > 3 then PC := 3;
+  if PR < 0 then PR := 0;
+  if PR > 3 then PR := 3;
+  NewCol := PR * 4 + PC;
+  if NewCol <> CurColor then
+  begin
+    CurColor := NewCol;
+    DrawPalette;
+    if EditingColor then DrawColorPanel;
+  end;
+end;
+
 procedure StartEditColor;
 begin
   if PalDepth <= 0 then Exit;
   UndoIdx := -1;
   EditCh := 0;
+  PalFocus := False;
   EditingColor := True;
-  FillBox(BtnX - 2, BtnY - 2, 98, 94, UiBg);
+  DrawCursorBox(False);
+  DrawPalette;
+  FillBox(BtnX - 2, BtnY - 2, 98, 106, UiBg);
   DrawColorPanel;
 end;
 
@@ -1239,7 +1283,10 @@ procedure EndEditColor;
 begin
   if not EditingColor then Exit;
   EditingColor := False;
-  FillBox(BtnX - 2, BtnY - 2, 98, 94, UiBg);
+  PalFocus := False;
+  DrawCursorBox(True);
+  DrawPalette;
+  FillBox(BtnX - 2, BtnY - 2, 98, 106, UiBg);
   DrawButtons;
 end;
 
@@ -1351,6 +1398,7 @@ begin
 
   if InBox(MX, MY, GridX, GridY, FrameW * CellSize, FrameH * CellSize) then
   begin
+    if PalFocus then SetPalFocus(False);
     GX := (MX - GridX) div CellSize;
     GY := (MY - GridY) div CellSize;
     MoveCursor(GX, GY);
@@ -1382,46 +1430,47 @@ begin
     DoSave(True)
   else if Clicked and EditingColor then
   begin
+    if PalFocus then SetPalFocus(False);
     for C := 0 to 2 do
     begin
       RY := BtnY + 16 + C * 16;
-      if InBox(MX, MY, BtnX - 2, RY - 2, 14, 13) then
+      if InBox(MX, MY, BtnX - 2, RY - 2, 14, 12) then
       begin
         if EditCh <> C then begin EditCh := C; DrawColorPanel; end;
       end
-      else if InBox(MX, MY, BtnX + 14, RY - 2, 20, 13) then
+      else if InBox(MX, MY, BtnX + 14, RY - 2, 20, 12) then
         AdjustEditColor(C, -17)
-      else if InBox(MX, MY, BtnX + 36, RY - 2, 18, 13) then
+      else if InBox(MX, MY, BtnX + 36, RY - 2, 18, 12) then
         AdjustEditColor(C, -1)
-      else if InBox(MX, MY, BtnX + 56, RY - 2, 18, 13) then
+      else if InBox(MX, MY, BtnX + 56, RY - 2, 18, 12) then
         AdjustEditColor(C, 1)
-      else if InBox(MX, MY, BtnX + 76, RY - 2, 20, 13) then
+      else if InBox(MX, MY, BtnX + 76, RY - 2, 20, 12) then
         AdjustEditColor(C, 17);
     end;
-    if InBox(MX, MY, BtnX - 2, BtnY + 62, 48, 13) then
+    if InBox(MX, MY, BtnX - 2, BtnY + 66, 48, 12) then
       EndEditColor
-    else if InBox(MX, MY, BtnX + 48, BtnY + 62, 48, 13) then
+    else if InBox(MX, MY, BtnX + 48, BtnY + 66, 48, 12) then
       UndoEditColor;
   end
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY - 2, 18, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY - 2, 18, 12) then
     DoPrevFrame
-  else if Clicked and InBox(MX, MY, BtnX + 18, BtnY - 2, 18, 13) then
+  else if Clicked and InBox(MX, MY, BtnX + 18, BtnY - 2, 18, 12) then
     DoNextFrame
-  else if Clicked and InBox(MX, MY, BtnX + 38, BtnY - 2, 18, 13) then
+  else if Clicked and InBox(MX, MY, BtnX + 38, BtnY - 2, 18, 12) then
     TogglePlay
-  else if Clicked and InBox(MX, MY, BtnX + 58, BtnY - 2, 18, 13) then
+  else if Clicked and InBox(MX, MY, BtnX + 58, BtnY - 2, 18, 12) then
     AddFrame
-  else if Clicked and InBox(MX, MY, BtnX + 78, BtnY - 2, 18, 13) then
+  else if Clicked and InBox(MX, MY, BtnX + 78, BtnY - 2, 18, 12) then
     DeleteFrame
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 14, 98, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 20, 98, 12) then
     StartEditColor
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 30, 98, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 36, 98, 12) then
     ToggleTransp
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 46, 98, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 52, 98, 12) then
     DoResize
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 62, 98, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 74, 98, 12) then
     DoSave(False)
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 78, 98, 13) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 90, 98, 12) then
     DoQuit;
 end;
 
@@ -1437,13 +1486,46 @@ begin
     if Ch = #0 then
     begin
       Ch := ReadKey;
-      case Ord(Ch) of
-        72: begin EditCh := (EditCh + 2) mod 3; DrawColorPanel; end;
-        80: begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
-        75: AdjustEditColor(EditCh, -1);
-        77: AdjustEditColor(EditCh, 1);
-        73: AdjustEditColor(EditCh, 17);
-        81: AdjustEditColor(EditCh, -17);
+      if PalFocus then
+      begin
+        case Ord(Ch) of
+          72: MovePalette(0, -1);
+          80: MovePalette(0, 1);
+          75: MovePalette(-1, 0);
+          77: MovePalette(1, 0);
+        end;
+      end
+      else
+      begin
+        case Ord(Ch) of
+          72: begin EditCh := (EditCh + 2) mod 3; DrawColorPanel; end;
+          80: begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
+          75: AdjustEditColor(EditCh, -1);
+          77: AdjustEditColor(EditCh, 1);
+          73: AdjustEditColor(EditCh, 17);
+          81: AdjustEditColor(EditCh, -17);
+        end;
+      end;
+      Exit;
+    end;
+    if Ch = #9 then
+    begin
+      SetPalFocus(not PalFocus);
+      Exit;
+    end;
+    if PalFocus then
+    begin
+      case Ch of
+        #13, #10, ' ': SetPalFocus(False);
+        #27, 'd', 'D', 'q', 'Q': EndEditColor;
+        'u', 'U': UndoEditColor;
+        'i', 'I': MovePalette(0, -1);
+        'k', 'K': MovePalette(0, 1);
+        'j', 'J': MovePalette(-1, 0);
+        'l', 'L': MovePalette(1, 0);
+        'r', 'R': begin EditCh := 0; SetPalFocus(False); end;
+        'g', 'G': begin EditCh := 1; SetPalFocus(False); end;
+        'b', 'B': begin EditCh := 2; SetPalFocus(False); end;
       end;
       Exit;
     end;
@@ -1454,7 +1536,7 @@ begin
       'g', 'G': begin EditCh := 1; DrawColorPanel; end;
       'b', 'B': begin EditCh := 2; DrawColorPanel; end;
       'i', 'I': begin EditCh := (EditCh + 2) mod 3; DrawColorPanel; end;
-      'k', 'K', #9: begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
+      'k', 'K': begin EditCh := (EditCh + 1) mod 3; DrawColorPanel; end;
       'j', 'J', '-': AdjustEditColor(EditCh, -1);
       'l', 'L', '+', '=': AdjustEditColor(EditCh, 1);
       '[', '<', '_': AdjustEditColor(EditCh, -17);
@@ -1466,11 +1548,23 @@ begin
   if Ch = #0 then
   begin
     Ch := ReadKey;
-    case Ord(Ch) of
-      72: MoveCursor(CurX, CurY - 1);
-      80: MoveCursor(CurX, CurY + 1);
-      75: MoveCursor(CurX - 1, CurY);
-      77: MoveCursor(CurX + 1, CurY);
+    if PalFocus then
+    begin
+      case Ord(Ch) of
+        72: MovePalette(0, -1);
+        80: MovePalette(0, 1);
+        75: MovePalette(-1, 0);
+        77: MovePalette(1, 0);
+      end;
+    end
+    else
+    begin
+      case Ord(Ch) of
+        72: MoveCursor(CurX, CurY - 1);
+        80: MoveCursor(CurX, CurY + 1);
+        75: MoveCursor(CurX - 1, CurY);
+        77: MoveCursor(CurX + 1, CurY);
+      end;
     end;
     Exit;
   end;
@@ -1478,12 +1572,13 @@ begin
   case Ch of
     's', 'S': DoSave(False);
     'f', 'F', 'a', 'A': DoSave(True);
-    'i', 'I': MoveCursor(CurX, CurY - 1);
-    'k', 'K': MoveCursor(CurX, CurY + 1);
-    'j', 'J': MoveCursor(CurX - 1, CurY);
-    'l', 'L': MoveCursor(CurX + 1, CurY);
-    ' ', #13: SetCell(CurX, CurY, CurColor);
+    'i', 'I': if PalFocus then MovePalette(0, -1) else MoveCursor(CurX, CurY - 1);
+    'k', 'K': if PalFocus then MovePalette(0, 1) else MoveCursor(CurX, CurY + 1);
+    'j', 'J': if PalFocus then MovePalette(-1, 0) else MoveCursor(CurX - 1, CurY);
+    'l', 'L': if PalFocus then MovePalette(1, 0) else MoveCursor(CurX + 1, CurY);
+    ' ', #13: if PalFocus then SetPalFocus(False) else SetCell(CurX, CurY, CurColor);
     'x', 'X', #8, #127: SetCell(CurX, CurY, EraseCol);
+    'b', 'B': SetBgColor(CurColor);
     '[': DoPrevFrame;
     ']': DoNextFrame;
     '+', '=': AddFrame;
@@ -1492,11 +1587,7 @@ begin
     't', 'T': ToggleTransp;
     'c', 'C': StartEditColor;
     'z', 'Z': DoResize;
-    #9:
-      begin
-        CurColor := (CurColor + 1) and 15;
-        DrawPalette;
-      end;
+    #9: SetPalFocus(not PalFocus);
     '0'..'9':
       begin
         CurColor := Ord(Ch) - Ord('0');
@@ -1532,6 +1623,7 @@ begin
   Playing := False;
   EditingColor := False;
   UndoWasDirty := False;
+  PalFocus := False;
   UndoIdx := -1;
   EditCh := 0;
   StatusMsg := '';

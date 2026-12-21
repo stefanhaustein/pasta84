@@ -1,8 +1,9 @@
 { ui.inc - Screen rendering and viewport scrolling for pano }
 
 const
-  MenuFile = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|.?:About...|^X:Exit';
-  MenuEdit = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
+  MenuFile    = 'File|.N:New|^L:Open...|^O:Save|.A:Save As...|.?:About...|^X:Exit';
+  MenuFileIde = 'File|.N:New|.T:New Sprite|^L:Open...|^O:Save|.A:Save As...|.?:About...|^X:Exit';
+  MenuEdit    = 'Edit|^K:Cut Line|^U:Uncut|^D:Del Char|^W:Find/Repl|^N:Find Next';
   MenuGo   = 'Go|^G:Goto Line|^A:Begin Ln|^E:End Ln|^Y:Prev Page|^V:Next Page';
   MenuRun  = 'Run|^B:Build|^R:Run|.P:Parameters...|.S:Set Main...';
 
@@ -60,7 +61,7 @@ end;
 function GetMenuDef(Idx: Integer): String;
 begin
   case Idx of
-    0: GetMenuDef := MenuFile;
+    0: if HasIdeRunner then GetMenuDef := MenuFileIde else GetMenuDef := MenuFile;
     1: GetMenuDef := MenuEdit;
     2: GetMenuDef := MenuGo;
     3: GetMenuDef := MenuRun;
@@ -1082,7 +1083,8 @@ var
     begin
       if (SR.Attr and Directory) = 0 then
         if HasFileExt(SR.Name, '.pas') or HasFileExt(SR.Name, '.inc') or
-           HasFileExt(SR.Name, '.ir4') or HasFileExt(SR.Name, '.txt') then
+           HasFileExt(SR.Name, '.ir4') or HasFileExt(SR.Name, '.txt') or
+           (HasIdeRunner and (AltBtn = 'Delete') and HasFileExt(SR.Name, '.tga')) then
         begin
           Entries[Count] := Copy(SR.Name, 1, 32);
           Inc(Count);
@@ -1223,6 +1225,34 @@ var
     end;
   end;
 
+  procedure DeleteSelection;
+  var
+    DelPath: TFileName;
+    Ans: Integer;
+  begin
+    if (Count <= 0) or (Entries[Sel][Length(Entries[Sel])] = '/') then Exit;
+    if BrowseDir = '' then
+      DelPath := Copy(Entries[Sel], 1, 64)
+    else
+      DelPath := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
+    Ans := ConfirmBox('Delete File', 'Delete ' + Copy(Entries[Sel], 1, 32) + '?');
+    SetHostModal(True);
+    DrawBox(W, H, '', X, Y);
+    if Ans = 1 then
+    begin
+      if DeleteFile(DelPath) then
+      begin
+        LoadEntries;
+        if Sel >= Count then Sel := Count - 1;
+        if Sel < 0 then Sel := 0;
+        MaxTop := Count - ListRows;
+        if MaxTop < 0 then MaxTop := 0;
+        if TopIdx > MaxTop then TopIdx := MaxTop;
+      end;
+    end;
+    DrawList;
+  end;
+
 begin
   SetHostModal(True);
   W := 44;
@@ -1269,6 +1299,8 @@ begin
       MoveSel(0)
     else if (Ev = evEnd) and (Count > 0) then
       MoveSel(Count - 1)
+    else if (Ev = evDel) and (AltBtn = 'Delete') then
+      DeleteSelection
     else if Ev = evChar then
     begin
       UpCh := UpCase(Ch);
@@ -1316,7 +1348,11 @@ begin
         begin
           Hit := HitDialogButtons(SX, X, W, OkBtn, AltBtn);
           if Hit = 0 then begin Res := 0; Break; end
-          else if Hit = 2 then begin Res := 2; Break; end
+          else if Hit = 2 then
+          begin
+            if AltBtn = 'Delete' then DeleteSelection
+            else begin Res := 2; Break; end;
+          end
           else if (Hit = 1) and (Count > 0) then
           begin
             if ActivateSelection then begin Res := 1; Break; end;
@@ -1345,8 +1381,8 @@ begin
       end
       else if (AltBtn <> '') and (Btn = 1) then
       begin
-        Res := 2;
-        Break;
+        if AltBtn = 'Delete' then DeleteSelection
+        else begin Res := 2; Break; end;
       end
       else
       begin
@@ -1365,7 +1401,7 @@ end;
 
 function OpenFileBox(var OutName: TFileName): Boolean;
 begin
-  OpenFileBox := SelectFileBoxEx('Open', '', OutName) = 1;
+  OpenFileBox := SelectFileBoxEx('Open', 'Delete', OutName) = 1;
 end;
 
 function EnsureVisible: Boolean;

@@ -1451,13 +1451,21 @@ begin
   NewConst('MaxInt', dtInteger, 32767);
   NewConst('MinInt', dtInteger, -32768);
   NewConst('Black', dtInteger, 0);
-  NewConst('Blue', dtInteger, 1);
-  NewConst('Red', dtInteger, 2);
-  NewConst('Magenta', dtInteger, 3);
-  NewConst('Green', dtInteger, 4);
-  NewConst('Cyan', dtInteger, 5);
-  NewConst('Yellow', dtInteger, 6);
+  NewConst('Red', dtInteger, 1);
+  NewConst('Green', dtInteger, 2);
+  NewConst('Yellow', dtInteger, 3);
+  NewConst('Blue', dtInteger, 4);
+  NewConst('Magenta', dtInteger, 5);
+  NewConst('Cyan', dtInteger, 6);
   NewConst('White', dtInteger, 7);
+  NewConst('DarkGray', dtInteger, 8);
+  NewConst('LightRed', dtInteger, 9);
+  NewConst('LightGreen', dtInteger, 10);
+  NewConst('LightYellow', dtInteger, 11);
+  NewConst('LightBlue', dtInteger, 12);
+  NewConst('LightMagenta', dtInteger, 13);
+  NewConst('LightCyan', dtInteger, 14);
+  NewConst('BrightWhite', dtInteger, 15);
 
   NewAbsVar('RandSeed1', dtInteger, '__randseed1');
   NewAbsVar('RandSeed2', dtInteger, '__randseed2');

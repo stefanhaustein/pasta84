@@ -62,9 +62,10 @@ def main():
         with open(dolce_bc, "rb") as f:
             vfs_map["/bin/dolce.bc"] = base64.b64encode(f.read()).decode("ascii")
 
-        # 2. pano.bc (Pascal IDE editor)
+        # 2. pano.bc & tela.bc (Pascal IDE editor & sprite editor)
         for name, src in (
             ("pano.bc", os.path.join(ide_dir, "pano.pas")),
+            ("tela.bc", os.path.join(ide_dir, "tela.pas")),
         ):
             r1 = subprocess.run([pasta80, "--release", src], capture_output=True, text=True)
             if r1.returncode != 0:
@@ -77,6 +78,8 @@ def main():
                 capture_output=True,
                 text=True,
             )
+            if os.path.exists(ir4_path):
+                os.remove(ir4_path)
             if r2.returncode != 0:
                 print(f"ir4c failed for {ir4_path}:\n{r2.stdout}{r2.stderr}", file=sys.stderr)
                 return r2.returncode
@@ -93,29 +96,39 @@ def main():
     # Skip examples that compile for web but access ZX Spectrum RAM directly.
     skip_examples = {"towers.pas"}
     with tempfile.TemporaryDirectory() as tmpdir:
-        for name in sorted(os.listdir(examples_dir)):
-            if not name.endswith(".pas") or name in skip_examples:
-                continue
-            src = os.path.join(examples_dir, name)
-            if not os.path.isfile(src):
-                continue
-            tmp_pas = os.path.join(tmpdir, name)
-            with open(src, "rb") as f:
-                pas_bytes = f.read()
-            with open(tmp_pas, "wb") as f:
-                f.write(pas_bytes)
-            r1 = subprocess.run([pasta80, "--release", tmp_pas], capture_output=True, text=True)
-            if r1.returncode != 0:
-                continue
-            tmp_i4g = os.path.splitext(tmp_pas)[0] + ".i4g"
-            tmp_bc = os.path.splitext(tmp_pas)[0] + ".bc"
-            r2 = subprocess.run(
-                [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", tmp_bc, tmp_i4g],
-                capture_output=True,
-                text=True,
-            )
-            if r2.returncode == 0:
-                vfs_map[f"/examples/{name}"] = base64.b64encode(pas_bytes).decode("ascii")
+        for root, dirs, files in os.walk(examples_dir):
+            dirs.sort()
+            rel_root = os.path.relpath(root, examples_dir)
+            vfs_dir = "/examples" if rel_root == "." else f"/examples/{rel_root}".replace("\\", "/")
+            for name in sorted(files):
+                src = os.path.join(root, name)
+                if not os.path.isfile(src):
+                    continue
+                if name.endswith(".tga"):
+                    with open(src, "rb") as f:
+                        vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(f.read()).decode("ascii")
+                    continue
+                if not name.endswith(".pas") or name in skip_examples:
+                    continue
+                sub_tmp = tmpdir if rel_root == "." else os.path.join(tmpdir, rel_root)
+                os.makedirs(sub_tmp, exist_ok=True)
+                tmp_pas = os.path.join(sub_tmp, name)
+                with open(src, "rb") as f:
+                    pas_bytes = f.read()
+                with open(tmp_pas, "wb") as f:
+                    f.write(pas_bytes)
+                r1 = subprocess.run([pasta80, "--release", tmp_pas], capture_output=True, text=True)
+                if r1.returncode != 0:
+                    continue
+                tmp_i4g = os.path.splitext(tmp_pas)[0] + ".i4g"
+                tmp_bc = os.path.splitext(tmp_pas)[0] + ".bc"
+                r2 = subprocess.run(
+                    [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", tmp_bc, tmp_i4g],
+                    capture_output=True,
+                    text=True,
+                )
+                if r2.returncode == 0:
+                    vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(pas_bytes).decode("ascii")
 
     bundle_mtime_ms = int(time.time() * 1000)
     r_ts = subprocess.run(

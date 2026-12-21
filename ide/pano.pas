@@ -59,6 +59,7 @@ const
   evSetMain  = 30;
   evParams   = 31;
   evAbout    = 32;
+  evNewSprite = 33;
 
 type
   PString = ^String;
@@ -181,6 +182,7 @@ begin
   begin
     case KeyCh of
       'N': DecodeMenuAction := evNew;
+      'T': DecodeMenuAction := evNewSprite;
       'A': DecodeMenuAction := evSaveAs;
       'P': DecodeMenuAction := evParams;
       'S': DecodeMenuAction := evSetMain;
@@ -424,6 +426,8 @@ begin
     evNew:
       if DoNewFile then
         NeedViewport := True;
+    evNewSprite:
+      if HasIdeRunner then DoNewSprite;
     evSaveAs:
       DoSaveAs;
     evOpen:

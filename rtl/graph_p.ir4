@@ -160,6 +160,16 @@ fn pas_outtextxy ( x :i y :i s :a )
   x y s 1 a+ s u8@ gfxtext
 end
 
+fn pas_textwidth ( s :a -> :i )
+  __pas_gfx_ensure
+  s u8@ gfxcharw *
+end
+
+fn pas_textheight ( s :a -> :i )
+  __pas_gfx_ensure
+  s drop gfxcharh
+end
+
 fn pas_closegraph ( )
   0 pas_setgraphmode
 end

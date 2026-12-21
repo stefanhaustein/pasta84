@@ -825,11 +825,38 @@ begin
   DoNewFile := True;
 end;
 
+procedure ChainTela(SpriteName: String);
+var
+  Req: TIdeRequest;
+  PanoArgs: String;
+begin
+{$ifndef FPC}
+  BuildIdeRequest('NONE', Req);
+  WriteIdeFile(Req);
+  ChainBegin;
+  ChainStep('R', ToolDir + TelaTool, SpriteName);
+  PanoArgs := '--ide';
+  if WaitAfterCompile then AppendLit(PanoArgs, ' --wait');
+  if FileName <> '' then
+  begin
+    AppendLit(PanoArgs, ' ');
+    AppendVar(PanoArgs, FileName);
+  end;
+  ChainStep('A', ToolDir + PanoTool, PanoArgs);
+  ChainCommit;
+  Running := False;
+{$endif}
+end;
+
+procedure DoNewSprite;
+begin
+  if not ConfirmDiscard then Exit;
+  ChainTela('');
+end;
+
 function DoOpenFile: Boolean;
 var
   Name: TFileName;
-  Req: TIdeRequest;
-  PanoArgs: String;
 begin
   if not ConfirmDiscard then
   begin
@@ -854,20 +881,7 @@ begin
 {$ifndef FPC}
   if HasIdeRunner and HasExt(Name, '.tga') then
   begin
-    BuildIdeRequest('NONE', Req);
-    WriteIdeFile(Req);
-    ChainBegin;
-    ChainStep('R', ToolDir + TelaTool, Name);
-    PanoArgs := '--ide';
-    if WaitAfterCompile then AppendLit(PanoArgs, ' --wait');
-    if FileName <> '' then
-    begin
-      AppendLit(PanoArgs, ' ');
-      AppendVar(PanoArgs, FileName);
-    end;
-    ChainStep('A', ToolDir + PanoTool, PanoArgs);
-    ChainCommit;
-    Running := False;
+    ChainTela(Name);
     DoOpenFile := False;
     Exit;
   end;
