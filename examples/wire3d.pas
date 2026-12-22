@@ -65,23 +65,23 @@ begin
   ICos := ISin(A + 64);
 end;
 
-{ Base-62 decoder: '0'..'9' -> 0..9, 'A'..'Z' -> 10..35, 'a'..'z' -> 36..61 }
-function Dec62(C: Char): Integer;
+{ Base-64 decoder: '0'..'9' -> 0..9, 'a'..'z' -> 10..35, '?'..'Z' -> 36..63 }
+function Dec64(C: Char): Integer;
 begin
   if C <= '9' then
-    Dec62 := Ord(C) - Ord('0')
+    Dec64 := Ord(C) - Ord('0')
   else if C <= 'Z' then
-    Dec62 := Ord(C) - Ord('A') + 10
+    Dec64 := Ord(C) - Ord('?') + 36
   else
-    Dec62 := Ord(C) - Ord('a') + 36;
+    Dec64 := Ord(C) - Ord('a') + 10;
 end;
 
-function Dec62Pair(var S: String; I: Integer): Integer;
+function Dec64Pair(var S: String; I: Integer): Integer;
 begin
-  Dec62Pair := Dec62(S[I]) * 62 + Dec62(S[I + 1]);
+  Dec64Pair := (Dec64(S[I]) shl 6) or Dec64(S[I + 1]);
 end;
 
-{ Decode 2 base-62 chars per component from separate X, Y, Z strings }
+{ Decode 2 base-64 chars per component from separate X, Y, Z strings }
 procedure AddVerts(XS, YS, ZS: String);
 var
   I, N: Integer;
@@ -91,9 +91,9 @@ begin
   while I + 1 <= N do
   begin
     Inc(NumVerts);
-    VX[NumVerts] := Dec62Pair(XS, I) - 1922;
-    VY[NumVerts] := Dec62Pair(YS, I) - 1922;
-    VZ[NumVerts] := Dec62Pair(ZS, I) - 1922;
+    VX[NumVerts] := Dec64Pair(XS, I) - 2048;
+    VY[NumVerts] := Dec64Pair(YS, I) - 2048;
+    VZ[NumVerts] := Dec64Pair(ZS, I) - 2048;
     I := I + 2;
   end;
 end;
@@ -126,11 +126,11 @@ begin
   EF1[NumEdges] := F;
 end;
 
-{ Space-separated 2-char base-62 tokens: 4 chars = unculled line, 6+ chars = face }
-procedure AddPolys(S: String);
+{ Space-separated W-char base-64 tokens: 2*W chars = unculled line, 3*W+ chars = face }
+procedure AddPolys(W: Integer; S: String);
 var
-  I, N, Start, Len, J, F: Integer;
-  A, B: Byte;
+  I, N, Start, Len, J, K, F: Integer;
+  V, First, Prev: Byte;
 begin
   N := Length(S);
   I := 1;
@@ -140,26 +140,39 @@ begin
     Start := I;
     while (I <= N) and (S[I] <> ' ') do Inc(I);
     Len := I - Start;
-    if Len = 4 then
-      AddEdge(Dec62Pair(S, Start) + 1, Dec62Pair(S, Start + 2) + 1, 0)
-    else if Len >= 6 then
+    if Len >= W + W then
     begin
-      Inc(NumFaces);
-      F := NumFaces;
-      FA[F] := Dec62Pair(S, Start) + 1;
-      FB[F] := Dec62Pair(S, Start + 2) + 1;
-      FC[F] := Dec62Pair(S, Start + 4) + 1;
+      if Len = W + W then
+        F := 0
+      else
+      begin
+        Inc(NumFaces);
+        F := NumFaces;
+      end;
       J := 0;
+      K := 0;
       while J < Len do
       begin
-        A := Dec62Pair(S, Start + J) + 1;
-        if J + 2 < Len then
-          B := Dec62Pair(S, Start + J + 2) + 1
+        if W = 1 then
+          V := Dec64(S[Start + J]) + 1
         else
-          B := Dec62Pair(S, Start) + 1;
-        AddEdge(A, B, F);
-        J := J + 2;
+          V := Dec64Pair(S, Start + J) + 1;
+        if K = 0 then
+          First := V
+        else
+          AddEdge(Prev, V, F);
+        if F <> 0 then
+        begin
+          if K = 0 then FA[F] := V
+          else if K = 1 then FB[F] := V
+          else if K = 2 then FC[F] := V;
+        end;
+        Prev := V;
+        Inc(K);
+        J := J + W;
       end;
+      if F <> 0 then
+        AddEdge(Prev, First, F);
     end;
   end;
 end;
@@ -181,117 +194,114 @@ procedure LoadTetrahedron;
 begin
   ShipColor := RGBToColor(255, 255, 0);
   AddVerts(
-    'V0V0TkWG',
-    'TSVWVWVW',
-    'V0TXVjVj');
-  AddPolys('000102 000203 000301 010302');
+    'w0w0uMxe',
+    'uwwwwwww',
+    'w0u@wHwH');
+  AddPolys(1, '012 023 031 132');
 end;
 
 procedure LoadCube;
 begin
   ShipColor := RGBToColor(255, 85, 255);
   AddVerts(
-    'W6TuTuW6W6TuTuW6',
-    'TuTuTuTuW6W6W6W6',
-    'TuTuW6W6TuTuW6W6');
-  AddPolys('00040501 01050602 02060703 03070400 00010203 04070605');
+    'x4uWuWx4x4uWuWx4',
+    'uWuWuWuWx4x4x4x4',
+    'uWuWx4x4uWuWx4x4');
+  AddPolys(1, '0451 1562 2673 3740 0123 4765');
 end;
 
 procedure LoadDart;
 begin
   ShipColor := RGBToColor(255, 255, 255);
   AddVerts(
-    'V0V0V0UcVOV0TOWcV0',
-    'V0UkVGV4V4V0VGVGTy',
-    'WsUsUsUgUgTaTmTmTi');
-  AddPolys('000401 000204 000302 000103 050104 050402 050203 050301 0306 0506 0407 0507 0108 0508');
+    'w0w0w0vCwow0usx?w0',
+    'w0vKwgw4w4w0wgwgv0',
+    'xOvSvSvGvGuCuOuOuK');
+  AddPolys(1, '041 024 032 013 514 542 523 531 36 56 47 57 18 58');
 end;
 
 procedure LoadRocket;
 begin
   ShipColor := RGBToColor(255, 255, 0);
   AddVerts(
-    'V0V0VSV0UYV0V0WEV0Tm',
-    'TGUwUwUwUwWMWkWkWkWk',
-    'V0VSV0UYV0V0WEV0TmV0');
-  AddPolys('000203 000304 000401 000102 050302 050403 050104 050201 0106 0506 0207 0507 0308 0508 0409 0509');
+    'w0w0wsw0v?w0w0xcw0uO',
+    'ukvWvWvWvWxkxGxGxGxG',
+    'w0wsw0v?w0w0xcw0uOw0');
+  AddPolys(1, '023 034 041 012 532 543 514 521 16 56 27 57 38 58 49 59');
 end;
 
 procedure LoadDeltaWedge;
 begin
   ShipColor := RGBToColor(0, 255, 255);
   AddVerts(
-    'V0UEVmT4WwUEVmTaWQV0',
-    'V0UgUgV8V8UcUcVSVSVS',
-    'WwVaVaTqTqTaTaTaTaVu');
-  AddPolys('000201 01020605 000103 010503 000402 020406 000309 000904 090708 030709 040908 05060807 030507 040806');
+    'w0vgwKu8xSvgwKuCxow0',
+    'w0vGvGw8w8vCvCwswsws',
+    'xSw?w?uSuSuCuCuCuCwS');
+  AddPolys(1, '021 1265 013 153 042 246 039 094 978 379 498 5687 357 486');
 end;
 
 procedure LoadIcosahedron;
 begin
   ShipColor := RGBToColor(255, 85, 255);
   AddVerts(
-    'UCVoUCVoV0V0V0V0WKWKTgTg',
-    'WKWKTgTgUCVoUCVoV0V0V0V0',
-    'V0V0V0V0WKWKTgTgUCVoUCVo');
-  AddPolys('00050B 000105 000701 000A07 000B0A 010905 05040B 0B020A 0A0607 070801 030409 030204 030602 030806 030908 040509 020B04 060A02 080706 090108');
+    'vewMvewMw0w0w0w0xixiuIuI',
+    'xixiuIuIvewMvewMw0w0w0w0',
+    'w0w0w0w0xixiuIuIvewMvewM');
+  AddPolys(1, '05b 015 071 0a7 0ba 195 54b b2a a67 781 349 324 362 386 398 459 2b4 6a2 876 918');
 end;
 
 procedure LoadBattlezoneTank;
 begin
-  ShipColor := RGBToColor(0, 255, 0);
+  ShipColor := RGBToColor(85, 255, 85);
   AddVerts(
-    'VjUHUHVjVoUCUCVoVUUWUWVUVFUlV4UwUwV4UwUwV4V4',
-    'VWVWVWVWVDVDVDVDUxUxUxUxUUUUUeUeUlUlUeUlUeUl',
-    'ToToWDWDTPTPWbWbTtTtVoVoU7U7UfUfV1V1WQWQWQWQ');
-  AddPolys('00030201 00010504 01020605 02030706 03000407 04050908 05060A09 06070B0A 0704080B 0A0B0C0D 08090D0C 090A0D 080C0B 0E0F0I0K 0G0H0L0J 0F0G0J0I 0E0K0L0H 0I0J0L0K');
+    'wHvjvjwHwMvevewMwuvyvywuwfvLw4vWvWw4vWvWw4w4',
+    'wwwwwwwwwdwdwdwdvXvXvXvXvwvwvEvEvLvLvEvLvEvL',
+    'uQuQxbxbututxzxzuVuVwMwMv9v9vFvFw1w1xoxoxoxo');
+  AddPolys(1, '0321 0154 1265 2376 3047 4598 56a9 67ba 748b abcd 89dc 9ad 8cb efik ghlj fgji eklh ijlk');
 end;
 
 procedure LoadCobraMk3;
 begin
   ShipColor := RGBToColor(0, 255, 255);
   AddVerts(
-    'UeVMVMUeUIViViUITCTOWoWcUIViW6ViUITuUQUqUqUQVAVaVaVAUmVEVOUcV0V0',
-    'UuUuV8V8UaUaVKVKV4V4V4V4UeUeV4VMVMV4UqUqVAVAUqUqVAVAUmUmUeUeV0V0',
-    'WcWcWcWcV8V8V8V8UMTqUMTqTmTmTmTmTmTmTkTkTkTkTkTkTkTkW6W6VSVSWcWw');
-  AddPolys('00030201 000803 01020A 00010504 04050D0C 000408 040C0908 0C0H09 010A05 050A0B0D 0D0B0E 03070602 070G0F06 030807 0708090G 0G090H 02060A 060F0B0A 0F0E0B 0C0D0E0F0G0H 0I0J0K0L 0M0N0O0P 0Q0R0S0T 0U0V');
+    'vEwmwmvEvkwGwGvkugusxKx?vkwGx4wGvkuWvsvQvQvswaw?w?wavMwewovCw0w0',
+    'vUvUw8w8vAvAwkwkw4w4w4w4vEvEw4wmwmw4vQvQwawavQvQwawavMvMvEvEw0w0',
+    'x?x?x?x?w8w8w8w8vouSvouSuOuOuOuOuOuOuMuMuMuMuMuMuMuMx4x4wswsx?xS');
+  AddPolys(1, '0321 083 12a 0154 45dc 048 4c98 ch9 1a5 5abd dbe 3762 7gf6 387 789g g9h 26a 6fba feb cdefgh ijkl mnop qrst uv');
 end;
 
 procedure LoadDonut;
 begin
   ShipColor := RGBToColor(255, 255, 0);
   AddVerts(
-    'WWWIVqVcVqWIW4VvVbVRVbVvV0V0V0V0V0V0TwU5UPUZUPU5TUTiUAUOUATiTwU5UPUZUPU5V0V0V0V0V0V0W4VvVbVRVbVv',
-    'V0V0V0V0V0V0W4VvVbVRVbVvWWWIVqVcVqWIW4VvVbVRVbVvV0V0V0V0V0V0TwU5UPUZUPU5TUTiUAUOUATiTwU5UPUZUPU5',
-    'V0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUcV0VOVOV0UcUc');
-  AddPolys('00010706 01020807 02030908 03040A09 04050B0A 0500060B 06070D0C 07080E0D 08090F0E 090A0G0F 0A0B0H0G 0B060C0H 0C0D0J0I 0D0E0K0J 0E0F0L0K 0F0G0M0L 0G0H0N0M 0H0C0I0N 0I0J0P0O 0J0K0Q0P 0K0L0R0Q 0L0M0S0R');
-  AddPolys('0M0N0T0S 0N0I0O0T 0O0P0V0U 0P0Q0W0V 0Q0R0X0W 0R0S0Y0X 0S0T0Z0Y 0T0O0U0Z 0U0V0b0a 0V0W0c0b 0W0X0d0c 0X0Y0e0d 0Y0Z0f0e 0Z0U0a0f 0a0b0h0g 0b0c0i0h 0c0d0j0i 0d0e0k0j 0e0f0l0k 0f0a0g0l 0g0h0100 0h0i0201');
-  AddPolys('0i0j0302 0j0k0403 0k0l0504 0l0g0005');
+    'xuxgwOwAwOxgx2wTw@wrw@wTw0w0w0w0w0w0uYv7vrv@vrv7uyuKvcvqvcuKuYv7vrv@vrv7w0w0w0w0w0w0x2wTw@wrw@wT',
+    'w0w0w0w0w0w0x2wTw@wrw@wTxuxgwOwAwOxgx2wTw@wrw@wTw0w0w0w0w0w0uYv7vrv@vrv7uyuKvcvqvcuKuYv7vrv@vrv7',
+    'w0wowow0vCvCw0wowow0vCvCw0wowow0vCvCw0wowow0vCvCw0wowow0vCvCw0wowow0vCvCw0wowow0vCvCw0wowow0vCvC');
+  AddPolys(1, '0176 1287 2398 34a9 45ba 506b 67dc 78ed 89fe 9agf abhg b6ch cdji dekj eflk fgml ghnm hcin ijpo jkqp klrq lmsr mnts niot opvu pqwv qrxw rsyx stzy touz uv@? vwA@ wxBA xyCB yzDC zu?D ?@FE @AGF ABHG BCIH');
+  AddPolys(1, 'CDJI D?EJ EF10 FG21 GH32 HI43 IJ54 JE05');
 end;
 
 procedure LoadDeathStar;
 begin
   ShipColor := RGBToColor(170, 170, 170);
   AddVerts(
-    'V0V0USUEUSV0VYVmVYV0U4TgU4V0VwWKVwV0TrTOTrV0W9WcW9V0TrTOTrV0W9WcW9V0U4TgU4V0VwWKVwV0USUEUSV0VYVmVYV0UYUwUcUCU2UMUm',
-    'TOTaTaTaTaTaTaTaTaU6U6U6U6U6U6U6U6UsUsUsUsUsUsUsUsV8V8V8V8V8V8V8V8VuVuVuVuVuVuVuVuWQWQWQWQWQWQWQWQWcUMUGUdUdUGTtTt',
-    'V0UEUSV0VYVmVYV0USTgU4V0VwWKVwV0U4TOTrV0W9WcW9V0TrTOTrV0W9WcW9V0TrTgU4V0VwWKVwV0U4UEUSV0VYVmVYV0USV0TuTZTTTeTvU1Tq');
-  AddPolys('000102 01090A02 090H0I0A 0P0X0Y0Q 0X0f0g0Y 0f0n0g 000203 020A0B03 0A0I0J0B 0Q0Y0Z0R 0Y0g0h0Z 0g0n0h 000304 030B0C04 0B0J0K0C 0R0Z0a0S 0Z0h0i0a 0h0n0i 000405 040C0D05 0C0K0L0D 0S0a0b0T 0a0i0j0b 0i0n0j');
-  AddPolys('000506 050D0E06 0D0L0M0E 0T0b0c0U 0b0j0k0c 0j0n0k 000607 060E0F07 0E0M0N0F 0U0c0d0V 0c0k0l0d 0k0n0l 000708 070F0G08 0F0N0O0G 0V0d0e0W 0d0l0m0e 0l0n0m 000801 080G0901 0G0O0H09 0W0e0X0P 0e0m0f0X 0m0n0f');
-  AddPolys('0o0p0q0r 0o0r0s0t 0o0t0u0p');
+    'w0w0vuvgvuw0wywKwyw0v6uIv6w0wUxiwUw0uTusuTw0x7x?x7w0uTusuTw0x7x?x7w0v6uIv6w0wUxiwUw0vuvgvuw0wywKwyw0v?vWvCvev4vovM',
+    'usuCuCuCuCuCuCuCuCv8v8v8v8v8v8v8v8vSvSvSvSvSvSvSvSw8w8w8w8w8w8w8w8wSwSwSwSwSwSwSwSxoxoxoxoxoxoxoxox?vovivDvDviuVuV',
+    'w0vgvuw0wywKwyw0vuuIv6w0wUxiwUw0v6usuTw0x7x?x7w0uTusuTw0x7x?x7w0uTuIv6w0wUxiwUw0v6vgvuw0wywKwyw0vuw0uWuBuxuGuXv3uS');
+  AddPolys(1, '012 19a2 9hia pxyq xDEy DLE 023 2ab3 aijb qyzr yEFz ELF 034 3bc4 bjkc rz?s zFG? FLG 045 4cd5 ckld s?@t ?GH@ GLH 056 5de6 dlme t@Au @HIA HLI 067 6ef7 emnf uABv AIJB ILJ 078 7fg8 fnog vBCw BJKC JLK 081');
+  AddPolys(1, '8g91 goh9 wCxp CKDx KLD MNOP MPQR MRSN');
 end;
 
 procedure LoadUtahTeapot;
 begin
   ShipColor := RGBToColor(255, 85, 85);
   AddVerts(
-    'V0V0UrUoUrV0V9VCV9V0UvUtUvV0V5V7V5V0UPUAUPV0VbVqVbV0UGTxUGV0VkW3VkV0UDTsUDV0VnW8VnV0UPUAUPV0VbVqVbVyVxVyVxWLWQWVWQWSWaWiWaWbWlWwWlU6U8UAU8TeTaTWTaTUTOTJTOTZTWTSTWTsTuTwTu',
-    'UAUEUEUEUEUEUEUEUEUPUPUPUPUPUPUPUPUaUaUaUaUaUaUaUaV1V1V1V1V1V1V1V1VQVQVQVQVQVQVQVQVqVqVqVqVqVqVqVqV8VMVbVMUxV4VBV4UeUfUgUfUYUXUXUXUnUjUfUjUoUkUhUkUvUvUvUvVAVEVHVEVQVWVbVW',
-    'V0UoUrV0V9VCV9V0UrUtUvV0V5V7V5V0UvUAUPV0VbVqVbV0UPTxUGV0VkW3VkV0UGTsUDV0VnW8VnV0UDUAUPV0VbVqVbV0UPV0UjV0VHV0UnV0VDV0UtV0V7V0UvV0V5V0UsV0V8V0UsV0V8V0UsV0V8V0UsV0V8V0UsV0V8');
-  AddPolys('000102 01090A02 090H0I0A 0H0P0Q0I 0P0X0Y0Q 0X0f0g0Y 000203 020A0B03 0A0I0J0B 0I0Q0R0J 0Q0Y0Z0R 0Y0g0h0Z 000304 030B0C04 0B0J0K0C 0J0R0S0K 0R0Z0a0S 0Z0h0i0a 000405 040C0D05 0C0K0L0D 0K0S0T0L 0S0a0b0T');
-  AddPolys('0a0i0j0b 000506 050D0E06 0D0L0M0E 0L0T0U0M 0T0b0c0U 0b0j0k0c 000607 060E0F07 0E0M0N0F 0M0U0V0N 0U0c0d0V 0c0k0l0d 000708 070F0G08 0F0N0O0G 0N0V0W0O 0V0d0e0W 0d0l0m0e 000801 080G0901 0G0O0H09 0O0W0P0H');
-  AddPolys('0W0e0X0P 0e0m0f0X 0f0m0l0k0j0i0h0g 0n0r0s0o 0o0s0t0p 0p0t0u0q 0q0u0r0n 0r0v0w0s 0s0w0x0t 0t0x0y0u 0u0y0v0r 0v0z100w 0w10110x 0x11120y 0y120z0v 13171814 14181915 15191A16 161A1713 171B1C18 181C1D19');
-  AddPolys('191D1E1A 1A1E1B17 1B1F1G1C 1C1G1H1D 1D1H1I1E 1E1I1F1B 1F1J1K1G 1G1K1L1H 1H1L1M1I 1I1M1J1F');
+    'w0w0vRvOvRw0w9wcw9w0vVvTvVw0w5w7w5w0vrvcvrw0w@wOw@w0viuZviw0wIx1wIw0vfuUvfw0wLx6wLw0vrvcvrw0w@wOw@wWwVwWwVxjxoxtxoxqxyxExyxzxHxSxHv8vavcvauGuCu?uCuyusunusuBu?uwu?uUuWuYuW',
+    'vcvgvgvgvgvgvgvgvgvrvrvrvrvrvrvrvrvAvAvAvAvAvAvAvAw1w1w1w1w1w1w1w1wqwqwqwqwqwqwqwqwOwOwOwOwOwOwOwOw8wmw@wmvXw4wbw4vEvFvGvFv?vzvzvzvNvJvFvJvOvKvHvKvVvVvVvVwawewhwewqwww@ww',
+    'w0vOvRw0w9wcw9w0vRvTvVw0w5w7w5w0vVvcvrw0w@wOw@w0vruZviw0wIx1wIw0viuUvfw0wLx6wLw0vfvcvrw0w@wOw@w0vrw0vJw0whw0vNw0wdw0vTw0w7w0vVw0w5w0vSw0w8w0vSw0w8w0vSw0w8w0vSw0w8w0vSw0w8');
+  AddPolys(1, '012 19a2 9hia hpqi pxyq xDEy 023 2ab3 aijb iqrj qyzr yEFz 034 3bc4 bjkc jrsk rz?s zFG? 045 4cd5 ckld kstl s?@t ?GH@ 056 5de6 dlme ltum t@Au @HIA 067 6ef7 emnf muvn uABv AIJB 078 7fg8 fnog nvwo vBCw');
+  AddPolys(1, 'BJKC 081 8g91 goh9 owph wCxp CKDx DKJIHGFE LPQM MQRN NRSO OSPL PTUQ QUVR RVWS SWTP TXYU UYZV');
+  AddPolys(2, '0V0Z100W 0W100X0T 11151612 12161713 13171814 14181511 15191a16 161a1b17 171b1c18 181c1915 191d1e1a 1a1e1f1b 1b1f1g1c 1c1g1d19 1d1h1i1e 1e1i1j1f 1f1j1k1g 1g1k1h1d');
 end;
 
 procedure LoadModel(Id: Integer);
@@ -415,7 +425,7 @@ var
   Running: Boolean;
 
 begin
-  OpenGraph(320, 240, 16);
+  OpenGraph(640, 480, 16);
   Hint := 'Space: Next   Q: Quit';
   HintH := TextHeight(Hint);
   HintY := ((GetMaxY + 1) div HintH - 1) * HintH;
@@ -425,10 +435,8 @@ begin
   CenterY := HintY div 2;
   if HintY < 100 then
     TargetH := (HintY * 85) div 100
-  else if SizeOf(Integer) >= 3 then
-    TargetH := (HintY * 7) div 10
   else
-    TargetH := (HintY * 4) div 10;
+    TargetH := (HintY * 6) div 10;
   Scale := (TargetH * 17) div 20;
   BgColor := RGBToColor(0, 0, 0);
   HintColor := RGBToColor(170, 170, 170);

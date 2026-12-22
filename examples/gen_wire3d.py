@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate universal 2-char base-62 vertex and polygon strings for wire3d.pas.
+"""Generate universal 2-char base-64 vertex and polygon strings for wire3d.pas.
 
 Includes classic polyhedra, sci-fi/retro tribute silhouettes, a procedural
 Death Star, an upright Torus/Donut, and Martin Newell & Jim Blinn's 1975
@@ -14,9 +14,9 @@ Examples:
 import argparse
 import math
 
-B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-assert len(B62) == 62
-OFFSET = 1922  # 31 * 62
+B64 = "0123456789abcdefghijklmnopqrstuvwxyz?@ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+assert len(B64) == 64
+OFFSET = 2048  # 32 * 64
 
 # Quarter-wave sine table matching wire3d.pas (for overflow & clip checks)
 SINQ = [
@@ -98,17 +98,20 @@ def newell_to_wire3d(nx, ny, nz, scale):
 
 def enc_coord2(v):
     d = int(round(v)) + OFFSET
-    assert 0 <= d < 62 * 62, f"coord {v} out of 2-char base-62 range ({d})"
-    return B62[d // 62] + B62[d % 62]
+    assert 0 <= d < 64 * 64, f"coord {v} out of 2-char base-64 range ({d})"
+    return B64[d >> 6] + B64[d & 63]
 
 
 def dec_coord2(s, idx):
-    return B62.index(s[idx]) * 62 + B62.index(s[idx + 1]) - OFFSET
+    return (B64.index(s[idx]) << 6) + B64.index(s[idx + 1]) - OFFSET
 
 
-def enc_idx(i):
+def enc_idx(i, w=2):
+    if w == 1:
+        assert 0 <= i < 64, f"index {i} out of 1-char base-64 range (0..63)"
+        return B64[i]
     assert 0 <= i < 255, f"index {i} out of Byte vertex range (0..254)"
-    return B62[i // 62] + B62[i % 62]
+    return B64[i >> 6] + B64[i & 63]
 
 
 def isin(a):
@@ -131,12 +134,12 @@ def sar7(v):
 
 
 def check_bounds(qverts):
-    """Check 16-bit arithmetic bounds (at 40% scale) and 640x480 70%-zoom clipping."""
+    """Check 16-bit arithmetic bounds (at 60% of 240p) and 640x480 60%-zoom clipping."""
     max_abs_dot = 0
     max_abs_sc16 = 0
     sx, cx = isin(16), icos(16)
-    sc16 = (188 * 17) // 20  # 40% of 472 (worst-case 16-bit target)
-    sc70 = (330 * 17) // 20  # 70% of 472 (24/32/64-bit 640x480)
+    sc16 = (((232 * 6) // 10) * 17) // 20  # 60% of 232 (worst-case 16-bit 320x240 target)
+    sc60 = (((472 * 6) // 10) * 17) // 20  # 60% of 472 (24/32/64-bit 640x480)
     minx = miny = 9999
     maxx = maxy = -9999
     for ay in range(256):
@@ -155,8 +158,8 @@ def check_bounds(qverts):
             rz = sar7(x * r20 + y * r21 + z * r22)
             max_abs_sc16 = max(max_abs_sc16, abs(rx * sc16), abs(ry * sc16))
             zd = max(40, 180 + (rz // 2))
-            px = 320 + (rx * sc70) // zd
-            py = 236 + (ry * sc70) // zd
+            px = 320 + (rx * sc60) // zd
+            py = 236 + (ry * sc60) // zd
             minx = min(minx, px)
             maxx = max(maxx, px)
             miny = min(miny, py)
@@ -164,7 +167,7 @@ def check_bounds(qverts):
     assert max_abs_dot <= 32767, f"16-bit dot overflow: {max_abs_dot}"
     assert max_abs_sc16 <= 32767, f"16-bit scale overflow: {max_abs_sc16}"
     assert 0 <= minx and maxx < 640 and 0 <= miny and maxy < 472, (
-        f"70% clip on 640x480: X=[{minx},{maxx}] Y=[{miny},{maxy}]"
+        f"60% clip on 640x480: X=[{minx},{maxx}] Y=[{miny},{maxy}]"
     )
     return max_abs_dot, max_abs_sc16, (minx, maxx, miny, maxy)
 
@@ -623,8 +626,6 @@ def encode_model(model_id, name, color_rgb, verts, polys, verify_outward=True):
               for i in range(len(verts))]
     max_dot, max_sc16, bbox70 = check_bounds(qverts)
 
-    pstr = " ".join("".join(enc_idx(idx) for idx in poly) for poly in polys)
-
     faces = []
     edges = []
     edge_map = {}
@@ -669,16 +670,22 @@ def encode_model(model_id, name, color_rgb, verts, polys, verify_outward=True):
             if nx * mx + ny * my + nz * mz <= 0:
                 bad += 1
 
+    # Emit 1-char base-64 for polygons using only verts 0..63, 2-char for any touching >= 64
     pchunks = []
-    cur = ""
-    for tok in pstr.split(" "):
-        if cur and len(cur) + 1 + len(tok) > 200:
-            pchunks.append(cur)
-            cur = tok
-        else:
-            cur = (cur + " " + tok) if cur else tok
-    if cur:
-        pchunks.append(cur)
+    for w, group in (
+        (1, [p for p in polys if all(i < 64 for i in p)]),
+        (2, [p for p in polys if any(i >= 64 for i in p)]),
+    ):
+        cur = ""
+        for poly in group:
+            tok = "".join(enc_idx(idx, w) for idx in poly)
+            if cur and len(cur) + 1 + len(tok) > 200:
+                pchunks.append((w, cur))
+                cur = tok
+            else:
+                cur = (cur + " " + tok) if cur else tok
+        if cur:
+            pchunks.append((w, cur))
 
     proc_name = "Load" + "".join(ch for ch in name if ch.isalnum())
     lines = [
@@ -690,8 +697,8 @@ def encode_model(model_id, name, color_rgb, verts, polys, verify_outward=True):
         f"    '{ys}',",
         f"    '{zs}');",
     ]
-    for pc in pchunks:
-        lines.append(f"  AddPolys('{pc}');")
+    for w, pc in pchunks:
+        lines.append(f"  AddPolys({w}, '{pc}');")
     lines.append("end;")
 
     stats = {
@@ -745,7 +752,7 @@ def main():
           (0, 3, 9), (0, 9, 4), (9, 7, 8), (3, 7, 9), (4, 9, 8), (5, 6, 8, 7),
           (3, 5, 7), (4, 8, 6)], False),
         ("Icosahedron", (255, 85, 255), *build_icosahedron(), True),
-        ("Battlezone Tank", (0, 255, 0), *build_battlezone_tank(), False),
+        ("Battlezone Tank", (85, 255, 85), *build_battlezone_tank(), False),
         ("Cobra Mk3", (0, 255, 255), *build_cobra_mk3(), False),
         ("Donut", (255, 255, 0), *build_torus(args.torus_major, args.torus_minor), False),
         ("Death Star", (170, 170, 170), *build_death_star(args.ds_sides), True),
@@ -763,7 +770,7 @@ def main():
         max_e = max(max_e, st["edges"])
         bx = st["bbox70"]
         print(f"# Model {mid:2d} ({name:15s}): {st['verts']:2d}v {st['faces']:2d}f {st['edges']:3d}e "
-              f"dot<={st['max_dot']:5d} sc16<={st['max_sc16']:5d} 70%=[{bx[0]}..{bx[1]},{bx[2]}..{bx[3]}] inw={st['inward']}")
+              f"dot<={st['max_dot']:5d} sc16<={st['max_sc16']:5d} 60%=[{bx[0]}..{bx[1]},{bx[2]}..{bx[3]}] inw={st['inward']}")
         blocks.append(blk)
         cases.append(f"    {mid}: {st['proc']};")
 
