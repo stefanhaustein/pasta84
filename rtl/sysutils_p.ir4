@@ -26,7 +26,7 @@ fn pas_has_target ( t :i -> :i )
   t 9  = if target_cpm return then
   t 10 = if target_zx81 return then
   t 11 = if target_spectrum return then
-  t 12 = if target_zxnext target_zxnext24 or return then
+  t 12 = if target_zxnext return then
   t 13 = if target_agon return then
   t 14 = if target_sim65 return then
   t 15 = if target_sim65816 return then

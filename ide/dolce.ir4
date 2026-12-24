@@ -158,7 +158,7 @@ fn run_initial ( -> :i )
     target_agon  if s_st_agon  -> st_prog then
     target_bc32  if s_st_web   -> st_prog then
     target_atari if s_st_atari -> st_prog then
-    target_zxnext target_zxnext24 or if s_st_zxn -> st_prog then
+    target_zxnext if s_st_zxn -> st_prog then
     target_arm64 if s_st_arm64 -> st_prog then
     st_prog init_args sysexec0
     return
@@ -172,7 +172,7 @@ fn run_initial ( -> :i )
   target_agon  if s_pano_agon  -> pano_prog then
   target_bc32  if s_pano_web   -> pano_prog then
   target_atari if s_pano_atari -> pano_prog then
-  target_zxnext target_zxnext24 or if s_pano_zxn -> pano_prog then
+  target_zxnext if s_pano_zxn -> pano_prog then
   target_arm64 if s_pano_arm64 -> pano_prog then
   pano_prog chn_buf sysexec0
 end
