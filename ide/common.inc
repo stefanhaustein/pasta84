@@ -56,6 +56,13 @@ begin
     TargetArg := 'x16gs';
     RootDir := '';
     ToolDir := '';
+  end
+  else if HasSystemTarget(SystemTargetZxNext) then
+  begin
+    TargetName := 'ZX Next';
+    TargetArg := 'zxnext';
+    RootDir := '';
+    ToolDir := '';
   end;
 
   TestDir := RootDir + 'pasta84/tests/';
