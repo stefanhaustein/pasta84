@@ -20,7 +20,7 @@ fn pas_paramstr ( idx :i dst :a -> :a )
   dst
 end
 
-data __ioerr_msg "I/O error " 0 :i8 end
+data __ioerr_msg "I/O error " 0:i8 end
 
 fn pas_bdosthrow ( )
   __lasterror u8@ 0 <> if

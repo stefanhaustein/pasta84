@@ -10,8 +10,8 @@ init
   charset_text setcharset
 end
 
-data __bool_false 5 :i8 "False" 0 :i8 end
-data __bool_true  4 :i8 "True"  0 :i8 end
+data __bool_false 5:i8 "False" 0:i8 end
+data __bool_true  4:i8 "True"  0:i8 end
 data __boolean_enum
   2
   & __bool_false
@@ -30,8 +30,8 @@ fn pas_prints ( s :a )
   __pas_gfx_active 0 = if s 1 a+ s u8@ type else s __pas_gfx_prints_fn ( :a ) then
 end
 
-data __assert_msg1 "Assertion failed in " 0 :i8 end
-data __assert_msg2 " line " 0 :i8 end
+data __assert_msg1 "Assertion failed in " 0:i8 end
+data __assert_msg2 " line " 0:i8 end
 
 fn pas_assert ( cond :i file :a line :i )
   cond 0 <> if

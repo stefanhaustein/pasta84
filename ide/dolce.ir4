@@ -6,29 +6,29 @@ require "file.ir4"
 require "system.ir4"
 require "sysexec.ir4"
 
-data s_chn        "/DOLCE.CHN" 0 :i8 end
-data s_res        "/DOLCE.RES" 0 :i8 end
-data s_selftest   "--selftest" 0 :i8 end
-data s_wait       "--wait" 0 :i8 end
-data s_ide        "--ide" 0 :i8 end
-data s_empty      0 :i8 end
-data s_presskey   "Press any key to return..." 0 :i8 end
-data s_returning  "Returning to IDE..." 0 :i8 end
-data s_err_launch "Error launching " 0 :i8 end
+data s_chn        "/DOLCE.CHN" 0:i8 end
+data s_res        "/DOLCE.RES" 0:i8 end
+data s_selftest   "--selftest" 0:i8 end
+data s_wait       "--wait" 0:i8 end
+data s_ide        "--ide" 0:i8 end
+data s_empty      0:i8 end
+data s_presskey   "Press any key to return..." 0:i8 end
+data s_returning  "Returning to IDE..." 0:i8 end
+data s_err_launch "Error launching " 0:i8 end
 
-data s_pano_agon  "/bin/pano.bin" 0 :i8 end
-data s_st_agon    "/bin/selftest.bin" 0 :i8 end
-data s_pano_x16gs "PANO.PRG" 0 :i8 end
-data s_st_x16gs   "SELFTEST.PRG" 0 :i8 end
-data s_pano_web   "/bin/pano.bc" 0 :i8 end
-data s_st_web     "/bin/selftest.bc" 0 :i8 end
-data s_pano_atari "pano.tos" 0 :i8 end
-data s_st_atari   "selftest.tos" 0 :i8 end
-data s_pano_zxn   "pano.nex" 0 :i8 end
-data s_st_zxn     "selftest.nex" 0 :i8 end
+data s_pano_agon  "/bin/pano.bin" 0:i8 end
+data s_st_agon    "/bin/selftest.bin" 0:i8 end
+data s_pano_x16gs "PANO.PRG" 0:i8 end
+data s_st_x16gs   "SELFTEST.PRG" 0:i8 end
+data s_pano_web   "/bin/pano.bc" 0:i8 end
+data s_st_web     "/bin/selftest.bc" 0:i8 end
+data s_pano_atari "pano.tos" 0:i8 end
+data s_st_atari   "selftest.tos" 0:i8 end
+data s_pano_zxn   "pano.nex" 0:i8 end
+data s_st_zxn     "selftest.nex" 0:i8 end
 
-data s_pano_arm64 "./build/pano" 0 :i8 end
-data s_st_arm64   "./build/selftest" 0 :i8 end
+data s_pano_arm64 "./build/pano" 0:i8 end
+data s_st_arm64   "./build/selftest" 0:i8 end
 
 var chn_buf   :bytes 512
 var res_buf   :bytes 128

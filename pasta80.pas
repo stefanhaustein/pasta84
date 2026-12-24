@@ -2899,10 +2899,10 @@ var
 begin
   if Length(S) = 0 then
   begin
-    EncodeIR4Str := '0 :i8 0 :i8';
+    EncodeIR4Str := '0:i8 0:i8';
     Exit;
   end;
-  T := IntToStr(Length(S)) + ' :i8';
+  T := IntToStr(Length(S)) + ':i8';
   InQ := False;
   for I := 1 to Length(S) do
   begin
@@ -2920,11 +2920,11 @@ begin
       if C = #10 then T := T + ' "\n"'
       else if C = #13 then T := T + ' "\r"'
       else if C = #9 then T := T + ' "\t"'
-      else T := T + ' ' + IntToStr(Ord(C)) + ' :i8';
+      else T := T + ' ' + IntToStr(Ord(C)) + ':i8';
     end;
   end;
   if InQ then T := T + '"';
-  EncodeIR4Str := T + ' 0 :i8';
+  EncodeIR4Str := T + ' 0:i8';
 end;
 
 procedure EmitStrings(Stop: PStringLiteral);
@@ -5184,8 +5184,8 @@ begin
     if Scanner.Token = toComma then NextToken;
   end;
 
-  S := '0x' + IntToHex(Bits[0], 2) + ' :i8';
-  for I := 1 to 31 do S := S + ' 0x' + IntToHex(Bits[I], 2) + ' :i8';
+  S := '0x' + IntToHex(Bits[0], 2) + ':i8';
+  for I := 1 to 31 do S := S + ' 0x' + IntToHex(Bits[I], 2) + ':i8';
   EmitI(S);
 
   Sym := CreateSymbol(scSetType, '');
