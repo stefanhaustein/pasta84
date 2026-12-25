@@ -5184,8 +5184,9 @@ begin
     if Scanner.Token = toComma then NextToken;
   end;
 
-  S := '0x' + IntToHex(Bits[0], 2) + ':i8';
-  for I := 1 to 31 do S := S + ' 0x' + IntToHex(Bits[I], 2) + ':i8';
+  S := '$"';
+  for I := 0 to 31 do S := S + IntToHex(Bits[I], 2);
+  S := S + '"';
   EmitI(S);
 
   Sym := CreateSymbol(scSetType, '');
