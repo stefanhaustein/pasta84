@@ -707,10 +707,11 @@ TARGET_RUNNERS = {
 }
 
 
-def run_target(root, target, realtime=False):
+def run_target(root, target, realtime=False, only_suites=None):
     info = TARGET_INFO[target]
     supported = info["suites"]
-    suites_list = [s for s, _ in SUITES if s in supported]
+    selected = [s for s, _ in SUITES if only_suites is None or s in only_suites]
+    suites_list = [s for s in selected if s in supported]
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix=f"pasta84_{target}_", dir=os.path.join(root, "build")) as workdir:
         runner = TARGET_RUNNERS.get(target)
@@ -728,6 +729,8 @@ def run_target(root, target, realtime=False):
     missing_any = False
 
     for s, exp in SUITES:
+        if only_suites is not None and s not in only_suites:
+            continue
         if s not in supported:
             suite_rows[s] = ("n/a", None, None)
         else:
@@ -760,7 +763,7 @@ def run_target(root, target, realtime=False):
     }
 
 
-def format_report_card(version, host_desc, res, use_color=False, show_time=True):
+def format_report_card(version, host_desc, res, use_color=False, show_time=True, verbose=False):
     out = [
         "======================================",
         f"Results of PASTA/80 version {version} tests",
@@ -774,6 +777,8 @@ def format_report_card(version, host_desc, res, use_color=False, show_time=True)
     out.append(f"{'Tests':>8}  {'Cases':>8}  {'Passed':>8}  {'Failed':>8}")
     out.append("--------  --------  --------  --------")
     for s, _ in SUITES:
+        if s not in res["rows"]:
+            continue
         kind, p, f = res["rows"][s]
         if kind == "n/a":
             out.append(f"{s:>8}  {'n/a':>8}  {'n/a':>8}  {'n/a':>8}")
@@ -797,11 +802,16 @@ def format_report_card(version, host_desc, res, use_color=False, show_time=True)
     if show_time:
         out.append("")
         out.append(f"Tests finished ({res['elapsed']:.3f}s).")
+    if verbose and res.get("failures"):
+        out.append("")
+        out.append("Failed assertions:")
+        for fl in res["failures"]:
+            out.append(f"  {fl}")
     return "\n".join(out)
 
 
-def print_report_card(version, host_desc, res, use_color=True, show_time=True):
-    print(format_report_card(version, host_desc, res, use_color=use_color, show_time=show_time))
+def print_report_card(version, host_desc, res, use_color=True, show_time=True, verbose=False):
+    print(format_report_card(version, host_desc, res, use_color=use_color, show_time=show_time, verbose=verbose))
     print(flush=True)
 
 
@@ -1047,6 +1057,18 @@ def main():
         help="Target to test (default: all available targets)",
     )
     parser.add_argument(
+        "-s",
+        "--suite",
+        action="append",
+        help="Suite(s) to run (comma-separated or repeatable: " + ", ".join(s for s, _ in SUITES) + ")",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Print failed assertion locations under each target report",
+    )
+    parser.add_argument(
         "--realtime",
         action="store_true",
         help="Disable emulator warp/turbo and print timings (implied by --update-docs)",
@@ -1057,6 +1079,20 @@ def main():
         help="Write docs/frontend/pasta80/test-results.md",
     )
     args = parser.parse_args()
+    only_suites = None
+    if args.suite:
+        valid = {s for s, _ in SUITES}
+        only_suites = set()
+        for item in args.suite:
+            for s in item.split(","):
+                s = s.strip()
+                if not s:
+                    continue
+                if s not in valid:
+                    parser.error(f"unknown suite '{s}' (choose from {', '.join(n for n, _ in SUITES)})")
+                only_suites.add(s)
+        if args.update_docs:
+            parser.error("--update-docs cannot be combined with --suite")
     realtime = args.realtime or args.update_docs
 
     root = repo_root()
@@ -1087,17 +1123,17 @@ def main():
             print(f"Skipping {TARGET_INFO[t]['label']} (-t {t}): {reason}\n")
             skipped.append((t, reason))
             continue
-        res = run_target(root, t, realtime=realtime)
-        print_report_card(version, host_desc, res, use_color=use_color, show_time=realtime)
+        res = run_target(root, t, realtime=realtime, only_suites=only_suites)
+        print_report_card(version, host_desc, res, use_color=use_color, show_time=realtime, verbose=args.verbose)
         results.append(res)
 
-    if len(results) > 1:
+    if len(results) > 1 and only_suites is None:
         print_summary_matrix(results, show_time=realtime)
 
     if args.update_docs and results:
         write_docs_markdown(root, version, host_desc, results, skipped)
 
-    if args.target in ("all", "arm64") and target_available(root, "arm64")[0]:
+    if only_suites is None and args.target in ("all", "arm64") and target_available(root, "arm64")[0]:
         if not run_ide_seam_test(root):
             return 1
 

@@ -113,7 +113,7 @@ fn pas_set_leq ( a :a b :a -> :i )
     a i a+ u8@ b i a+ u8@ invert and 0 <> if 0 return then
     1 +-> i
   repeat
-  -1
+  1
 end
 
 fn pas_set_geq ( a :a b :a -> :i )

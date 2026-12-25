@@ -3332,12 +3332,12 @@ end;
 procedure EmitRelOp(Op: TToken);
 begin
   case Op of
-    toEq:  EmitI('= 1 and');
-    toNeq: EmitI('<> 1 and');
-    toLt:  EmitI('< 1 and');
-    toGt:  EmitI('> 1 and');
-    toLeq: EmitI('<= 1 and');
-    toGeq: EmitI('>= 1 and');
+    toEq:  EmitI('=');
+    toNeq: EmitI('<>');
+    toLt:  EmitI('<');
+    toGt:  EmitI('>');
+    toLeq: EmitI('<=');
+    toGeq: EmitI('>=');
   end;
 end;
 
@@ -3347,12 +3347,12 @@ end;
 procedure EmitPtrOp(Op: TToken);
 begin
   case Op of
-    toEq:  EmitI('a= 1 and');
-    toNeq: EmitI('a<> 1 and');
-    toLt:  EmitI('a< 1 and');
-    toGt:  EmitI('a> 1 and');
-    toLeq: EmitI('a> 0 = 1 and');
-    toGeq: EmitI('a< 0 = 1 and');
+    toEq:  EmitI('a=');
+    toNeq: EmitI('a<>');
+    toLt:  EmitI('a<');
+    toGt:  EmitI('a>');
+    toLeq: EmitI('a> 0 =');
+    toGeq: EmitI('a< 0 =');
   end;
 end;
 
@@ -3365,12 +3365,12 @@ procedure EmitStrOp(Op: TToken);
 begin
   IR4NeedLib(IR4LibStr);
   case Op of
-    toEq:  EmitI('pas_streq 1 and');
-    toNeq: EmitI('pas_streq 0 = 1 and');
-    toLt:  EmitI('pas_strcmp 0 < 1 and');
-    toLeq: EmitI('pas_strcmp 0 <= 1 and');
-    toGt:  EmitI('pas_strcmp 0 > 1 and');
-    toGeq: EmitI('pas_strcmp 0 >= 1 and');
+    toEq:  EmitI('pas_streq');
+    toNeq: EmitI('pas_streq 0 =');
+    toLt:  EmitI('pas_strcmp 0 <');
+    toLeq: EmitI('pas_strcmp 0 <=');
+    toGt:  EmitI('pas_strcmp 0 >');
+    toGeq: EmitI('pas_strcmp 0 >=');
   end;
 end;
 
@@ -3382,14 +3382,14 @@ procedure EmitNeg(DataType: PSymbol); forward;
 procedure EmitSetOp(Op: TToken);
 begin
   case Op of
-    toIn:  EmitI('pas_set_in 1 and');
+    toIn:  EmitI('pas_set_in');
     toAdd: EmitI(AllocIR4Temp(32) + ' pas_set_add');
     toSub: EmitI(AllocIR4Temp(32) + ' pas_set_sub');
     toMul: EmitI(AllocIR4Temp(32) + ' pas_set_mul');
-    toEq:  EmitI('pas_set_eq 1 and');
-    toNeq: EmitI('pas_set_eq 0 = 1 and');
-    toLeq: EmitI('pas_set_leq 1 and');
-    toGeq: EmitI('pas_set_geq 1 and');
+    toEq:  EmitI('pas_set_eq');
+    toNeq: EmitI('pas_set_eq 0 =');
+    toLeq: EmitI('pas_set_leq');
+    toGeq: EmitI('pas_set_geq');
   end;
 end;
 
@@ -3403,12 +3403,12 @@ begin
     toSub: EmitI('f-');
     toMul: EmitI('f*');
     toDiv: EmitI('f/');
-    toEq:  EmitI('f= 1 and');
-    toNeq: EmitI('f<> 1 and');
-    toLt:  EmitI('f< 1 and');
-    toGt:  EmitI('f> 1 and');
-    toLeq: EmitI('f> 0 = 1 and');
-    toGeq: EmitI('f< 0 = 1 and');
+    toEq:  EmitI('f=');
+    toNeq: EmitI('f<>');
+    toLt:  EmitI('f<');
+    toGt:  EmitI('f>');
+    toLeq: EmitI('f> 0 =');
+    toGeq: EmitI('f< 0 =');
   else
     Error(TokenStr[Op] + ' not allowed for Real');
   end;
@@ -3464,7 +3464,7 @@ begin
   if Op = toNot then
   begin
     if DataType = dtBoolean then
-      EmitI('0 = 1 and')
+      EmitI('0 =')
     else
       EmitI('-1 xor');
   end;
@@ -4236,7 +4236,7 @@ begin
   else if Func = OddFunc then
   begin
     CheckScalar(ParseExpression);
-    EmitI('1 and 0 <>');
+    EmitI('1 and');
     ParseBuiltInFunction := dtBoolean;
   end
   else if Func = EvenFunc then
