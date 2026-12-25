@@ -268,6 +268,106 @@ begin
   Assert(I = 10);
 end;
 
+type
+  TConstRec = record
+    A, B: Integer;
+    Name: String[8];
+  end;
+  PConstRec = ^TConstRec;
+  TConstArr = array[1..4] of Integer;
+  TConstSet = set of 0..31;
+  TStr5 = String[5];
+
+function ConstFwdLen(const S: String): Integer; forward;
+
+function ConstFwdLen;
+begin
+  ConstFwdLen := Length(S);
+end;
+
+function ConstStrClamp(const S: TStr5): String;
+begin
+  ConstStrClamp := S;
+end;
+
+function ConstSumRec(const R: TConstRec): Integer;
+begin
+  with R do
+    ConstSumRec := A + B + Length(Name);
+end;
+
+function ConstSumArr(const A: TConstArr): Integer;
+var
+  K, Sum: Integer;
+begin
+  Sum := 0;
+  for K := 1 to 4 do Sum := Sum + A[K];
+  ConstSumArr := Sum;
+end;
+
+function ConstSetHas(const S: TConstSet; const V: Integer): Boolean;
+begin
+  ConstSetHas := V in S;
+end;
+
+procedure ConstMutatePointee(const P: PConstRec; const Delta: Integer);
+begin
+  P^.A := P^.A + Delta;
+end;
+
+function ConstMoveHead(const S: String): Char;
+var
+  Buf: array[0..7] of Char;
+begin
+  Move(S[1], Buf[0], 3);
+  ConstMoveHead := Buf[2];
+end;
+
+function ConstOuterNested(const S: String): Integer;
+  function Inner: Integer;
+  begin
+    Inner := Length(S) + Ord(S[1]);
+  end;
+begin
+  ConstOuterNested := Inner;
+end;
+
+procedure TestConstParams;
+var
+  S: String;
+  R: TConstRec;
+  P: PConstRec;
+  Arr: TConstArr;
+  St: TConstSet;
+begin
+  WriteLn('--- TestConstParams ---');
+
+  S := 'Hello';
+  Assert(ConstFwdLen(S) = 5);
+  Assert(ConstFwdLen('World!') = 6);
+  Assert(ConstFwdLen(S + '!') = 6);
+  Assert(ConstFwdLen('Z') = 1);
+  Assert(ConstStrClamp('0123456789') = '01234');
+
+  R.A := 10; R.B := 20; R.Name := 'ABC';
+  Assert(ConstSumRec(R) = 33);
+  New(P);
+  P^.A := 10;
+  ConstMutatePointee(P, 7);
+  Assert(P^.A = 17);
+  Dispose(P);
+
+  Arr[1] := 1; Arr[2] := 2; Arr[3] := 3; Arr[4] := 4;
+  Assert(ConstSumArr(Arr) = 10);
+
+  St := [3, 7, 15];
+  Assert(ConstSetHas(St, 7));
+  Assert(not ConstSetHas(St, 8));
+
+  Assert(ConstMoveHead('ABCDE') = 'C');
+  Assert(ConstOuterNested('AB') = 2 + Ord('A'));
+end;
+
 {$i report.inc}
 
 begin
@@ -281,6 +381,7 @@ begin
   TestForByteLimit;
   TestConstAliases;
   TestIncludeDirective;
+  TestConstParams;
 
   ReportAssertions;
 

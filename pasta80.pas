@@ -35,25 +35,36 @@ end;
 (**
  * Converts the given string to upper case.
  *)
-function UpperStr(S: String): String;
+function UpperStr(const S: String): String;
 var
+  Res: String;
   I: Integer;
 begin
-  for I := 1 to Length(S) do S[I] := UpCase(S[I]);
-  UpperStr := S;
+  Res := '';
+  SetLength(Res, Length(S));
+  for I := 1 to Length(S) do Res[I] := UpCase(S[I]);
+  UpperStr := Res;
 end;
 
 (**
  * Converts the given string to lower case.
  *)
-function LowerStr(S: String): String;
+function LowerStr(const S: String): String;
 var
+  Res: String;
   I: Integer;
+  C: Char;
 begin
+  Res := '';
+  SetLength(Res, Length(S));
   for I := 1 to Length(S) do
-    if (S[I] >= 'A') and (S[I] <= 'Z') then
-      S[I] := Chr(Ord(S[I]) + 32);
-  LowerStr := S;
+  begin
+    C := S[I];
+    if (C >= 'A') and (C <= 'Z') then
+      C := Chr(Ord(C) + 32);
+    Res[I] := C;
+  end;
+  LowerStr := Res;
 end;
 
 function IsAlpha(C: Char): Boolean;
@@ -511,10 +522,10 @@ begin
   {$I+}
 end;
 
-procedure Emit(Tag, Instruction, Comment: String); forward;
-procedure EmitI(S: String); forward;
-procedure Error(Message: String); forward;
-procedure SetLibrary(FileName: String); forward;
+procedure Emit(const Tag, Instruction, Comment: String); forward;
+procedure EmitI(const S: String); forward;
+procedure Error(const Message: String); forward;
+procedure SetLibrary(const FileName: String); forward;
 
 (* -------------------------------------------------------------------------- *)
 (* --- Input ---------------------------------------------------------------- *)
@@ -553,7 +564,7 @@ begin
   ShortFileName := Copy(S, I + 1, 255);
 end;
 
-procedure ShowStatus(S: String);
+procedure ShowStatus(const S: String);
 {$ifdef SYS_IR4}
 var
   NewLen, I: Integer;
@@ -659,7 +670,7 @@ begin
   Dispose(Tmp);
 end;
 
-procedure EmitC(S: String); forward;
+procedure EmitC(const S: String); forward;
 
 (**
  * Returns (and consumes) the next input character. This function is called
@@ -711,7 +722,7 @@ end;
 (* --- String table --------------------------------------------------------- *)
 (* -------------------------------------------------------------------------- *)
 
-function GetLabel(Prefix: String): String; forward;
+function GetLabel(const Prefix: String): String; forward;
 
 type
   TLblStr = String[31];
@@ -742,7 +753,7 @@ var
  * for assembly code. If the string is already part of the list the existing
  * label will be returned.
  *)
-function AddString(S: String): String;
+function AddString(const S: String): String;
 var
   Temp: PStringLiteral;
 begin
@@ -804,7 +815,8 @@ type
                  sfParam,               // Symbol is a procedure/function param
                  sfForward,             // Forward-declared procedure/function
                  sfExternal,            // External, to be resolved later
-                 sfIrEscaped);          // Promoted local escaped via address-of
+                 sfIrEscaped,           // Promoted local escaped via address-of
+                 sfConst);              // Symbol is a const (read-only) param
 
   TSymbolFlags = set of TSymbolFlag;
 
@@ -814,6 +826,7 @@ type
   TParamList = record
     Types: array[0..15] of PSymbol;
     IsRef: array[0..15] of Boolean;
+    IsConst: array[0..15] of Boolean;
   end;
   TSymbol = record
     Name: TSymStr;                      // Name of the symbol
@@ -1003,14 +1016,15 @@ end;
  * to the fact that we use a linked list for the symbol table (but modern
  * machines are so fast we don't notice).
  *)
-function Lookup(Name: string; Start, Stop: PSymbol): PSymbol;
+function Lookup(const Name: string; Start, Stop: PSymbol): PSymbol;
 var
   Sym: PSymbol;
+  UName: TSymStr;
   L, I: Integer;
   C: Char;
 begin
-  Name := UpperStr(Name);
-  L := Length(Name);
+  UName := UpperStr(Name);
+  L := Length(UName);
   Sym := Start;
   while Sym <> Stop do
   begin
@@ -1021,7 +1035,7 @@ begin
       begin
         C := Sym^.Name[I];
         if (C >= 'a') and (C <= 'z') then C := Chr(Ord(C) - 32);
-        if C <> Name[I] then Break;
+        if C <> UName[I] then Break;
         Dec(I);
       end;
       if I = 0 then
@@ -1040,7 +1054,7 @@ end;
  * Searches the local scope for the given identifier and returns the
  * corresponding symbol. Throws an error if the symbol cannot be found.
  *)
-function LookupLocalOrFail(Name: String): PSymbol;
+function LookupLocalOrFail(const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1053,7 +1067,7 @@ end;
  * Searches the global scope for the given identifier and returns the
  * corresponding symbol. Throws an error if the symbol cannot be found.
  *)
-function LookupGlobalOrFail(Name: String): PSymbol;
+function LookupGlobalOrFail(const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1066,7 +1080,7 @@ end;
  * Searches the built-ins for the given identifier and returns the
  * corresponding symbol. Throws an error if the symbol cannot be found.
  *)
-function LookupBuiltInOrFail(Name: String): PSymbol;
+function LookupBuiltInOrFail(const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1080,6 +1094,27 @@ end;
  * parsed. It records the parameter count and parameter metadata on the
  * procedure/function symbol.
  *)
+function IsIR4RefParam(Sym: PSymbol): Boolean;
+var
+  DT: PSymbol;
+begin
+  if sfReference in Sym^.Flags then
+    IsIR4RefParam := True
+  else if sfConst in Sym^.Flags then
+  begin
+    DT := Sym^.DataType;
+    if DT = nil then
+      IsIR4RefParam := True
+    else
+    begin
+      while DT^.Kind = scAliasType do DT := DT^.DataType;
+      IsIR4RefParam := DT^.Kind in [scStringType, scSetType, scArrayType, scRecordType];
+    end;
+  end
+  else
+    IsIR4RefParam := False;
+end;
+
 procedure AdjustOffsets;
 var
   Sym, Sym2: PSymbol;
@@ -1098,7 +1133,10 @@ begin
   Sym^.Value := I;
 
   if (I > 0) and (Sym^.Params = nil) then
+  begin
     New(Sym^.Params);
+    FillChar(Sym^.Params^, SizeOf(TParamList), 0);
+  end;
 
   Sym2 := SymbolTable;
   while I > 0 do
@@ -1106,7 +1144,8 @@ begin
     if Sym2^.Kind = scVar then
     begin
       Sym^.Params^.Types[I-1] := Sym2^.DataType;
-      Sym^.Params^.IsRef[I-1] := sfReference in Sym2^.Flags;
+      Sym^.Params^.IsRef[I-1] := (sfReference in Sym2^.Flags) or ((sfConst in Sym2^.Flags) and (Sym2^.DataType = nil));
+      Sym^.Params^.IsConst[I-1] := sfConst in Sym2^.Flags;
       I := I - 1;
     end;
     Sym2 := Sym2^.Prev;
@@ -1117,7 +1156,7 @@ end;
  * Creates a new symbol of the given kind. Makes sure the given name (if any)
  * is unique within the local scope.
  *)
-function CreateSymbol(Kind: TSymbolClass; Name: String): PSymbol;
+function CreateSymbol(Kind: TSymbolClass; const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1155,7 +1194,7 @@ begin
     Sym^.IrI := IR4Frame.I;
     Sym^.IrA := IR4Frame.A;
     Sym^.IrF := IR4Frame.F;
-    if sfReference in Sym^.Flags then
+    if IsIR4RefParam(Sym) then
       Inc(IR4Frame.A)
     else
     begin
@@ -1168,7 +1207,7 @@ begin
 end;
 
 // TODO Do we really need this?
-function RegisterType(Name: String; Size: Integer): PSymbol;
+function RegisterType(const Name: String; Size: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1179,7 +1218,7 @@ begin
 end;
 
 // TODO Do we really need this?
-function NewEnumType(Name: String): PSymbol;
+function NewEnumType(const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1189,7 +1228,7 @@ begin
 end;
 
 // TODO Do we really need this?
-function NewConst(Name: String; DataType: PSymbol; Value: Integer): PSymbol;
+function NewConst(const Name: String; DataType: PSymbol; Value: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1204,7 +1243,7 @@ end;
  * Magic symbols are those that get their own parsing, usually because
  * they have a variable parameter list.
  *)
-function RegisterMagic(Kind: TSymbolClass; Name: String): PSymbol;
+function RegisterMagic(Kind: TSymbolClass; const Name: String): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1375,7 +1414,7 @@ begin
   RandomFunc := RegisterMagic(scFunc, 'Random');
 end;
 
-procedure NewAbsVar(Name: String; DataType: PSymbol; Tag: String);
+procedure NewAbsVar(const Name: String; DataType: PSymbol; const Tag: String);
 var
   Sym: PSymbol;
 begin
@@ -1384,7 +1423,7 @@ begin
   Sym^.Tag := Tag;
 end;
 
-function NewExt(Kind: TSymbolClass; Name: String; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+function NewExt(Kind: TSymbolClass; const Name: String; RetType: PSymbol; const Tag: String; LibMask: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1401,6 +1440,7 @@ begin
   if Sym^.Params = nil then
   begin
     New(Sym^.Params);
+    FillChar(Sym^.Params^, SizeOf(TParamList), 0);
     Sym^.Value := 0;
   end;
   Sym^.Params^.Types[Sym^.Value] := DataType;
@@ -1408,12 +1448,12 @@ begin
   Inc(Sym^.Value);
 end;
 
-function NewExt0(Kind: TSymbolClass; Name: String; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+function NewExt0(Kind: TSymbolClass; const Name: String; RetType: PSymbol; const Tag: String; LibMask: Integer): PSymbol;
 begin
   NewExt0 := NewExt(Kind, Name, RetType, Tag, LibMask);
 end;
 
-function NewExt1(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+function NewExt1(Kind: TSymbolClass; const Name: String; P1: PSymbol; R1: Boolean; RetType: PSymbol; const Tag: String; LibMask: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1422,7 +1462,7 @@ begin
   NewExt1 := Sym;
 end;
 
-function NewExt2(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+function NewExt2(Kind: TSymbolClass; const Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; RetType: PSymbol; const Tag: String; LibMask: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1432,7 +1472,7 @@ begin
   NewExt2 := Sym;
 end;
 
-function NewExt3(Kind: TSymbolClass; Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; P3: PSymbol; R3: Boolean; RetType: PSymbol; Tag: String; LibMask: Integer): PSymbol;
+function NewExt3(Kind: TSymbolClass; const Name: String; P1: PSymbol; R1: Boolean; P2: PSymbol; R2: Boolean; P3: PSymbol; R3: Boolean; RetType: PSymbol; const Tag: String; LibMask: Integer): PSymbol;
 var
   Sym: PSymbol;
 begin
@@ -1540,7 +1580,8 @@ begin
   NewExt0(scFunc, 'MemAvail', dtInteger, 'pas_memavail', IR4LibHeap);
   NewExt0(scFunc, 'MaxAvail', dtInteger, 'pas_maxavail', IR4LibHeap);
   NewExt0(scProc, 'DefragMem', nil, 'pas_noop', 0);
-  NewExt3(scProc, 'Move', nil, True, nil, True, dtInteger, False, nil, 'pas_move', 0);
+  Sym := NewExt3(scProc, 'Move', nil, True, nil, True, dtInteger, False, nil, 'pas_move', 0);
+  Sym^.Params^.IsConst[0] := True;
 
   NewExt1(scFunc, 'RandomInt', dtInteger, False, dtInteger, 'pas_random', 0);
   NewExt0(scFunc, 'RandomReal', dtReal, 'pas_random_f', 0);
@@ -1598,7 +1639,7 @@ end;
  * Searches for a conditional definition. Returns either the pointer, if
  * found, or nil otherwise.
  *)
-function FindDefine(S: String): PDefine;
+function FindDefine(const S: String): PDefine;
 var
   P: PDefine;
 begin
@@ -1616,7 +1657,7 @@ end;
  * Returns the value of a conditional definition, or False if that
  * definition does not exist.
  *)
-function GetDefine(S: String): Boolean;
+function GetDefine(const S: String): Boolean;
 var
   P: PDefine;
 begin
@@ -1630,17 +1671,18 @@ end;
 (**
  * Sets the value of the given conditional definition.
  *)
-procedure SetDefine(S: String; B: Boolean);
+procedure SetDefine(const S: String; B: Boolean);
 var
   P: PDefine;
+  UKey: String;
 begin
-  S := UpperStr(S);
+  UKey := UpperStr(S);
 
-  P := FindDefine(S);
+  P := FindDefine(UKey);
   if P = nil then
   begin
     New(P);
-    P^.Key := S;
+    P^.Key := UKey;
     P^.Value := B;
     P^.Next := Defines;
     Defines := P;
@@ -1897,14 +1939,15 @@ end;
  *
  * TODO Make this a binary search or use hashing.
  *)
-function LookupKeyword(Ident: String): TToken;
+function LookupKeyword(const Ident: String): TToken;
 var
   T: TToken;
+  Low: String;
 begin
-  Ident := LowerStr(Ident);
+  Low := LowerStr(Ident);
 
   for T := FirstKeyword to LastKeyword do
-    if TokenStr[T] = Ident then
+    if TokenStr[T] = Low then
     begin
       LookupKeyword := T;
       Exit;
@@ -2571,10 +2614,11 @@ begin
   ClearIR4Fixups;
 end;
 
-procedure IR4Out((* const *) S: String);
+procedure IR4Out(const S: String);
 var
   Chunk: PIR4Chunk;
   Fit: Integer;
+  Split: Boolean;
 begin
   if Length(S) = 0 then Exit;
   if not IR4Buffering then
@@ -2582,6 +2626,7 @@ begin
     Write(Target, S);
     Exit;
   end;
+  Split := False;
   if (IR4Tail <> nil) and (Length(IR4Tail^.Text) < 255) then
   begin
     Fit := 255 - Length(IR4Tail^.Text);
@@ -2591,10 +2636,13 @@ begin
       Exit;
     end;
     IR4Tail^.Text := IR4Tail^.Text + Copy(S, 1, Fit);
-    S := Copy(S, Fit + 1, 255);
+    Split := True;
   end;
   New(Chunk);
-  Chunk^.Text := S;
+  if Split then
+    Chunk^.Text := Copy(S, Fit + 1, 255)
+  else
+    Chunk^.Text := S;
   Chunk^.Next := nil;
   if IR4Tail <> nil then
     IR4Tail^.Next := Chunk
@@ -2603,7 +2651,7 @@ begin
   IR4Tail := Chunk;
 end;
 
-procedure IR4OutNoSplit((* const *) S: String);
+procedure IR4OutNoSplit(const S: String);
 var
   Chunk: PIR4Chunk;
 begin
@@ -2628,7 +2676,7 @@ begin
   IR4Tail := Chunk;
 end;
 
-procedure IR4OutLn((* const *) S: String);
+procedure IR4OutLn(const S: String);
 begin
   IR4Out(S);
   IR4Out(#10);
@@ -2727,7 +2775,7 @@ begin
   AllocIR4Temp := AllocIR4TempTuple(Size, 0, 0, 0);
 end;
 
-procedure EmitRaw(Tag, Instruction, Comment: String);
+procedure EmitRaw(const Tag, Instruction, Comment: String);
 begin
   if (Tag = '') and (Instruction = '') and (Comment <> '') then
   begin
@@ -2824,7 +2872,7 @@ begin
   //WriteLn(Target, '; ', S);
 end;
 
-procedure EmitInclude(S: String);
+procedure EmitInclude(const S: String);
 begin
   if LowerStr(Copy(S, Length(S) - 3, 4)) = '.ir4' then
     EmitI('require "' + S + '"')
@@ -2865,7 +2913,7 @@ end;
 (**
  * Emits the file header.
  *)
-procedure EmitHeader(Home: String; SrcFile: String);
+procedure EmitHeader(const Home: String; const SrcFile: String);
 begin
   SetDefine('PASTA', True);
   SetDefine('SYS_IR4', True);
@@ -2890,7 +2938,7 @@ end;
  * Called once after each overlay (with the value of the list pointer immediately
  * before the overlay) and once at the end of the whole program (with nil).
  *)
-function EncodeIR4Str((* const *) S: String): String;
+function EncodeIR4Str(const S: String): String;
 var
   T: String;
   I: Integer;
@@ -3009,7 +3057,7 @@ begin
       Params[I]^.IrI := IR4Frame.I;
       Params[I]^.IrA := IR4Frame.A;
       Params[I]^.IrF := IR4Frame.F;
-      if sfReference in Params[I]^.Flags then
+      if IsIR4RefParam(Params[I]) then
         Inc(IR4Frame.A)
       else
       begin
@@ -3061,9 +3109,11 @@ begin
   for I := ParamCount - 1 downto 0 do
   begin
     ParamIdx := ParamCount - 1 - I;
-    if Params[I]^.DataType = dtReal then
+    if IsIR4RefParam(Params[I]) then
+      Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :a'
+    else if Params[I]^.DataType = dtReal then
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :f'
-    else if (Params[I]^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType]) or (sfReference in Params[I]^.Flags) then
+    else if Params[I]^.DataType^.Kind in [scPointerType, scStringType, scSetType, scArrayType, scRecordType] then
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :a'
     else
       Sig := Sig + ' p' + IntToStr(ParamIdx) + ' :i';
@@ -3095,16 +3145,18 @@ begin
     LAddr := '_locals';
     if (Params[I]^.IrC <> 0) or (Params[I]^.IrI <> 0) or (Params[I]^.IrA <> 0) or (Params[I]^.IrF <> 0) then
       LAddr := '_locals ' + IR4TupleExprStr(Params[I]^.IrC, Params[I]^.IrI, Params[I]^.IrA, Params[I]^.IrF) + ' a+';
-    if (Params[I]^.DataType^.Kind = scStringType) and not (sfReference in Params[I]^.Flags) then
+    if IsIR4RefParam(Params[I]) then
+      EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' swap a!')
+    else if Params[I]^.DataType^.Kind = scStringType then
     begin
       IR4NeedLib(IR4LibStr);
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IntToStr(Params[I]^.DataType^.Value - 1) + ' pas_strcopy_clamp drop');
     end
-    else if (Params[I]^.DataType^.Kind = scSetType) and not (sfReference in Params[I]^.Flags) then
+    else if Params[I]^.DataType^.Kind = scSetType then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' 32 memcpy')
-    else if (Params[I]^.DataType^.Kind in [scArrayType, scRecordType]) and not (sfReference in Params[I]^.Flags) then
+    else if Params[I]^.DataType^.Kind in [scArrayType, scRecordType] then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' ' + IR4TupleExprStr(Params[I]^.DataType^.IrC, Params[I]^.DataType^.IrI, Params[I]^.DataType^.IrA, Params[I]^.DataType^.IrF) + ' memcpy')
-    else if (Params[I]^.DataType^.Kind = scPointerType) or (sfReference in Params[I]^.Flags) then
+    else if Params[I]^.DataType^.Kind = scPointerType then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' swap a!')
     else if Params[I]^.DataType = dtReal then
       EmitI(LAddr + ' p' + IntToStr(ParamIdx) + ' swap f!')
@@ -3240,7 +3292,7 @@ begin
       if (IrC <> 0) or (IrI <> 0) or (IrA <> 0) or (IrF <> 0) then
         EmitI(IR4TupleExprStr(IrC, IrI, IrA, IrF) + ' a+');
     end;
-    if sfReference in Flags then
+    if IsIR4RefParam(Sym) then
       EmitI('a@');
     if (WithC <> 0) or (WithI <> 0) or (WithA <> 0) or (WithF <> 0) then
       EmitI(IR4TupleExprStr(WithC, WithI, WithA, WithF) + ' a+')
@@ -3869,6 +3921,9 @@ function ParseExpression: PSymbol; forward;
  * - When Offset = -1 the address is already on the stack and Variable is
  *   unused.
  *)
+var
+  LastSelectorDeref: Boolean;
+
 function ParseSelectorChain(Variable, DataType: PSymbol; Offset: Integer): PSymbol;
 var
   Field: PSymbol;
@@ -3893,6 +3948,7 @@ var
   end;
 
 begin
+  LastSelectorDeref := False;
   IrOffC := 0; IrOffI := 0; IrOffA := 0; IrOffF := 0;
   while Scanner.Token in [toLBrack, toPeriod, toCaret] do
   begin
@@ -3968,6 +4024,7 @@ begin
       NextToken;
 
       EmitI('a@');
+      LastSelectorDeref := True;
 
       if DataType = dtPointer then
         DataType := dtUnknown
@@ -4023,6 +4080,8 @@ begin
     begin
       NextToken;
       T := ParseVariableAccess(Sym2);
+      if not Sym^.Params^.IsConst[I] and (sfConst in Sym2^.Flags) and not LastSelectorDeref then
+        Error('Cannot pass const parameter as var argument');
     end
     else
     begin
@@ -4079,7 +4138,7 @@ end;
  * access) or any pointer expression followed by at least one ^, so that e.g.
  * FillChar(GetDisplayFile^, ...) and FillChar(BytePtr(16384)^, ...) work.
  *)
-function ParseVariableRef: PSymbol;
+function ParseVariableRefEx(AllowConst: Boolean): PSymbol;
 var
   Sym: PSymbol;
   T: PSymbol;
@@ -4089,7 +4148,10 @@ begin
   if Sym^.Kind = scVar then
   begin
     NextToken;
-    ParseVariableRef := ParseVariableAccess(Sym);
+    T := ParseVariableAccess(Sym);
+    if not AllowConst and (sfConst in Sym^.Flags) and not LastSelectorDeref then
+      Error('Cannot modify const parameter "' + Sym^.Name + '"');
+    ParseVariableRefEx := T;
   end
   else
   begin
@@ -4099,8 +4161,13 @@ begin
     Expect(toCaret);
     NextToken;
     if T = dtPointer then T := dtUnknown else T := T^.DataType;
-    ParseVariableRef := ParseVariableChain(T);
+    ParseVariableRefEx := ParseVariableChain(T);
   end;
+end;
+
+function ParseVariableRef: PSymbol;
+begin
+  ParseVariableRef := ParseVariableRefEx(False);
 end;
 
 (**
@@ -4892,6 +4959,8 @@ begin
     Sym := LookupGlobalOrFail(Scanner.StrValue);
     NextToken;
     T := ParseVariableAccess(Sym);
+    if (sfConst in Sym^.Flags) and not LastSelectorDeref then
+      Error('Cannot modify const parameter "' + Sym^.Name + '"');
 
     IR4NeedLib(IR4LibHeap);
     EmitI(IR4TupleExprStr(T^.DataType^.IrC, T^.DataType^.IrI, T^.DataType^.IrA, T^.DataType^.IrF));
@@ -5041,7 +5110,7 @@ begin
     Expect(toComma);
     NextToken;
 
-    ParseVariableRef; (* Src or dest *)
+    ParseVariableRefEx(Proc = BlockWriteProc); (* Src or dest *)
 
     Expect(toComma);
     NextToken;
@@ -5610,6 +5679,9 @@ begin
   T := Sym^.DataType;
   while T^.Kind = scAliasType do T := T^.DataType;
 
+  if (sfConst in Sym^.Flags) and (Scanner.Token = toBecomes) then
+    Error('Cannot assign to const parameter "' + Sym^.Name + '"');
+
   if (Scanner.Token = toBecomes) and (IsSimpleGlobalScalar(Sym) or IsSimpleLocalScalar(Sym)) then
   begin
     T := Sym^.DataType;
@@ -5706,6 +5778,8 @@ begin
   else
   begin
     T := ParseVariableAccess(Sym);
+    if (sfConst in Sym^.Flags) and not LastSelectorDeref then
+      Error('Cannot assign to const parameter "' + Sym^.Name + '"');
 
     Expect(toBecomes);
     NextToken;
@@ -5761,6 +5835,8 @@ begin
     FieldRef^.WithA := Field^.IrA;
     FieldRef^.WithF := Field^.IrF;
     Include(FieldRef^.Flags, sfReference);
+    if (sfConst in Sym^.Flags) and not LastSelectorDeref then
+      Include(FieldRef^.Flags, sfConst);
     FieldRef^.Level := Level;
     Field := Field^.Prev;
   end;
@@ -6062,6 +6138,7 @@ begin
 
     Sym := LookupGlobalOrFail(Scanner.StrValue);
     if Sym^.Kind <> scVar then Error('Identifier "' + Scanner.StrValue + '" not a var.');
+    if sfConst in Sym^.Flags then Error('Cannot assign to const parameter "' + Sym^.Name + '"');
 
     (* Like Turbo Pascal 3, we compute the number of iterations up front, in
        16 bit and from the untruncated start value. The loop then counts down
@@ -7099,7 +7176,7 @@ end;
  * single type reference. Whether these are "var" parameters or not is being
  * passed as a parameter.
  *)
-procedure ParseParamList(IsRef: Boolean);
+procedure ParseParamList(IsRef, IsConst: Boolean);
 var
   Old: PSymbol;
   DataType: PSymbol;
@@ -7108,14 +7185,18 @@ begin
   ParseVar;
   if IsRef then
     Include(SymbolTable^.Flags, sfReference);
+  if IsConst then
+    Include(SymbolTable^.Flags, sfConst);
   while Scanner.Token = toComma do
   begin
     NextToken; ParseVar;
     if IsRef then
       Include(SymbolTable^.Flags, sfReference);
+    if IsConst then
+      Include(SymbolTable^.Flags, sfConst);
   end;
 
-  if not IsRef or (Scanner.Token = toColon) then
+  if not (IsRef or IsConst) or (Scanner.Token = toColon) then
   begin
     Expect(toColon);
     NextToken;
@@ -7167,7 +7248,7 @@ begin
   S := 'fwd ' + ProcSym^.Tag + ' (';
   for I := 0 to ProcSym^.Value - 1 do
   begin
-    if ProcSym^.Params^.IsRef[I] then
+    if ProcSym^.Params^.IsRef[I] or (ProcSym^.Params^.Types[I] = nil) then
       S := S + ' p' + IntToStr(I) + ' :a'
     else if ProcSym^.Params^.Types[I] = dtReal then
       S := S + ' p' + IntToStr(I) + ' :f'
@@ -7201,7 +7282,7 @@ var
   NewSym, ResVar, FwdSym, P: PSymbol;
   Token: TToken;
   S: String;
-  IsRef: Boolean;
+  IsRef, IsConst: Boolean;
 begin
   Token := Scanner.Token;
   NextToken; Expect(toIdent);
@@ -7270,25 +7351,37 @@ begin
       NextToken;
 
       IsRef := False;
+      IsConst := False;
       if Scanner.Token = toVar then
       begin
         IsRef := True;
         NextToken;
+      end
+      else if Scanner.Token = toConst then
+      begin
+        IsConst := True;
+        NextToken;
       end;
 
-      ParseParamList(IsRef);
+      ParseParamList(IsRef, IsConst);
       while Scanner.Token = toSemicolon do
       begin
         NextToken;
 
         IsRef := False;
+        IsConst := False;
         if Scanner.Token = toVar then
         begin
           IsRef := True;
           NextToken;
+        end
+        else if Scanner.Token = toConst then
+        begin
+          IsConst := True;
+          NextToken;
         end;
 
-        ParseParamList(IsRef); (* ParamGroup *)
+        ParseParamList(IsRef, IsConst); (* ParamGroup *)
       end;
       Expect(toRParen);
       NextToken;
