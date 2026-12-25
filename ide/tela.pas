@@ -54,7 +54,7 @@ end;
 
 function MaxFrameH: Integer;
 begin
-  MaxFrameH := (ScrH - 26) div 2;
+  MaxFrameH := (ScrH - 16) div 2;
 end;
 
 function PreviewPixelCol(Col: Integer): Integer;
@@ -594,31 +594,31 @@ var
 begin
   ScrW := GetMaxX + 1;
   ScrH := GetMaxY + 1;
-  MaxGridH := ScrH - 26;
-  MaxGridW := ScrW - 120;
+  MaxGridH := ScrH - 16;
+  MaxGridW := ScrW - 108;
   CellW := MaxGridW div FrameW;
   CellH := MaxGridH div FrameH;
   if CellW < CellH then CellSize := CellW else CellSize := CellH;
   if CellSize > 16 then CellSize := 16;
   if CellSize < 2 then CellSize := 2;
 
-  GridX := 8;
+  GridX := 2;
   if MaxGridW > FrameW * CellSize then
-    GridX := 8 + (MaxGridW - FrameW * CellSize) div 2;
-  GridY := 8;
+    GridX := 2 + (MaxGridW - FrameW * CellSize) div 2;
+  GridY := 2;
   if MaxGridH > FrameH * CellSize then
-    GridY := 8 + (MaxGridH - FrameH * CellSize) div 2;
+    GridY := 2 + (MaxGridH - FrameH * CellSize) div 2;
   RightX := ((ScrW - 104) div 8) * 8;
 
   PalX := RightX;
   PalCell := 12;
-  PalY := 8;
+  PalY := 2;
   ShowPreview := (FrameW <= 32) and (FrameH <= 32);
   PrevX := RightX + 56;
-  PrevY := 8;
-  StatusY := 64;
+  PrevY := 2;
+  StatusY := 56;
   BtnX := RightX;
-  BtnY := 80;
+  BtnY := 68;
 end;
 
 procedure DrawGridCell(X, Y: Integer);
@@ -793,11 +793,11 @@ begin
   DrawButtonOpt(BtnX + 58, BtnY, 18, '+', 0, True, NumFrames < MaxFrames);
   DrawButtonOpt(BtnX + 78, BtnY, 18, '-', 0, True, Multi);
 
-  DrawButtonOpt(BtnX, BtnY + 22, 96, 'Color', 1, False, PalDepth > 0);
-  DrawButtonOpt(BtnX, BtnY + 38, 96, 'Transparent', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 54, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
-  DrawButtonOpt(BtnX, BtnY + 76, 96, 'Save', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 92, 96, 'Quit', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 18, 96, 'Color', 1, False, PalDepth > 0);
+  DrawButtonOpt(BtnX, BtnY + 34, 96, 'Transparent', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 50, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
+  DrawButtonOpt(BtnX, BtnY + 68, 96, 'Save', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 84, 96, 'Quit', 1, False, True);
 end;
 
 procedure DrawFrameLabel;
@@ -815,10 +815,10 @@ procedure DrawBottomBar;
 var
   Title: String;
 begin
-  FillBox(0, ScrH - 16, ScrW, 14, UiBg);
+  FillBox(0, ScrH - 10, ScrW, 10, UiBg);
   SetColor(UiFg);
   if StatusMsg <> '' then
-    OutTextXY(0, ScrH - 16, StatusMsg)
+    OutTextXY(0, ScrH - 10, StatusMsg)
   else
   begin
     if FileName = '' then
@@ -826,8 +826,8 @@ begin
     else
       Title := FileName;
     if Dirty then Title := Title + '*';
-    OutTextXY(0, ScrH - 16, 'File: ' + Title);
-    Line(0, ScrH - 8, 6, ScrH - 8);
+    OutTextXY(0, ScrH - 10, 'File: ' + Title);
+    Line(0, ScrH - 2, 6, ScrH - 2);
   end;
 end;
 
@@ -944,9 +944,9 @@ begin
   begin
     if NeedDraw then
     begin
-      FillBox(0, ScrH - 16, ScrW, 14, UiBg);
+      FillBox(0, ScrH - 10, ScrW, 10, UiBg);
       SetColor(UiFg);
-      OutTextXY(0, ScrH - 16, Prompt + Buf + '_');
+      OutTextXY(0, ScrH - 10, Prompt + Buf + '_');
       NeedDraw := False;
     end;
     if not KeyPressed then
@@ -1138,9 +1138,9 @@ var
 begin
   if Dirty then
   begin
-    FillBox(0, ScrH - 16, ScrW, 14, UiBg);
+    FillBox(0, ScrH - 10, ScrW, 10, UiBg);
     SetColor(UiFg);
-    OutTextXY(0, ScrH - 16, 'Discard unsaved changes (y/n)?');
+    OutTextXY(0, ScrH - 10, 'Discard unsaved changes (y/n)?');
     while not KeyPressed do Delay(15);
     Ch := ReadKey;
     if (Ch = 'y') or (Ch = 'Y') then
@@ -1275,7 +1275,7 @@ begin
   EditingColor := True;
   DrawCursorBox(False);
   DrawPalette;
-  FillBox(BtnX - 2, BtnY - 2, 98, 106, UiBg);
+  FillBox(BtnX - 2, BtnY - 2, 98, 98, UiBg);
   DrawColorPanel;
 end;
 
@@ -1286,7 +1286,7 @@ begin
   PalFocus := False;
   DrawCursorBox(True);
   DrawPalette;
-  FillBox(BtnX - 2, BtnY - 2, 98, 106, UiBg);
+  FillBox(BtnX - 2, BtnY - 2, 98, 98, UiBg);
   DrawButtons;
 end;
 
@@ -1426,7 +1426,7 @@ begin
   end
   else if Clicked and InBox(MX, MY, PrevX, PrevY, 36, 36) then
     SetBgColor(CurColor)
-  else if Clicked and (MY >= ScrH - 16) and (MY < ScrH - 4) then
+  else if Clicked and (MY >= ScrH - 11) and (MY < ScrH) then
     DoSave(True)
   else if Clicked and EditingColor then
   begin
@@ -1462,15 +1462,15 @@ begin
     AddFrame
   else if Clicked and InBox(MX, MY, BtnX + 78, BtnY - 2, 18, 12) then
     DeleteFrame
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 20, 98, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 16, 98, 12) then
     StartEditColor
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 36, 98, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 32, 98, 12) then
     ToggleTransp
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 52, 98, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 48, 98, 12) then
     DoResize
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 74, 98, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 66, 98, 12) then
     DoSave(False)
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 90, 98, 12) then
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 82, 98, 12) then
     DoQuit;
 end;
 
