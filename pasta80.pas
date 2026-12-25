@@ -2041,6 +2041,10 @@ var
    *)
   TokenLine, TokenColumn: Integer;
 
+  KwHead: array[0..63] of Byte;
+  KwNext: array[0..43] of Byte;
+  KwInitDone: Boolean;
+
 (**
  * Returns True if the given character is a valid Pascal identifier head.
  *)
@@ -2087,10 +2091,29 @@ end;
  *
  * TODO Make this a binary search or use hashing.
  *)
+procedure InitKeywordHash;
+var
+  T: TToken;
+  Idx, H: Byte;
+begin
+  if KwInitDone then Exit;
+  FillChar(KwHead, SizeOf(KwHead), 0);
+  FillChar(KwNext, SizeOf(KwNext), 0);
+  for T := FirstKeyword to LastKeyword do
+  begin
+    Idx := Ord(T) - Ord(FirstKeyword);
+    H := CalcSymHash(TokenStr[T]);
+    KwNext[Idx] := KwHead[H];
+    KwHead[H] := Idx + 1;
+  end;
+  KwInitDone := True;
+end;
+
 function LookupKeyword(const Ident: String): TToken;
 var
-  Low: String[15];
-  I, L, Lo, Hi, Mid: Integer;
+  L, I, H: Integer;
+  Idx: Byte;
+  T: TToken;
   Ch: Char;
 begin
   L := Length(Ident);
@@ -2099,28 +2122,34 @@ begin
     LookupKeyword := toIdent;
     Exit;
   end;
-  SetLength(Low, L);
+  H := L;
   for I := 1 to L do
   begin
     Ch := Ident[I];
-    if (Ch >= 'A') and (Ch <= 'Z') then
-      Ch := Chr(Ord(Ch) + 32);
-    Low[I] := Ch;
+    if (Ch >= 'a') and (Ch <= 'z') then Ch := Chr(Ord(Ch) - 32);
+    H := (((H shl 1) or (H shr 5)) xor Ord(Ch)) and 63;
   end;
-  Lo := Ord(FirstKeyword);
-  Hi := Ord(LastKeyword);
-  while Lo <= Hi do
+  Idx := KwHead[H];
+  while Idx <> 0 do
   begin
-    Mid := (Lo + Hi) shr 1;
-    if TokenStr[TToken(Mid)] = Low then
+    T := TToken(Ord(FirstKeyword) + Idx - 1);
+    if Length(TokenStr[T]) = L then
     begin
-      LookupKeyword := TToken(Mid);
-      Exit;
-    end
-    else if TokenStr[TToken(Mid)] < Low then
-      Lo := Mid + 1
-    else
-      Hi := Mid - 1;
+      I := L;
+      while I > 0 do
+      begin
+        Ch := Ident[I];
+        if (Ch >= 'A') and (Ch <= 'Z') then Ch := Chr(Ord(Ch) + 32);
+        if Ch <> TokenStr[T][I] then Break;
+        Dec(I);
+      end;
+      if I = 0 then
+      begin
+        LookupKeyword := T;
+        Exit;
+      end;
+    end;
+    Idx := KwNext[Idx - 1];
   end;
 
   LookupKeyword := toIdent;
@@ -8084,6 +8113,7 @@ begin
   while SymbolTable <> nil do
     FreeAndNilSymbol(SymbolTable);
   FillChar(SymBuckets, SizeOf(SymBuckets), 0);
+  InitKeywordHash;
 
   C := #0;
 
