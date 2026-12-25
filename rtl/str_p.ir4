@@ -75,15 +75,27 @@ end
 
 fn pas_strcopy_clamp ( dst :a src :a cap :i -> :a )
   src u8@ -> var len :i
-  len cap > if cap -> len then
-  len 0 < if 0 -> len then
-  len dst i8!
-  dst 1 a+ src 1 a+ len memcpy
+  len cap <= if
+    len 0 = if
+      0 dst i8!
+    else
+      dst src len 1 + memcpy
+    then
+    dst return
+  then
+  cap 0 < if 0 -> cap then
+  cap dst i8!
+  cap 0 > if dst 1 a+ src 1 a+ cap memcpy then
   dst
 end
 
 fn pas_strcopy ( dst :a src :a )
-  dst src 255 pas_strcopy_clamp drop
+  src u8@ -> var len :i
+  len 0 = if
+    0 dst i8!
+  else
+    dst src len 1 + memcpy
+  then
 end
 
 fn pas_streq ( a :a b :a -> :i )

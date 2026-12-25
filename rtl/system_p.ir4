@@ -54,12 +54,23 @@ fn pas_set_excl ( s :a e :i -> :a )
 end
 
 fn pas_set_range ( s :a lo :i hi :i -> :a )
-  begin
-    lo hi <=
-  while
-    s lo pas_set_incl drop
-    1 +-> lo
-  repeat
+  lo 0 < if 0 -> lo then
+  hi 255 > if 255 -> hi then
+  lo hi > if s return then
+  lo 3 >> -> var blo :i
+  hi 3 >> -> var bhi :i
+  $FF lo 7 and << 255 and -> var lomask :i
+  255 7 hi 7 and - >> -> var himask :i
+  s blo a+ -> var p :a
+  blo bhi = if
+    p u8@ lomask himask and or p i8!
+    s return
+  then
+  p u8@ lomask or p i8!
+  bhi blo - 1 - -> var mid :i
+  mid 0 > if p 1 a+ mid 255 memfill then
+  s bhi a+ -> p
+  p u8@ himask or p i8!
   s
 end
 
@@ -69,34 +80,73 @@ fn pas_set_in ( e :i s :a -> :i )
 end
 
 fn pas_set_add ( a :a b :a dst :a -> :a )
-  0 -> var i :i
-  begin
-    i 32 <
-  while
-    a i a+ u8@ b i a+ u8@ or dst i a+ i8!
-    1 +-> i
+  dst -> var p :a
+  a a>i b a>i or p a>i or 3 and 0 = if
+    8 -> var n :i
+    begin n 0 > while
+      a i32@ b i32@ i32or p i32!
+      4 +-> a
+      4 +-> b
+      4 +-> p
+      -1 +-> n
+    repeat
+    dst return
+  then
+  32 -> var m :i
+  begin m 0 > while
+    a u8@ b u8@ or p i8!
+    1 +-> a
+    1 +-> b
+    1 +-> p
+    -1 +-> m
   repeat
   dst
 end
 
 fn pas_set_sub ( a :a b :a dst :a -> :a )
-  0 -> var i :i
-  begin
-    i 32 <
-  while
-    a i a+ u8@ b i a+ u8@ invert and dst i a+ i8!
-    1 +-> i
+  dst -> var p :a
+  a a>i b a>i or p a>i or 3 and 0 = if
+    8 -> var n :i
+    begin n 0 > while
+      a i32@ b i32@ i32invert i32and p i32!
+      4 +-> a
+      4 +-> b
+      4 +-> p
+      -1 +-> n
+    repeat
+    dst return
+  then
+  32 -> var m :i
+  begin m 0 > while
+    a u8@ b u8@ invert and p i8!
+    1 +-> a
+    1 +-> b
+    1 +-> p
+    -1 +-> m
   repeat
   dst
 end
 
 fn pas_set_mul ( a :a b :a dst :a -> :a )
-  0 -> var i :i
-  begin
-    i 32 <
-  while
-    a i a+ u8@ b i a+ u8@ and dst i a+ i8!
-    1 +-> i
+  dst -> var p :a
+  a a>i b a>i or p a>i or 3 and 0 = if
+    8 -> var n :i
+    begin n 0 > while
+      a i32@ b i32@ i32and p i32!
+      4 +-> a
+      4 +-> b
+      4 +-> p
+      -1 +-> n
+    repeat
+    dst return
+  then
+  32 -> var m :i
+  begin m 0 > while
+    a u8@ b u8@ and p i8!
+    1 +-> a
+    1 +-> b
+    1 +-> p
+    -1 +-> m
   repeat
   dst
 end
@@ -106,12 +156,22 @@ fn pas_set_eq ( a :a b :a -> :i )
 end
 
 fn pas_set_leq ( a :a b :a -> :i )
-  0 -> var i :i
-  begin
-    i 32 <
-  while
-    a i a+ u8@ b i a+ u8@ invert and 0 <> if 0 return then
-    1 +-> i
+  a a>i b a>i or 3 and 0 = if
+    8 -> var n :i
+    begin n 0 > while
+      a i32@ b i32@ i32invert i32and 0 i>i32 i32<> if 0 return then
+      4 +-> a
+      4 +-> b
+      -1 +-> n
+    repeat
+    1 return
+  then
+  32 -> var m :i
+  begin m 0 > while
+    a u8@ b u8@ invert and 0 <> if 0 return then
+    1 +-> a
+    1 +-> b
+    -1 +-> m
   repeat
   1
 end
