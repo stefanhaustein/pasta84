@@ -252,7 +252,6 @@ var
   AllOk, MissingAny: Boolean;
 begin
   WriteLn;
-  Write(#12);
   WriteLn('======================================');
   WriteLn('Results of PASTA/80 version 1.00 tests');
   WriteLn('======================================');
