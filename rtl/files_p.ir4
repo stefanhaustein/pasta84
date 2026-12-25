@@ -204,7 +204,7 @@ fn pas_block_eof ( f :a -> :i )
   f @ fspos -> var pos :i32
   f @ fssize -> var sz :i32
   pos 0 i>i32 i32< sz 0 i>i32 i32< or if 1 return then
-  pos sz i32< 0 = 1 and
+  pos sz i32< 0 =
 end
 
 fn pas_block_read ( f :a buf :a cnt :i actual :a )
@@ -354,12 +354,12 @@ fn pas_text_next ( f :a -> :i )
 end
 
 fn pas_text_eof ( f :a -> :i )
-  f pas_text_peek 0 < 1 and
+  f pas_text_peek 0 <
 end
 
 fn pas_text_eoln ( f :a -> :i )
   f pas_text_peek -> var c :i
-  c 0 < c 10 = c 13 = or or 1 and
+  c 0 < c 10 = c 13 = or or
 end
 
 fn pas_text_seekeoln ( f :a -> :i )
@@ -391,38 +391,95 @@ fn pas_text_readc ( f :a dst :a )
 end
 
 fn pas_text_reads ( f :a dst :a cap :i )
+  __lasterror u8@ 0 <> f 16 a+ u8@ 0 <> or if 0 dst i8! return then
+  f 8 a+ @ 1 <> if 1 __lasterror i8! 1 f 16 a+ i8! 0 dst i8! return then
   0 -> var len :i
-  var c :i
-  begin
-    -1
-  while
-    f pas_text_next -> c
-    c 0 < if len dst i8! return then
-    c 10 = if len dst i8! return then
+  f 17 a+ u8@ 0 <> if
+    f 18 a+ u8@ -> var c :i
+    0 f 17 a+ i8!
+    c 10 = if 0 dst i8! return then
     c 13 = if
       f pas_text_peek 10 = if f pas_text_next drop then
+      0 dst i8!
+      return
+    then
+    cap 0 > if
+      c dst 1 a+ i8!
+      1 -> len
+    then
+  then
+  var st :i
+  var n :i
+  cap len - -> var rem :i
+  rem 0 > if
+    f @ dst len 1 + a+ rem 10 fsreaduntil -> st -> n
+    st 0 < if
+      1 __lasterror i8!
+      1 f 16 a+ i8!
       len dst i8!
       return
     then
-    len cap < if
-      1 +-> len
-      c dst len a+ i8!
+    len n + -> len
+  else
+    fs_more -> st
+  then
+  st fs_more = if
+    var drain :bytes 32
+    1 -> var first :i
+    begin st fs_more = while
+      f @ drain 32 10 fsreaduntil -> st -> n
+      st 0 < if
+        1 __lasterror i8!
+        1 f 16 a+ i8!
+        len dst i8!
+        return
+      then
+      first if
+        0 -> first
+        st fs_ok = n 0 = and len 0 > and if
+          dst len a+ u8@ 13 = if len 1 - -> len then
+        then
+      then
+    repeat
+  else st fs_ok = if
+    len 0 > if
+      dst len a+ u8@ 13 = if len 1 - -> len then
     then
-  repeat
+  then then
+  st fs_eof = if 1 f 16 a+ i8! then
+  fsgranularity 1 > if
+    0 -> var i :i
+    begin i len < while
+      dst i 1 + a+ u8@ 26 = if
+        i -> len
+        1 f 16 a+ i8!
+      else
+        1 +-> i
+      then
+    repeat
+  then
+  len dst i8!
 end
 
 fn pas_text_skipeoln ( f :a )
-  var c :i
-  begin
-    -1
-  while
-    f pas_text_next -> c
-    c 0 < c 10 = or if return then
+  __lasterror u8@ 0 <> f 16 a+ u8@ 0 <> or if return then
+  f 8 a+ @ 1 <> if 1 __lasterror i8! 1 f 16 a+ i8! return then
+  f 17 a+ u8@ 0 <> if
+    f 18 a+ u8@ -> var c :i
+    0 f 17 a+ i8!
+    c 10 = if return then
     c 13 = if
       f pas_text_peek 10 = if f pas_text_next drop then
       return
     then
+  then
+  var drain :bytes 32
+  fs_more -> var st :i
+  begin st fs_more = while
+    f @ drain 32 10 fsreaduntil -> st drop
   repeat
+  st 0 < if 1 __lasterror i8! 1 f 16 a+ i8! return then
+  st fs_eof = if 1 f 16 a+ i8! then
 end
 
 fn pas_text_token ( f :a -> :i )
