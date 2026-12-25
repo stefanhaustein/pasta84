@@ -17,7 +17,7 @@ SUITES = [
     ("core", 1572),
     ("heap", 26),
     ("files", 194),
-    ("more", 49),
+    ("more", 61),
     ("params", 6),
     ("sound", 4),
     ("overlays", 32),

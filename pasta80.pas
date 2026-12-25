@@ -742,11 +742,21 @@ type
     Next: PStringLiteral;
   end;
 
+  TSetBits = array[0..31] of Byte;
+  PSetLiteral = ^TSetLiteral;
+  TSetLiteral = record
+    Tag: TLblStr;
+    Bits: TSetBits;
+    Emitted: Boolean;
+    Next: PSetLiteral;
+  end;
+
 var
   (**
    * The head of our list.
    *)
   Strings: PStringLiteral;
+  SetLiterals: PSetLiteral;
 
 (**
  * Adds a string to the list and returns a label under which it is accessible
@@ -784,6 +794,51 @@ begin
   begin
     Tmp := Strings;
     Strings := Tmp^.Next;
+    Dispose(Tmp);
+  end;
+end;
+
+function AddSetConst(const Bits: TSetBits): String;
+var
+  Temp: PSetLiteral;
+  I: Integer;
+  Same: Boolean;
+begin
+  Temp := SetLiterals;
+  while Temp <> nil do
+  begin
+    Same := True;
+    for I := 0 to 31 do
+      if Temp^.Bits[I] <> Bits[I] then
+      begin
+        Same := False;
+        Break;
+      end;
+    if Same then
+    begin
+      AddSetConst := Temp^.Tag;
+      Exit;
+    end;
+    Temp := Temp^.Next;
+  end;
+
+  New(Temp);
+  Temp^.Tag := GetLabel('set');
+  Temp^.Bits := Bits;
+  Temp^.Emitted := False;
+  Temp^.Next := SetLiterals;
+  SetLiterals := Temp;
+  AddSetConst := Temp^.Tag;
+end;
+
+procedure ClearSets;
+var
+  Tmp: PSetLiteral;
+begin
+  while SetLiterals <> nil do
+  begin
+    Tmp := SetLiterals;
+    SetLiterals := Tmp^.Next;
     Dispose(Tmp);
   end;
 end;
@@ -839,10 +894,13 @@ type
     IndexType: PSymbol;                 // Index type of arrays
     Low, High: Integer;                 // Values of a range or an array index
     Prev, Next: PSymbol;                // Previous and next in linked list
+    HashNext, OwnerScope: PSymbol;      // Symbol hash chain and owning scope
     Flags: TSymbolFlags;                // Boolean properties, see above
     SavedParams: PSymbol;               // Original parameters, forward-case only
     IrC, IrI, IrA, IrF: Integer;
     IrPromoted: Byte;
+    NameHash: Byte;
+    InHash: Boolean;
     WithC, WithI, WithA, WithF: Integer;
     LibMask: Integer;
   end;
@@ -871,6 +929,7 @@ var
    * usually start from here.
    *)
   SymbolTable: PSymbol;
+  SymBuckets: array[0..63] of PSymbol;
 
   (**
    * The most recent scope marker.
@@ -920,11 +979,61 @@ var
  * reachable through the main symbol table list (record field lists, saved
  * forward-declaration parameters), recursively applying the same logic.
  *)
+function CalcSymHash(const S: String): Byte;
+var
+  I, H: Integer;
+  Ch: Char;
+begin
+  H := Length(S);
+  for I := 1 to Length(S) do
+  begin
+    Ch := S[I];
+    if (Ch >= 'a') and (Ch <= 'z') then Ch := Chr(Ord(Ch) - 32);
+    H := (((H shl 1) or (H shr 5)) xor Ord(Ch)) and 63;
+  end;
+  CalcSymHash := H;
+end;
+
+procedure SymHashPush(Sym: PSymbol);
+var
+  H: Byte;
+begin
+  if (Length(Sym^.Name) = 0) or Sym^.InHash then Exit;
+  H := CalcSymHash(Sym^.Name);
+  Sym^.NameHash := H;
+  Sym^.OwnerScope := CurrentScope;
+  Sym^.HashNext := SymBuckets[H];
+  SymBuckets[H] := Sym;
+  Sym^.InHash := True;
+end;
+
+procedure SymHashPop(Sym: PSymbol);
+var
+  Prev: PSymbol;
+  H: Byte;
+begin
+  if not Sym^.InHash then Exit;
+  H := Sym^.NameHash;
+  if SymBuckets[H] = Sym then
+    SymBuckets[H] := Sym^.HashNext
+  else
+  begin
+    Prev := SymBuckets[H];
+    while (Prev <> nil) and (Prev^.HashNext <> Sym) do
+      Prev := Prev^.HashNext;
+    if Prev <> nil then
+      Prev^.HashNext := Sym^.HashNext;
+  end;
+  Sym^.HashNext := nil;
+  Sym^.InHash := False;
+end;
+
 procedure FreeAndNilSymbol(var Sym: PSymbol);
 var
   Tmp: PSymbol;
 begin
   Tmp := Sym^.Prev;
+  SymHashPop(Sym);
 
   if Sym^.Kind = scRecordType then
     while Sym^.DataType <> nil do
@@ -1020,11 +1129,48 @@ function Lookup(const Name: string; Start, Stop: PSymbol): PSymbol;
 var
   Sym: PSymbol;
   UName: TSymStr;
-  L, I: Integer;
-  C: Char;
+  L, I, H: Integer;
+  Ch: Char;
 begin
-  UName := UpperStr(Name);
-  L := Length(UName);
+  L := Length(Name);
+  if L > 47 then L := 47;
+  SetLength(UName, L);
+  H := L;
+  for I := 1 to L do
+  begin
+    Ch := Name[I];
+    if (Ch >= 'a') and (Ch <= 'z') then Ch := Chr(Ord(Ch) - 32);
+    UName[I] := Ch;
+    H := (((H shl 1) or (H shr 5)) xor Ord(Ch)) and 63;
+  end;
+
+  if (Start = SymbolTable) and ((Stop = nil) or (Stop = CurrentScope)) then
+  begin
+    Sym := SymBuckets[H];
+    while (Sym <> nil) and ((Stop = nil) or (Sym^.OwnerScope = CurrentScope)) do
+    begin
+      if Length(Sym^.Name) = L then
+      begin
+        I := L;
+        while I > 0 do
+        begin
+          Ch := Sym^.Name[I];
+          if (Ch >= 'a') and (Ch <= 'z') then Ch := Chr(Ord(Ch) - 32);
+          if Ch <> UName[I] then Break;
+          Dec(I);
+        end;
+        if I = 0 then
+        begin
+          Lookup := Sym;
+          Exit;
+        end;
+      end;
+      Sym := Sym^.HashNext;
+    end;
+    Lookup := nil;
+    Exit;
+  end;
+
   Sym := Start;
   while Sym <> Stop do
   begin
@@ -1033,9 +1179,9 @@ begin
       I := L;
       while I > 0 do
       begin
-        C := Sym^.Name[I];
-        if (C >= 'a') and (C <= 'z') then C := Chr(Ord(C) - 32);
-        if C <> UName[I] then Break;
+        Ch := Sym^.Name[I];
+        if (Ch >= 'a') and (Ch <= 'z') then Ch := Chr(Ord(Ch) - 32);
+        if Ch <> UName[I] then Break;
         Dec(I);
       end;
       if I = 0 then
@@ -1173,6 +1319,8 @@ begin
 
   SymbolTable^.Next := Sym;
   SymbolTable := Sym;
+  if Length(Name) > 0 then
+    SymHashPush(Sym);
 
   CreateSymbol := Sym;
 end;
@@ -1941,17 +2089,39 @@ end;
  *)
 function LookupKeyword(const Ident: String): TToken;
 var
-  T: TToken;
-  Low: String;
+  Low: String[15];
+  I, L, Lo, Hi, Mid: Integer;
+  Ch: Char;
 begin
-  Low := LowerStr(Ident);
-
-  for T := FirstKeyword to LastKeyword do
-    if TokenStr[T] = Low then
+  L := Length(Ident);
+  if (L < 2) or (L > 9) then
+  begin
+    LookupKeyword := toIdent;
+    Exit;
+  end;
+  SetLength(Low, L);
+  for I := 1 to L do
+  begin
+    Ch := Ident[I];
+    if (Ch >= 'A') and (Ch <= 'Z') then
+      Ch := Chr(Ord(Ch) + 32);
+    Low[I] := Ch;
+  end;
+  Lo := Ord(FirstKeyword);
+  Hi := Ord(LastKeyword);
+  while Lo <= Hi do
+  begin
+    Mid := (Lo + Hi) shr 1;
+    if TokenStr[TToken(Mid)] = Low then
     begin
-      LookupKeyword := T;
+      LookupKeyword := TToken(Mid);
       Exit;
-    end;
+    end
+    else if TokenStr[TToken(Mid)] < Low then
+      Lo := Mid + 1
+    else
+      Hi := Mid - 1;
+  end;
 
   LookupKeyword := toIdent;
 end;
@@ -2629,13 +2799,16 @@ begin
   Split := False;
   if (IR4Tail <> nil) and (Length(IR4Tail^.Text) < 255) then
   begin
-    Fit := 255 - Length(IR4Tail^.Text);
-    if Fit >= Length(S) then
+    with IR4Tail^ do
     begin
-      IR4Tail^.Text := IR4Tail^.Text + S;
-      Exit;
+      Fit := 255 - Length(Text);
+      if Fit >= Length(S) then
+      begin
+        Text := Text + S;
+        Exit;
+      end;
+      Text := Text + Copy(S, 1, Fit);
     end;
-    IR4Tail^.Text := IR4Tail^.Text + Copy(S, 1, Fit);
     Split := True;
   end;
   New(Chunk);
@@ -2663,7 +2836,8 @@ begin
   end;
   if (IR4Tail <> nil) and (255 - Length(IR4Tail^.Text) >= Length(S)) then
   begin
-    IR4Tail^.Text := IR4Tail^.Text + S;
+    with IR4Tail^ do
+      Text := Text + S;
     Exit;
   end;
   New(Chunk);
@@ -2775,29 +2949,44 @@ begin
   AllocIR4Temp := AllocIR4TempTuple(Size, 0, 0, 0);
 end;
 
+function IsIR4BlockLine(const S: String): Boolean;
+var
+  L: Integer;
+begin
+  L := Length(S);
+  if L < 3 then begin IsIR4BlockLine := False; Exit; end;
+  case S[1] of
+    'f': IsIR4BlockLine := ((L >= 3) and (S[2] = 'n') and (S[3] = ' ')) or
+                           ((L >= 4) and (S[2] = 'w') and (S[3] = 'd') and (S[4] = ' '));
+    'v': IsIR4BlockLine := (L >= 4) and (S[2] = 'a') and (S[3] = 'r') and (S[4] = ' ');
+    'd': IsIR4BlockLine := (L >= 5) and (S[2] = 'a') and (S[3] = 't') and (S[4] = 'a') and (S[5] = ' ');
+    'c': IsIR4BlockLine := (L >= 6) and (S[2] = 'o') and (S[3] = 'n') and (S[4] = 's') and (S[5] = 't') and (S[6] = ' ');
+    'r': IsIR4BlockLine := (L >= 8) and (S[2] = 'e') and (S[3] = 'q') and (S[4] = 'u') and (S[5] = 'i') and (S[6] = 'r') and (S[7] = 'e') and (S[8] = ' ');
+    'i': IsIR4BlockLine := (L = 4) and (S[2] = 'n') and (S[3] = 'i') and (S[4] = 't');
+    'e': IsIR4BlockLine := (L = 3) and (S[2] = 'n') and (S[3] = 'd');
+  else
+    IsIR4BlockLine := False;
+  end;
+end;
+
 procedure EmitRaw(const Tag, Instruction, Comment: String);
 begin
   if (Tag = '') and (Instruction = '') and (Comment <> '') then
   begin
     if IR4LineOpen then begin IR4OutLn(''); IR4LineOpen := False; end;
-    IR4OutLn('\ ' + Comment);
+    IR4Out('\ ');
+    IR4OutLn(Comment);
     Exit;
   end;
   if Tag <> '' then
   begin
     if IR4LineOpen then begin IR4OutLn(''); IR4LineOpen := False; end;
-    IR4OutLn(':: ' + Tag);
+    IR4Out(':: ');
+    IR4OutLn(Tag);
   end;
   if Instruction <> '' then
   begin
-    if (Copy(Instruction, 1, 3) = 'fn ') or
-       (Copy(Instruction, 1, 4) = 'fwd ') or
-       (Copy(Instruction, 1, 4) = 'var ') or
-       (Copy(Instruction, 1, 5) = 'data ') or
-       (Copy(Instruction, 1, 6) = 'const ') or
-       (Copy(Instruction, 1, 8) = 'require ') or
-       (Instruction = 'init') or
-       (Instruction = 'end') then
+    if IsIR4BlockLine(Instruction) then
     begin
       if IR4LineOpen then begin IR4OutLn(''); IR4LineOpen := False; end;
       IR4OutLn(Instruction);
@@ -2806,14 +2995,19 @@ begin
     begin
       if not IR4LineOpen then
       begin
-        IR4Out('  ' + Instruction);
+        IR4Out('  ');
+        IR4Out(Instruction);
         IR4LineOpen := True;
       end
       else
-        IR4Out(' ' + Instruction);
+      begin
+        IR4Out(' ');
+        IR4Out(Instruction);
+      end;
       if Comment <> '' then
       begin
-        IR4OutLn(' \ ' + Comment);
+        IR4Out(' \ ');
+        IR4OutLn(Comment);
         IR4LineOpen := False;
       end;
     end;
@@ -2987,6 +3181,29 @@ begin
     Temp := Strings^.Next;
     Dispose(Strings);
     Strings := Temp;
+  end;
+end;
+
+procedure EmitSets;
+var
+  Temp: PSetLiteral;
+  I: Integer;
+  S: String;
+begin
+  Temp := SetLiterals;
+  while Temp <> nil do
+  begin
+    if not Temp^.Emitted then
+    begin
+      EmitI('data ' + Temp^.Tag);
+      S := '$"';
+      for I := 0 to 31 do S := S + IntToHex(Temp^.Bits[I], 2);
+      S := S + '"';
+      EmitI(S);
+      EmitI('end');
+      Temp^.Emitted := True;
+    end;
+    Temp := Temp^.Next;
   end;
 end;
 
@@ -3237,6 +3454,7 @@ begin
   end;
   IR4Buffering := False;
   EmitStrings(nil);
+  EmitSets;
   EmitPendingIR4Libs;
   IR4OutLn(IR4FnSig);
   if (IR4MaxFrame.C <> 0) or (IR4MaxFrame.I <> 0) or (IR4MaxFrame.A <> 0) or (IR4MaxFrame.F <> 0) then
@@ -5271,37 +5489,203 @@ end;
  *
  * TODO Can we detect the constant case and generate the bits at compile-time?
  *)
+function ParseFactor: PSymbol; forward;
+function ParseTerm: PSymbol; forward;
+
+function FinishScalarExpr(T: PSymbol): PSymbol;
+var
+  Op: TToken;
+begin
+  if T^.Kind = scSubrangeType then T := T^.DataType;
+  if (T = dtInteger) or (T = dtByte) then
+  begin
+    while Scanner.Token in [toMul, toDiv, toDivKW, toMod, toAnd, toShl, toShr] do
+    begin
+      Op := Scanner.Token;
+      NextToken;
+      if Op = toDiv then T := TypeCheck(dtReal, T, tcExpr);
+      T := TypeCheck(T, ParseFactor, tcExpr);
+      if T = dtReal then EmitFloatOp(Op) else EmitBinOp(Op, T);
+    end;
+    while Scanner.Token in [toAdd, toSub, toOr, toXor] do
+    begin
+      Op := Scanner.Token;
+      NextToken;
+      T := TypeCheck(T, ParseTerm, tcExpr);
+      if T = dtReal then EmitFloatOp(Op) else EmitBinOp(Op, T);
+    end;
+  end;
+  FinishScalarExpr := T;
+end;
+
+function TryPeekConstScalar(var Val: Integer; var AType: PSymbol): Boolean;
+var
+  CoSym: PSymbol;
+begin
+  if Scanner.Token = toNumber then
+  begin
+    AType := dtInteger;
+    Val := Scanner.NumValue;
+    TryPeekConstScalar := True;
+  end
+  else if (Scanner.Token = toString) and (Length(Scanner.StrValue) = 1) then
+  begin
+    AType := dtChar;
+    Val := Ord(Scanner.StrValue[1]);
+    TryPeekConstScalar := True;
+  end
+  else if Scanner.Token = toIdent then
+  begin
+    CoSym := Lookup(Scanner.StrValue, SymbolTable, nil);
+    if (CoSym <> nil) and (CoSym^.Kind = scConst) and IsOrdinal(CoSym^.DataType) then
+    begin
+      AType := CoSym^.DataType;
+      Val := CoSym^.Value;
+      TryPeekConstScalar := True;
+    end
+    else
+      TryPeekConstScalar := False;
+  end
+  else
+    TryPeekConstScalar := False;
+end;
+
 function ParseSet: PSymbol;
 var
-  Sym, AType, BType: PSymbol;
-begin
-  EmitI(AllocIR4Temp(32) + ' pas_set_empty');
+  Sym, AType, BType, T1, T2: PSymbol;
+  Bits: TSetBits;
+  HasDyn, HasConstBits: Boolean;
+  I, V1, V2, Lo, Hi: Integer;
 
+  procedure EnsureDynBuf;
+  begin
+    if not HasDyn then
+    begin
+      HasDyn := True;
+      if HasConstBits then
+        EmitI(AllocIR4Temp(32) + ' dup ' + AddSetConst(Bits) + ' 32 memcpy')
+      else
+        EmitI(AllocIR4Temp(32) + ' pas_set_empty');
+    end;
+  end;
+
+begin
+  FillChar(Bits, SizeOf(Bits), 0);
+  HasDyn := False;
+  HasConstBits := False;
   AType := nil;
+
   while Scanner.Token <> toRBrack do
   begin
-    BType := CheckElement(AType, CheckScalar(ParseExpression));
-    //if (First < 0) or (First > 255) or (Last < 0) or (Last > 255) then
-    //  Error('Value out of range');
-    //if (Last < First) then
-    //  Error('Invalid range');
-
-    if Scanner.Token = toRange then
+    if TryPeekConstScalar(V1, T1) then
     begin
       NextToken;
-      CheckElement(BType, CheckScalar(ParseExpression));
-
-      EmitI('pas_set_range');
+      if Scanner.Token in [toComma, toRBrack] then
+      begin
+        BType := CheckElement(AType, CheckScalar(T1));
+        AType := BType;
+        if not HasDyn then
+        begin
+          if (V1 >= 0) and (V1 <= 255) then
+          begin
+            Bits[V1 shr 3] := Bits[V1 shr 3] or (1 shl (V1 and 7));
+            HasConstBits := True;
+          end;
+        end
+        else
+        begin
+          EmitLiteral(V1);
+          EmitI('pas_set_incl');
+        end;
+      end
+      else if Scanner.Token = toRange then
+      begin
+        NextToken;
+        if TryPeekConstScalar(V2, T2) then
+        begin
+          NextToken;
+          if Scanner.Token in [toComma, toRBrack] then
+          begin
+            BType := CheckElement(AType, CheckScalar(T1));
+            CheckElement(BType, CheckScalar(T2));
+            AType := BType;
+            if not HasDyn then
+            begin
+              Lo := V1;
+              Hi := V2;
+              if Lo < 0 then Lo := 0;
+              if Hi > 255 then Hi := 255;
+              if Lo <= Hi then
+              begin
+                for I := Lo to Hi do
+                  Bits[I shr 3] := Bits[I shr 3] or (1 shl (I and 7));
+                HasConstBits := True;
+              end;
+            end
+            else
+            begin
+              EmitLiteral(V1);
+              EmitLiteral(V2);
+              EmitI('pas_set_range');
+            end;
+          end
+          else
+          begin
+            EnsureDynBuf;
+            BType := CheckElement(AType, CheckScalar(T1));
+            AType := BType;
+            EmitLiteral(V1);
+            EmitLiteral(V2);
+            CheckElement(BType, CheckScalar(FinishScalarExpr(T2)));
+            EmitI('pas_set_range');
+          end;
+        end
+        else
+        begin
+          EnsureDynBuf;
+          BType := CheckElement(AType, CheckScalar(T1));
+          AType := BType;
+          EmitLiteral(V1);
+          CheckElement(BType, CheckScalar(ParseExpression));
+          EmitI('pas_set_range');
+        end;
+      end
+      else
+      begin
+        EnsureDynBuf;
+        EmitLiteral(V1);
+        BType := CheckElement(AType, CheckScalar(FinishScalarExpr(T1)));
+        AType := BType;
+        if Scanner.Token = toRange then
+        begin
+          NextToken;
+          CheckElement(BType, CheckScalar(ParseExpression));
+          EmitI('pas_set_range');
+        end
+        else
+          EmitI('pas_set_incl');
+      end;
     end
     else
     begin
-      EmitI('pas_set_incl');
+      EnsureDynBuf;
+      BType := CheckElement(AType, CheckScalar(ParseExpression));
+      AType := BType;
+      if Scanner.Token = toRange then
+      begin
+        NextToken;
+        CheckElement(BType, CheckScalar(ParseExpression));
+        EmitI('pas_set_range');
+      end
+      else
+        EmitI('pas_set_incl');
     end;
-
-    AType := BType;
 
     if Scanner.Token = toComma then NextToken;
   end;
+
+  if not HasDyn then
+    EmitI(AddSetConst(Bits));
 
   Sym := CreateSymbol(scSetType, '');
   Sym^.Value := 32;
@@ -5315,7 +5699,7 @@ end;
  * factor can be a constant, a variable, a function call or a literal number,
  * string, set or pointer. We also handle unary operators on this level.
  *)
-function ParseFactor: PSymbol;
+function ParseFactor;
 var
   Sym: PSymbol; T: PSymbol;
   Op: TToken;
@@ -5469,7 +5853,7 @@ end;
  * Parses a term, which can be a factor or any number of factors connected by
  * multiplicative, dividing or bitshifting operators.
  *)
-function ParseTerm: PSymbol;
+function ParseTerm;
 var
   Op: TToken;
   T: PSymbol;
@@ -5825,6 +6209,7 @@ begin
   begin
     FieldRef := CreateSymbol(scVar, '');
     FieldRef^.Name := Field^.Name;
+    SymHashPush(FieldRef);
     FieldRef^.DataType := Field^.DataType;
     FieldRef^.IrC := Slot.C;
     FieldRef^.IrI := Slot.I;
@@ -7313,6 +7698,11 @@ begin
       SymbolTable^.Next := P;
       SymbolTable := FwdSym^.SavedParams;
       FwdSym^.SavedParams := nil;
+      while P <> nil do
+      begin
+        SymHashPush(P);
+        P := P^.Next;
+      end;
     end;
 
     NextToken;
@@ -7457,6 +7847,12 @@ begin
       end
       else
       begin
+        P := SymbolTable;
+        while P <> NewSym^.Next do
+        begin
+          SymHashPop(P);
+          P := P^.Prev;
+        end;
         NewSym^.SavedParams := SymbolTable;
         NewSym^.Next^.Next^.Prev := nil;
         NewSym^.Next^.Next := nil;
@@ -7533,7 +7929,11 @@ begin
           P := CreateSymbol(scAliasType, Name);
           P^.DataType := T;
         end
-        else T^.Name := Name;
+        else
+        begin
+          T^.Name := Name;
+          SymHashPush(T);
+        end;
 
         Expect(toSemicolon);
         NextToken;
@@ -7654,6 +8054,7 @@ begin
   Expect(toPeriod);
   ShowStatus('Finalizing...');
   EmitStrings(nil);
+  EmitSets;
 
   CloseScope(False);
   CloseScope(False);
@@ -7682,6 +8083,7 @@ begin
   // trigger "unresolved forward" errors.
   while SymbolTable <> nil do
     FreeAndNilSymbol(SymbolTable);
+  FillChar(SymBuckets, SizeOf(SymBuckets), 0);
 
   C := #0;
 
@@ -7691,6 +8093,7 @@ begin
   LastBuiltIn := nil;
 
   ClearStrings;
+  ClearSets;
   ClearDefines;
 
   Source := nil;
