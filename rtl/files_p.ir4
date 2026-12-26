@@ -133,8 +133,8 @@ end
 fn pas_block_open ( f :a omode :i fmode :i -> :i )
   __lasterror u8@ 0 <> if 0 return then
   f 8 a+ @ 0 <> f @ 0 >= and if f @ fsclose drop then
-  f 32 a+ omode fsopen0 -> var fd :i
-  fd 0 < if
+  f 32 a+ omode fsopen0 -> var st :i -> var fd :i
+  st 0 < if
     1 __lasterror i8!
     -1 f !
     0 f 8 a+ !
@@ -201,9 +201,9 @@ end
 
 fn pas_block_eof ( f :a -> :i )
   f 8 a+ @ 0 = f @ 0 < or if 1 return then
-  f @ fspos -> var pos :i32
-  f @ fssize -> var sz :i32
-  pos 0 i>i32 i32< sz 0 i>i32 i32< or if 1 return then
+  f @ fspos -> var st1 :i -> var pos :i32
+  f @ fssize -> var st2 :i -> var sz :i32
+  st1 0 < st2 0 < or if 1 return then
   pos sz i32< 0 =
 end
 
@@ -224,13 +224,13 @@ fn pas_block_read ( f :a buf :a cnt :i actual :a )
     0 __lasterror i8!
     return
   then
-  f @ buf req fsread -> var got :i
-  got 0 < if
+  f @ buf req fsread -> var st :i -> var got :i
+  st 0 < if
     1 __lasterror i8!
     actual 0 i>a a<> if 0 actual ! then
     return
   then
-  got req < if 1 f 16 a+ i8! then
+  st fs_eof = got req < or if 1 f 16 a+ i8! then
   f 24 a+ @ -> var rsz :i
   got rsz + 1 - rsz u/ -> var recs :i
   recs rsz * -> var padded :i
@@ -260,14 +260,12 @@ fn pas_block_write ( f :a buf :a cnt :i actual :a )
     0 __lasterror i8!
     return
   then
-  f @ buf req fswrite -> var put :i
-  put 0 < if
+  f @ buf req fswrite -> var st :i -> var put :i
+  actual 0 i>a a<> if put f 24 a+ @ u/ actual ! then
+  st 0 < put req < or if
     1 __lasterror i8!
-    actual 0 i>a a<> if 0 actual ! then
     return
   then
-  put req < if 1 __lasterror i8! then
-  actual 0 i>a a<> if put f 24 a+ @ u/ actual ! then
   0 __lasterror i8!
 end
 
@@ -289,8 +287,8 @@ end
 fn pas_block_pos ( f :a -> :i )
   __lasterror u8@ 0 <> if 0 return then
   f 8 a+ @ 0 = f @ 0 < or if 1 __lasterror i8! 0 return then
-  f @ fspos -> var pos :i32
-  pos 0 i>i32 i32< if 1 __lasterror i8! 0 return then
+  f @ fspos -> var st :i -> var pos :i32
+  st 0 < if 1 __lasterror i8! 0 return then
   0 __lasterror i8!
   pos f 24 a+ @ i>i32 u32/ i32>i
 end
@@ -298,8 +296,8 @@ end
 fn pas_block_size ( f :a -> :i )
   __lasterror u8@ 0 <> if 0 return then
   f 8 a+ @ 0 = f @ 0 < or if 1 __lasterror i8! 0 return then
-  f @ fssize -> var sz :i32
-  sz 0 i>i32 i32< if 1 __lasterror i8! 0 return then
+  f @ fssize -> var st :i -> var sz :i32
+  st 0 < if 1 __lasterror i8! 0 return then
   0 __lasterror i8!
   sz 0 i>i32 i32= if 0 return then
   f 24 a+ @ i>i32 -> var rsz :i32
@@ -337,8 +335,13 @@ fn pas_text_peek ( f :a -> :i )
   f 16 a+ u8@ 0 <> if -1 return then
   f 17 a+ u8@ 0 <> if f 18 a+ u8@ return then
   f 8 a+ @ 1 <> if 1 __lasterror i8! 1 f 16 a+ i8! -1 return then
-  f @ fsgetc -> var c :i
-  c 0 < c 26 = or if
+  f @ fsgetc -> var st :i -> var c :i
+  st 0 < if
+    1 __lasterror i8!
+    1 f 16 a+ i8!
+    -1 return
+  then
+  st fs_eof = c 26 = or if
     1 f 16 a+ i8!
     -1 return
   then
@@ -531,7 +534,8 @@ fn pas_text_writes ( f :a s :a )
   f 8 a+ @ 2 <> if 1 __lasterror i8! return then
   s u8@ -> var len :i
   len 0 = if 0 __lasterror i8! return then
-  f @ s 1 a+ len fswrite len <> if 1 __lasterror i8! return then
+  f @ s 1 a+ len fswrite -> var st :i -> var put :i
+  st 0 < put len <> or if 1 __lasterror i8! return then
   0 __lasterror i8!
 end
 

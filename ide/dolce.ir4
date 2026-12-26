@@ -110,9 +110,9 @@ fn res_record ( rc :i dsec :i )
 end
 
 fn write_res ( )
-  res_path fsmode_write fsopen0 -> var fd :i
-  fd 0 >= if
-    fd res_buf res_len fswrite drop
+  res_path fsmode_write fsopen0 -> var st :i -> var fd :i
+  st 0 = if
+    fd res_buf res_len fswrite drop drop
     fd fsclose drop
   then
 end
@@ -179,12 +179,12 @@ end
 
 fn run_chain_loop ( )
   begin
-    chain_path fsmode_read fsopen0 -> var fd :i
-    fd 0 < if return then
-    fd chn_buf 511 fsread -> var n :i
+    chain_path fsmode_read fsopen0 -> var st :i -> var fd :i
+    st 0 < if return then
+    fd chn_buf 511 fsread -> var rst :i -> var n :i
     fd fsclose drop
     chain_path fsdelete0 drop
-    n 0 <= if return then
+    rst 0 < n 0 <= or if return then
     0 chn_buf n a+ i8!
 
     0 -> res_len
