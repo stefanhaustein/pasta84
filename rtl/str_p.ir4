@@ -318,8 +318,8 @@ fn pas_str_float_exp ( x :f w :i dst :a cap :i )
     x fnegate -> x
   then
   x 0.0 f<> if
-    begin x 100000000.0 f< 0 = while x 100000000.0 f/ -> x 8 +-> exp repeat
-    begin x 10.0 f< 0 = while x 10.0 f/ -> x 1 +-> exp repeat
+    begin x 100000000.0 f>= while x 100000000.0 f/ -> x 8 +-> exp repeat
+    begin x 10.0 f>= while x 10.0 f/ -> x 1 +-> exp repeat
     begin x 0.0000001 f< exp -38 > and while x 100000000.0 f* -> x -8 +-> exp repeat
     begin x 1.0 f< exp -45 > and while x 10.0 f* -> x -1 +-> exp repeat
   then
@@ -330,7 +330,7 @@ fn pas_str_float_exp ( x :f w :i dst :a cap :i )
   1 -> var k :i
   begin k nd < while rnd 10.0 f/ -> rnd 1 +-> k repeat
   x rnd f+ -> x
-  x 10.0 f< 0 = if x 10.0 f/ -> x 1 +-> exp then
+  x 10.0 f>= if x 10.0 f/ -> x 1 +-> exp then
   0 -> var bi :i
   neg if 45 else 32 then buf bi a+ i8!
   1 +-> bi
@@ -386,7 +386,7 @@ fn pas_str_float_fix ( x :f w :i d :i dst :a cap :i )
     1 -> ilen
   else
     begin
-      ip 1.0 f< 0 = ilen 23 < and
+      ip 1.0 f>= ilen 23 < and
     while
       ip 10.0 f/ fint -> var nip :f
       ip nip 10.0 f* f- f>i -> var dig :i

@@ -204,7 +204,7 @@ fn pas_block_eof ( f :a -> :i )
   f @ fspos -> var st1 :i -> var pos :i32
   f @ fssize -> var st2 :i -> var sz :i32
   st1 0 < st2 0 < or if 1 return then
-  pos sz i32< 0 =
+  pos sz i32>=
 end
 
 fn pas_block_read ( f :a buf :a cnt :i actual :a )

@@ -3650,8 +3650,8 @@ begin
     toNeq: EmitI('a<>');
     toLt:  EmitI('a<');
     toGt:  EmitI('a>');
-    toLeq: EmitI('a> 0 =');
-    toGeq: EmitI('a< 0 =');
+    toLeq: EmitI('a<=');
+    toGeq: EmitI('a>=');
   end;
 end;
 
@@ -3706,8 +3706,8 @@ begin
     toNeq: EmitI('f<>');
     toLt:  EmitI('f<');
     toGt:  EmitI('f>');
-    toLeq: EmitI('f> 0 =');
-    toGeq: EmitI('f< 0 =');
+    toLeq: EmitI('f<=');
+    toGeq: EmitI('f>=');
   else
     Error(TokenStr[Op] + ' not allowed for Real');
   end;
