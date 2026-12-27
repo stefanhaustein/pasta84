@@ -179,11 +179,15 @@ fn pas_pos ( sub :a s :a -> :i )
   s u8@ -> var ls :i
   lsub 0 = lsub ls > or if 0 return then
   ls lsub - 1 + -> var lim :i
+  sub 1 a+ u8@ -> var c0 :i
   1 -> var i :i
   begin
     i lim <=
   while
-    sub 1 a+ s i a+ lsub memcmp 0 = if i return then
+    s i a+ u8@ c0 = if
+      lsub 1 = if i return then
+      sub 2 a+ s i 1 + a+ lsub 1 - memcmp 0 = if i return then
+    then
     1 +-> i
   repeat
   0
@@ -242,8 +246,8 @@ fn pas_str_int_w ( n :i w :i dst :a cap :i )
     begin
       u 0 <>
     while
-      u 10 umod 48 + digits dlen a+ i8!
-      u 10 u/ -> u
+      u 10 u/mod -> u
+      48 + digits dlen a+ i8!
       1 +-> dlen
     repeat
   then
