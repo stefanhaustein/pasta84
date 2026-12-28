@@ -6,7 +6,7 @@ type
     SystemTargetZ80, SystemTargetEz80, SystemTarget6502, SystemTarget65816,
     SystemTargetArm64, SystemTargetRv32, SystemTargetM68k, SystemTargetBc,
     SystemTargetBc32, SystemTargetCpm, SystemTargetZx81, SystemTargetSpectrum,
-    SystemTargetZxNext, SystemTargetAgon, SystemTargetSim65, SystemTargetSim65816,
+    SystemTargetZxNext, SystemTargetAgon, SystemTargetSim65,
     SystemTargetX16GS, SystemTargetC64, SystemTargetX16, SystemTargetVirt,
     SystemTargetWeb, SystemTargetAmiga, SystemTargetAtari
   );

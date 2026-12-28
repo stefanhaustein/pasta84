@@ -48,7 +48,7 @@ begin
   Suites[1].Name := 'core';     Suites[1].Exp := 1572;
   Suites[2].Name := 'heap';     Suites[2].Exp := 26;
   Suites[3].Name := 'files';    Suites[3].Exp := 194;
-  Suites[4].Name := 'more';     Suites[4].Exp := 49;
+  Suites[4].Name := 'more';     Suites[4].Exp := 61;
   Suites[5].Name := 'params';   Suites[5].Exp := 6;
   Suites[6].Name := 'sound';    Suites[6].Exp := 4;
   Suites[7].Name := 'overlays'; Suites[7].Exp := 32;

@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,7 +28,7 @@ PARAMS_ARGS = ("TIC", "TAC", "TOE")
 AGON_DEBUG_BP = "0x000d5f"  # Agon MOS warm-boot / return-to-MOS address
 EXPECTED_WIDTH_FAILS = {
     (t, s)
-    for t in ("agon", "amiga", "arm64", "virt", "web")
+    for t in ("agon", "amiga", "arm64", "atari", "virt", "web")
     for s in ("core", "more", "params")
 }
 # (fast_timeout_s, realtime_timeout_s)
@@ -37,6 +38,9 @@ TIMEOUTS = {
     ("amiga", "files"): (180, 600),
     ("amiga", "more"): (90, 300),
     ("amiga", "*"): (20, 90),
+    ("atari", "core"): (60, 240),
+    ("atari", "files"): (60, 180),
+    ("atari", "*"): (20, 90),
     ("x16gs", "*"): (60, 300),
     ("x16gs", "one"): (20, 90),
     ("x16", "*"): (10, 60),
@@ -44,6 +48,9 @@ TIMEOUTS = {
     ("c64", "files"): (60, 600),
     ("c64", "more"): (30, 300),
     ("c64", "*"): (15, 90),
+    ("spectrum", "*"): (30, 120),
+    ("zxnext", "core"): (60, 180),
+    ("zxnext", "*"): (30, 90),
     ("zx81", "more"): (20, 300),
     ("zx81", "heap"): (12, 180),
     ("zx81", "overlays"): (12, 180),
@@ -58,7 +65,10 @@ def get_timeout(target, suite, realtime=False):
     pair = TIMEOUTS.get((target, suite)) or TIMEOUTS.get((target, "*"), (30, 60))
     return pair[1] if realtime else pair[0]
 
-ALL_TARGETS = ["agon", "amiga", "arm64", "c64", "cpm", "virt", "web", "x16", "x16gs", "zx81"]
+ALL_TARGETS = [
+    "agon", "amiga", "arm64", "atari", "c64", "cpm",
+    "spectrum", "virt", "web", "x16", "x16gs", "zx81", "zxnext",
+]
 
 TARGET_INFO = {
     "agon": {
@@ -76,6 +86,11 @@ TARGET_INFO = {
         "arch": "AArch64 JIT (64-bit int, 64-bit addr)",
         "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
     },
+    "atari": {
+        "label": "Atari",
+        "arch": "m68k TOS (32-bit int, 32-bit addr, TT030)",
+        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+    },
     "c64": {
         "label": "C64",
         "arch": "6502 (16-bit int, 16-bit addr)",
@@ -85,6 +100,11 @@ TARGET_INFO = {
         "label": "CP/M",
         "arch": "Z80 (16-bit int, 16-bit addr, overlays)",
         "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+    },
+    "spectrum": {
+        "label": "Spectrum",
+        "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
+        "suites": {"heap", "more", "sound", "overlays"},
     },
     "virt": {
         "label": "RV32",
@@ -110,6 +130,11 @@ TARGET_INFO = {
         "label": "ZX81",
         "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
         "suites": {"heap", "more", "sound", "overlays"},
+    },
+    "zxnext": {
+        "label": "ZX Next",
+        "arch": "Z80N (16-bit int, 24-bit addr, banked .nex)",
+        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
     },
 }
 
@@ -156,10 +181,18 @@ def find_agon_emu():
 
 
 def find_zesarux():
-    cand = os.environ.get("ZESARUX_EMU") or "/Applications/zesarux.app/Contents/MacOS/zesarux"
-    if os.path.isfile(cand) and os.access(cand, os.X_OK):
-        return cand
-    return shutil.which("zesarux")
+    candidates = [
+        os.environ.get("ZESARUX_EMU"),
+        shutil.which("zesarux"),
+        os.path.expanduser("~/src/zesarux/src/zesarux"),
+        os.path.expanduser("~/src/zesarux/zesarux"),
+        os.path.expanduser("~/opt/zesarux/zesarux"),
+        "/Applications/zesarux.app/Contents/MacOS/zesarux",
+    ]
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
 
 
 def target_available(root, target):
@@ -175,13 +208,15 @@ def target_available(root, target):
         return (emu is not None), "fab-agon-emulator not found"
     if target == "amiga":
         return (shutil.which("fs-uae") is not None), "fs-uae not found"
+    if target == "atari":
+        return (shutil.which("hatari") is not None), "hatari not found"
     if target == "cpm":
         return (shutil.which("tnylpo") is not None), "tnylpo not found"
     if target == "virt":
         return (shutil.which("qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
     if target == "web":
         return (find_js_runner() is not None), "node / jsc not found"
-    if target == "zx81":
+    if target in ("spectrum", "zx81", "zxnext"):
         return (find_zesarux() is not None), "zesarux not found"
     return False, "unknown target"
 
@@ -225,7 +260,7 @@ def compile_pas_to_ir4(root, suite, workdir):
         )
     env = os.environ.copy()
     env["HOME"] = workdir
-    res = subprocess.run([p80, dst_pas], env=env, capture_output=True)
+    res = subprocess.run([p80, f"{suite}.pas"], cwd=workdir, env=env, capture_output=True)
     if res.returncode != 0:
         return None
     return os.path.join(workdir, f"{suite}.i4g")
@@ -535,7 +570,7 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
     results = {}
 
     for suite in suites_to_run:
-        p_path = os.path.join(workdir, f"{suite}.p")
+        p_path = os.path.abspath(os.path.join(workdir, f"{suite}.p"))
         if not build_suite(root, suite, workdir, "zx81", p_path):
             results[suite] = (None, None)
             continue
@@ -559,6 +594,7 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
             cmd[7:7] = ["--emulatorspeed", "1000"]
         proc = subprocess.Popen(
             cmd,
+            cwd=os.path.dirname(os.path.abspath(emu)),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -697,13 +733,337 @@ def run_amiga(root, suites_to_run, workdir, realtime=False):
     return results
 
 
+def _alloc_free_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def _zrcp_cmd(sock, command):
+    if command:
+        sock.sendall((command + "\n").encode("ascii"))
+    buf = bytearray()
+    while True:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if buf.endswith(b"command> "):
+            break
+    out = buf.decode("latin1", errors="replace")
+    return out[:-9] if out.endswith("command> ") else out
+
+
+def zesarux_poll_zrcp(cmd, read_screen, sentinel_re, timeout, init_fn=None):
+    port = _alloc_free_port()
+    full_cmd = cmd + ["--enable-remoteprotocol", "--remoteprotocol-port", str(port)]
+    proc = subprocess.Popen(
+        full_cmd,
+        cwd=os.path.dirname(os.path.abspath(cmd[0])),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    sock = None
+    seen_lines = []
+    seen_set = set()
+    last_screen = ""
+    try:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < min(8.0, timeout):
+            if proc.poll() is not None:
+                return ""
+            try:
+                sock = socket.create_connection(("127.0.0.1", port), timeout=1.0)
+                break
+            except OSError:
+                time.sleep(0.05)
+        if sock is None:
+            return ""
+        sock.settimeout(2.0)
+        _zrcp_cmd(sock, "")
+        state = init_fn(sock) if init_fn else None
+        while time.monotonic() - t0 < timeout:
+            if proc.poll() is not None:
+                break
+            try:
+                scr = read_screen(sock, state)
+            except (OSError, ValueError):
+                break
+            if scr:
+                last_screen = scr
+                raw_lines = scr.splitlines()
+                for idx, ln in enumerate(raw_lines):
+                    s = ln.strip()
+                    if s.startswith("---") and s not in seen_set:
+                        seen_set.add(s)
+                        seen_lines.append(s)
+                    elif "Assertion failed" in s:
+                        j = idx + 1
+                        while j < len(raw_lines) and not re.search(r"line\s+\d+", s) and j <= idx + 4:
+                            nxt = raw_lines[j].strip()
+                            if not nxt:
+                                break
+                            s += nxt
+                            j += 1
+                        if s not in seen_set:
+                            seen_set.add(s)
+                            seen_lines.append(s)
+                if re.search(sentinel_re, scr):
+                    break
+            time.sleep(0.03)
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    if seen_lines:
+        return "\n".join(seen_lines) + "\n" + last_screen
+    return last_screen
+
+
+def run_spectrum(root, suites_to_run, workdir, realtime=False):
+    emu = find_zesarux()
+    results = {}
+
+    def load_font(sock):
+        hex_font = _zrcp_cmd(sock, "read-memory 15616 768").strip()
+        raw = bytes.fromhex(hex_font)
+        glyphs = {}
+        for i in range(96):
+            g = raw[i * 8 : (i + 1) * 8]
+            ch = chr(32 + i)
+            glyphs[g] = ch
+            glyphs[bytes(b ^ 0xFF for b in g)] = ch
+        return glyphs
+
+    def read_spec_screen(sock, glyphs):
+        hex_scr = _zrcp_cmd(sock, "read-memory 16384 6144").strip()
+        if len(hex_scr) < 12288:
+            return ""
+        scr = bytes.fromhex(hex_scr[:12288])
+        lines = []
+        for row in range(24):
+            y0 = row * 8
+            row_chars = []
+            for col in range(32):
+                g = bytes(
+                    scr[
+                        (((y0 + dy) & 0xC0) << 5)
+                        | (((y0 + dy) & 7) << 8)
+                        | (((y0 + dy) & 0x38) << 2)
+                        | col
+                    ]
+                    for dy in range(8)
+                )
+                row_chars.append(glyphs.get(g, " "))
+            lines.append("".join(row_chars).rstrip())
+        return "\n".join(lines)
+
+    for suite in suites_to_run:
+        tap_path = os.path.abspath(os.path.join(workdir, f"{suite}.tap"))
+        if not build_suite(root, suite, workdir, "spectrum", tap_path):
+            results[suite] = (None, None)
+            continue
+        cmd = [
+            emu,
+            "--noconfigfile",
+            "--nosplash",
+            "--nowelcomemessage",
+            "--machine",
+            "48k",
+            "--vo",
+            "null",
+            "--ao",
+            "null",
+            "--quickexit",
+        ]
+        if not realtime:
+            cmd.extend(["--emulatorspeed", "1000"])
+        cmd.append(tap_path)
+        txt = zesarux_poll_zrcp(
+            cmd,
+            read_spec_screen,
+            r"Failed assertions:\s*\d+\n\*{10,}",
+            get_timeout("spectrum", suite, realtime),
+            init_fn=load_font,
+        )
+        results[suite] = parse_counts(txt)
+    return results
+
+
+def run_zxnext(root, suites_to_run, workdir, realtime=False):
+    emu = find_zesarux()
+    results = {}
+
+    def read_next_tilemap(sock, _state):
+        hex_tm = _zrcp_cmd(sock, "read-memory 16384 5120").strip()
+        if len(hex_tm) < 10240:
+            return ""
+        raw = bytes.fromhex(hex_tm[:10240])
+        lines = []
+        for row in range(32):
+            base = row * 160
+            row_chars = [
+                chr(raw[base + col * 2]) if 32 <= raw[base + col * 2] <= 126 else " "
+                for col in range(80)
+            ]
+            lines.append("".join(row_chars).rstrip())
+        return "\n".join(lines)
+
+    for suite in suites_to_run:
+        run_dir = os.path.abspath(os.path.join(workdir, f"zxnext_{suite}"))
+        os.makedirs(run_dir, exist_ok=True)
+        nex_path = os.path.join(run_dir, f"{suite}.nex")
+        if not build_suite(root, suite, workdir, "zxnext", nex_path):
+            results[suite] = (None, None)
+            continue
+        if suite == "params":
+            raw = bytearray(open(nex_path, "rb").read())
+            mb = 512 + 0x2000 + (0x7E1A - 0x6000)
+            payload = bytearray(b"IR4A\x04\x00") + "".join(
+                f"{a}\x00" for a in PARAMS_ARGS
+            ).encode("ascii")
+            if mb + 230 <= len(raw):
+                raw[mb : mb + 230] = payload.ljust(230, b"\x00")
+                with open(nex_path, "wb") as nf:
+                    nf.write(raw)
+        cmd = [
+            emu,
+            "--noconfigfile",
+            "--nosplash",
+            "--nowelcomemessage",
+            "--machine",
+            "tbblue",
+            "--allowturbotbbluerom",
+            "--tbblue-autoconfigure-sd-already-asked",
+            "--enable-divmmc-paging",
+            "--enable-esxdos-handler",
+            "--nex-no-automount-esxdos",
+            "--esxdos-root-dir",
+            run_dir,
+            "--vo",
+            "null",
+            "--ao",
+            "null",
+            "--quickexit",
+        ]
+        if not realtime:
+            cmd.extend(["--emulatorspeed", "1000"])
+        cmd.extend(["--snap", nex_path])
+        txt = zesarux_poll_zrcp(
+            cmd,
+            read_next_tilemap,
+            r"Failed assertions:\s*\d+\n\*{10,}",
+            get_timeout("zxnext", suite, realtime),
+        )
+        results[suite] = parse_counts(txt)
+    return results
+
+
+def run_atari(root, suites_to_run, workdir, realtime=False):
+    hatari_bin = shutil.which("hatari")
+    if not hatari_bin:
+        return {s: (None, None) for s in suites_to_run}
+    ir4c = os.path.join(root, "build", "ir4c")
+    results = {}
+
+    for suite in suites_to_run:
+        hd_dir = os.path.abspath(os.path.join(workdir, f"atari_hd_{suite}"))
+        os.makedirs(hd_dir, exist_ok=True)
+        tos_name = f"{suite.upper()}.TOS"
+        out_tos = os.path.join(hd_dir, tos_name)
+        if not build_suite(root, suite, workdir, "atari", out_tos):
+            results[suite] = (None, None)
+            continue
+
+        auto_prog = f"C:\\{tos_name}"
+        if suite == "params":
+            launch_ir4 = os.path.join(workdir, "run_atari_params.ir4")
+            launch_tos = os.path.join(hd_dir, "RUNPARM.TOS")
+            args_str = " ".join(PARAMS_ARGS)
+            with open(launch_ir4, "w", encoding="ascii") as lf:
+                lf.write(
+                    'require "atari/sysexec.ir4"\n'
+                    f'data p_prog "C:\\\\{tos_name}"\nend\n'
+                    f'data p_args "{args_str}"\nend\n'
+                    f"fn main ( -> :i ) p_prog {len(auto_prog)} p_args {len(args_str)} sysexec end\n"
+                )
+            res = subprocess.run([ir4c, "-t", "atari", "-o", launch_tos, launch_ir4], capture_output=True)
+            if res.returncode != 0:
+                results[suite] = (None, None)
+                continue
+            auto_prog = "C:\\RUNPARM.TOS"
+
+        cmd = [
+            hatari_bin,
+            "--machine",
+            "tt",
+            "--memsize",
+            "10",
+            "--tos-res",
+            "ttmed",
+            "--sound",
+            "off",
+            "--confirm-quit",
+            "off",
+            "--fast-boot",
+            "on",
+            "--fast-forward",
+            "off" if realtime else "on",
+            "--conout",
+            "2",
+            "--harddrive",
+            hd_dir,
+            "--auto",
+            auto_prog,
+        ]
+        env = os.environ.copy()
+        env["SDL_VIDEODRIVER"] = "dummy"
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        os.set_blocking(proc.stdout.fileno(), False)
+        buf = bytearray()
+
+        def read_atari_out():
+            chunk = proc.stdout.read(4096)
+            if not chunk:
+                return None
+            buf.extend(chunk)
+            return buf.decode("latin1", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+        txt = poll_until(
+            proc,
+            read_atari_out,
+            r"Failed assertions:\s*\d+\n\*{10,}",
+            get_timeout("atari", suite, realtime),
+            interval=0.05,
+        )
+        results[suite] = parse_counts(txt)
+    return results
+
+
 TARGET_RUNNERS = {
     "amiga": run_amiga,
+    "atari": run_atari,
     "x16gs": lambda root, s, w, rt: run_x16_family(root, "x16gs", s, w, realtime=rt),
     "x16": lambda root, s, w, rt: run_x16_family(root, "x16", s, w, realtime=rt),
     "agon": run_agon,
     "c64": run_c64,
+    "spectrum": run_spectrum,
     "zx81": run_zx81,
+    "zxnext": run_zxnext,
 }
 
 
@@ -918,7 +1278,59 @@ def row_status_icon(r, suite_names, suite_exp):
     return "🟦"
 
 
-def write_docs_markdown(root, version, host_desc, results, skipped):
+def git_short_head(root):
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=root,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return out or "-"
+    except Exception:
+        return "-"
+
+
+def read_progression_rows(out_path):
+    if not os.path.exists(out_path):
+        return [], []
+    with open(out_path, "r", encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    in_sec = False
+    headers = []
+    rows = []
+    for ln in lines:
+        s = ln.strip()
+        if s == "## Timing Progression":
+            in_sec = True
+            continue
+        if not in_sec:
+            continue
+        if s.startswith("## "):
+            break
+        if not s.startswith("|"):
+            if headers:
+                break
+            continue
+        cols = [c.strip() for c in s.strip("|").split("|")]
+        if not headers:
+            headers = cols
+            continue
+        if all(re.fullmatch(r":?-+:?", c) for c in cols):
+            continue
+        row = {}
+        for i, h in enumerate(headers):
+            row[h] = cols[i] if i < len(cols) else "—"
+        rows.append(row)
+    return headers, rows
+
+
+def format_progression_time(r):
+    has_timeout = any(kind == "???" for kind, _, _ in r["rows"].values())
+    return f"{r['elapsed']:.2f}s*" if has_timeout else f"{r['elapsed']:.2f}s"
+
+
+def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=False):
     out_path = os.path.join(root, "docs", "frontend", "pasta80", "test-results.md")
     ordered = sorted(results, key=lambda r: r["label"].lower())
     suite_names = [s for s, _ in SUITES]
@@ -928,6 +1340,25 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
     exp_md = [str(suite_exp[s]) for s in suite_names] + [str(total_exp), ""]
 
     today = datetime.date.today().isoformat()
+    prog_headers, prog_rows = read_progression_rows(out_path)
+    if is_full_run:
+        commit = git_short_head(root)
+        new_row = {"Date": today, "Commit": commit, "Cases": str(total_exp)}
+        for r in ordered:
+            new_row[r["label"]] = format_progression_time(r)
+        if prog_rows and prog_rows[-1].get("Date") == today and prog_rows[-1].get("Commit") == commit:
+            prog_rows[-1] = new_row
+        else:
+            prog_rows.append(new_row)
+
+    target_labels_set = set()
+    if is_full_run:
+        target_labels_set.update(r["label"] for r in ordered)
+    for h in prog_headers:
+        if h not in ("Date", "Commit", "Cases"):
+            target_labels_set.add(h)
+    prog_targets = sorted(target_labels_set, key=lambda s: s.lower())
+
     lines = [
         "# PASTA/80 Cross-Target Test Results",
         "",
@@ -951,13 +1382,37 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
         slug = heading_slug(r["label"])
         lines.append(f"| {icon} | [{r['label']}](#{slug}) | " + " | ".join(cells) + " |")
 
+    if prog_rows:
+        lines.extend(
+            [
+                "",
+                "## Timing Progression",
+                "",
+                "| Date | Commit | Cases | " + " | ".join(prog_targets) + " |",
+                "| --- | --- | ---: | " + " | ".join("---:" for _ in prog_targets) + " |",
+            ]
+        )
+        for row in prog_rows:
+            t_cells = [row.get(lbl, "—") for lbl in prog_targets]
+            lines.append(
+                f"| {row.get('Date', '')} | {row.get('Commit', '-')} | {row.get('Cases', '')} | "
+                + " | ".join(t_cells)
+                + " |"
+            )
+        lines.extend(
+            [
+                "",
+                "* Target had one or more timed-out (???) suites; elapsed time includes timeout waits.",
+            ]
+        )
+
     lines.extend(
         [
             "",
             "## Notes",
             "",
-            "1. 64 KB RAM targets (C64, X16, ZX81): core exceeds the 64 KB address space without bank switching or disk overlays (CP/M uses `-t cpm-ovl`).",
-            "2. 24/32/64-bit integer targets (Agon, ARM64, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the core and more assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
+            "1. 64 KB RAM targets (C64, Spectrum, X16, ZX81): core exceeds the 64 KB address space without bank switching or disk overlays (CP/M uses `-t cpm-ovl`).",
+            "2. 24/32/64-bit integer targets (Agon, Amiga, ARM64, Atari, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the core and more assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
             "3. No host filesystem or CLI argument vector exposed for these targets/suites.",
             "4. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
             "",
@@ -997,24 +1452,6 @@ def write_docs_markdown(root, version, host_desc, results, skipped):
             info = TARGET_INFO[t]
             lines.append(f"- {info['label']} (-t {t}): {reason}")
         lines.append("")
-
-    if os.path.exists(out_path):
-        prev_date = None
-        with open(out_path, "r", encoding="utf-8", errors="replace") as f:
-            for _ in range(12):
-                ln = f.readline()
-                if not ln:
-                    break
-                m = re.match(r"^Date:\s*(\d{4}-\d{2}-\d{2})\s*$", ln.strip())
-                if m:
-                    prev_date = m.group(1)
-                    break
-        if prev_date is None:
-            prev_date = datetime.date.fromtimestamp(os.path.getmtime(out_path)).isoformat()
-        if prev_date != today:
-            prev_path = os.path.join(os.path.dirname(out_path), "test-results-prev.md")
-            os.replace(out_path, prev_path)
-            print(f"Saved previous results to {os.path.relpath(prev_path, root)}")
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -1131,7 +1568,14 @@ def main():
         print_summary_matrix(results, show_time=realtime)
 
     if args.update_docs and results:
-        write_docs_markdown(root, version, host_desc, results, skipped)
+        write_docs_markdown(
+            root,
+            version,
+            host_desc,
+            results,
+            skipped,
+            is_full_run=(args.target == "all" and only_suites is None),
+        )
 
     if only_suites is None and args.target in ("all", "arm64") and target_available(root, "arm64")[0]:
         if not run_ide_seam_test(root):
