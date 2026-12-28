@@ -74,6 +74,12 @@ TIMEOUTS = {
     ("cpm", "text"): (60, 180),
     ("cpm", "heap"): (60, 120),
     ("cpm", "*"): (30, 60),
+    ("msx2", "ops"): (60, 300),
+    ("msx2", "types"): (60, 300),
+    ("msx2", "ctrl"): (90, 360),
+    ("msx2", "text"): (60, 300),
+    ("msx2", "files"): (60, 480),
+    ("msx2", "*"): (30, 120),
 }
 
 
@@ -83,7 +89,7 @@ def get_timeout(target, suite, realtime=False):
 
 ALL_TARGETS = [
     "agon", "amiga", "arm64", "atari", "c64", "cpm",
-    "spectrum", "virt", "web", "x16", "x16gs", "zxnext",
+    "msx2", "spectrum", "virt", "web", "x16", "x16gs", "zxnext",
 ]
 
 TARGET_INFO = {
@@ -115,6 +121,11 @@ TARGET_INFO = {
     "cpm": {
         "label": "CP/M",
         "arch": "Z80 (16-bit int, 16-bit addr, overlays)",
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
+    },
+    "msx2": {
+        "label": "MSX2",
+        "arch": "Z80 (16-bit int, 24-bit addr, MSX-DOS 2 .com)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "spectrum": {
@@ -207,6 +218,35 @@ def find_zesarux():
     return None
 
 
+def find_openmsx():
+    candidates = [
+        os.environ.get("OPENMSX"),
+        shutil.which("openmsx"),
+        "/opt/homebrew/bin/openmsx",
+        "/Applications/openMSX.app/Contents/MacOS/openmsx",
+    ]
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def find_msxdos2():
+    candidates = [
+        os.environ.get("MSXDOS2_DIR"),
+        os.path.expanduser("~/.openMSX/share/msxdos2"),
+        os.path.expanduser("~/opt/msxdos2"),
+    ]
+    for d in candidates:
+        if (
+            d
+            and os.path.isfile(os.path.join(d, "MSXDOS2.SYS"))
+            and os.path.isfile(os.path.join(d, "COMMAND2.COM"))
+        ):
+            return d
+    return None
+
+
 def target_available(root, target):
     if target == "arm64":
         return platform.machine().lower() in ("arm64", "aarch64"), "non-arm64 host"
@@ -224,6 +264,12 @@ def target_available(root, target):
         return (shutil.which("hatari") is not None), "hatari not found"
     if target == "cpm":
         return (shutil.which("tnylpo") is not None), "tnylpo not found"
+    if target == "msx2":
+        if find_openmsx() is None:
+            return False, "openmsx not found"
+        if find_msxdos2() is None:
+            return False, "MSX-DOS 2 files (MSXDOS2.SYS, COMMAND2.COM) not found"
+        return True, ""
     if target == "virt":
         return (shutil.which("qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
     if target == "web":
@@ -985,6 +1031,146 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
     return results
 
 
+def run_msx2(root, suites_to_run, workdir, realtime=False):
+    emu = find_openmsx()
+    dos_dir = find_msxdos2()
+    if not emu or not dos_dir:
+        return {s: (None, None, [], 0.0) for s in suites_to_run}
+
+    throttle = "on" if realtime else "off"
+    env = os.environ.copy()
+    env["SDL_VIDEODRIVER"] = "dummy"
+    env["SDL_AUDIODRIVER"] = "dummy"
+    results = {}
+
+    for suite in suites_to_run:
+        disk_dir = os.path.abspath(os.path.join(workdir, f"msx2_{suite}"))
+        os.makedirs(disk_dir, exist_ok=True)
+        for sysfile in ("MSXDOS2.SYS", "COMMAND2.COM"):
+            shutil.copyfile(os.path.join(dos_dir, sysfile), os.path.join(disk_dir, sysfile))
+
+        uname = suite.upper()
+        com_path = os.path.join(disk_dir, f"{uname}.COM")
+        if not build_suite(root, suite, workdir, "msx2", com_path):
+            results[suite] = (None, None, [], 0.0)
+            continue
+
+        run_line = f"{uname} {' '.join(PARAMS_ARGS)}" if suite == "params" else uname
+        bat_lines = ["MODE 80", run_line, "ECHO ===DONE==="]
+        with open(os.path.join(disk_dir, "AUTOEXEC.BAT"), "wb") as bf:
+            bf.write(("\r\n".join(bat_lines) + "\r\n").encode("ascii"))
+
+        tcl_path = os.path.join(workdir, f"msx2_{suite}.tcl")
+        tcl = f"""
+set renderer none
+set sound_driver null
+set throttle {throttle}
+
+set seen_lines [list]
+array set seen_map {{}}
+set finished 0
+
+proc read_vram_lines {{}} {{
+    if {{[peek 0xFCAF] != 0}} {{ return [list] }}
+    set cols [expr {{[peek 0xF3AE] > 40 ? 80 : 40}}]
+    set raw [debug read_block VRAM 0 [expr {{$cols * 24}}]]
+    set out [list]
+    for {{set r 0}} {{$r < 24}} {{incr r}} {{
+        set line ""
+        for {{set c 0}} {{$c < $cols}} {{incr c}} {{
+            scan [string index $raw [expr {{$r * $cols + $c}}]] %c ch
+            if {{$ch < 32 || $ch > 126}} {{ set ch 32 }}
+            append line [format %c $ch]
+        }}
+        lappend out [string trimright $line]
+    }}
+    return $out
+}}
+
+proc scan_vram {{}} {{
+    set lines [read_vram_lines]
+    set n [llength $lines]
+    for {{set i 0}} {{$i < $n}} {{incr i}} {{
+        set s [string trim [lindex $lines $i]]
+        if {{[string match "---*---" $s]}} {{
+            if {{![info exists ::seen_map($s)]}} {{
+                set ::seen_map($s) 1
+                lappend ::seen_lines $s
+            }}
+        }} elseif {{[string first "Assertion failed" $s] >= 0}} {{
+            set j [expr {{$i + 1}}]
+            while {{$j < $n && ![regexp {{line\\s+[0-9]+}} $s] && $j <= $i + 4}} {{
+                set nxt [string trim [lindex $lines $j]]
+                if {{$nxt eq ""}} {{ break }}
+                append s $nxt
+                incr j
+            }}
+            if {{![info exists ::seen_map($s)]}} {{
+                set ::seen_map($s) 1
+                lappend ::seen_lines $s
+            }}
+        }}
+    }}
+    return $lines
+}}
+
+proc finish_run {{}} {{
+    if {{$::finished}} {{ return }}
+    set ::finished 1
+    set lines [scan_vram]
+    foreach ln $::seen_lines {{
+        puts stderr "OUT $ln"
+    }}
+    foreach ln $lines {{
+        puts stderr "OUT $ln"
+    }}
+    quit
+}}
+
+debug set_bp 0x0005 {{[reg C] == 0x62 && [peek 0xC021] == 0xC3 && [reg SP] == ([peek 0xC039]*256 + [peek 0xC038])}} {{
+    finish_run
+}}
+
+proc poll_vram {{}} {{
+    if {{$::finished}} {{ return }}
+    set lines [scan_vram]
+    foreach ln $lines {{
+        if {{[string first "===DONE===" $ln] >= 0}} {{
+            finish_run
+            return
+        }}
+    }}
+    after time 0.25 poll_vram
+}}
+
+after time 1.0 poll_vram
+"""
+        with open(tcl_path, "w", encoding="ascii") as tf:
+            tf.write(tcl)
+
+        cmd = [
+            emu,
+            "-machine",
+            "Boosted_MSX2_EN",
+            "-ext",
+            "msxdos2",
+            "-diska",
+            disk_dir,
+            "-script",
+            tcl_path,
+        ]
+        t0 = time.monotonic()
+        proc = run_with_timeout(cmd, timeout=get_timeout("msx2", suite, realtime), env=env)
+        dt = time.monotonic() - t0
+        if proc is None:
+            results[suite] = (None, None, [], dt)
+            continue
+        raw_err = proc.stderr.decode("latin1", errors="replace")
+        out_lines = [ln[4:] for ln in raw_err.splitlines() if ln.startswith("OUT ")]
+        results[suite] = with_elapsed(parse_counts("\n".join(out_lines)), dt)
+    return results
+
+
 TARGET_RUNNERS = {
     "amiga": run_amiga,
     "atari": run_atari,
@@ -992,6 +1178,7 @@ TARGET_RUNNERS = {
     "x16": lambda root, s, w, rt: run_x16_family(root, "x16", s, w, realtime=rt),
     "agon": run_agon,
     "c64": run_c64,
+    "msx2": run_msx2,
     "spectrum": run_spectrum,
     "zxnext": run_zxnext,
 }
