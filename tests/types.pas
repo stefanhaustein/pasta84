@@ -340,17 +340,22 @@ const
 
 var
   R4: Rec4;
-  A: Integer;
+  A, IntSz: Integer;
+  IsLE: Boolean;
 
 begin
   WriteLn('--- TestVariantRecords ---');
+
+  IntSz := SizeOf(Integer);
+  R1.I := 1;
+  IsLE := R1.Lo = 1;
 
   A := Addr(R1);
   Assert(Addr(R1.C) = A);
   Assert(Addr(R1.I) = A + 1);
   Assert(Addr(R1.Lo) = A + 1);
   Assert(Addr(R1.Hi) = A + 2);
-  Assert(SizeOf(R1) = 3);
+  Assert(SizeOf(R1) = 1 + IntSz);
 
   A := Addr(R2);
   Assert(Addr(R2.C) = A);
@@ -358,7 +363,7 @@ begin
   Assert(Addr(R2.I) = A + 2);
   Assert(Addr(R2.Lo) = A + 2);
   Assert(Addr(R2.Hi) = A + 3);
-  Assert(SizeOf(R2) = 4);
+  Assert(SizeOf(R2) = 2 + IntSz);
 
   R2.C := 'X';
   R2.B := False;
@@ -367,15 +372,31 @@ begin
   Assert(R2.C = 'X');
   Assert(not R2.B);
   Assert(R2.I = 16383);
-  Assert(R2.Lo = 255);
-  Assert(R2.Hi = 63);
+  if IsLE then
+  begin
+    Assert(R2.Lo = 255);
+    Assert(R2.Hi = 63);
+  end
+  else if IntSz = 2 then
+  begin
+    Assert(R2.Lo = 63);
+    Assert(R2.Hi = 255);
+  end
+  else
+  begin
+    Assert(R2.Lo = 0);
+    Assert(R2.Hi = 0);
+  end;
 
   R2.B := True;
   R2.Hi := 64;
   R2.Lo := 0;
 
   Assert(R2.B);
-  Assert(R2.I = 16384);
+  if IsLE then
+    Assert(R2.I = 16384)
+  else
+    Assert((R2.I shr ((IntSz - 2) * 8)) = 64);
   Assert(R2.Lo = 0);
   Assert(R2.Hi = 64);
 
@@ -385,10 +406,16 @@ begin
 
   Assert(R2b.C = 'B');
   Assert(R2b.B);
-  Assert(R2b.I = 513);
+  if IsLE then
+    Assert(R2b.I = 513)
+  else
+    Assert((R2b.I shr ((IntSz - 2) * 8)) = 258);
 
   Assert(R2c.B);
-  Assert(R2c.I = 513);
+  if IsLE then
+    Assert(R2c.I = 513)
+  else
+    Assert((R2c.I shr ((IntSz - 2) * 8)) = 258);
 
   Assert(R2d.C = 'D');
   Assert(R2d.Hi = 2);
@@ -397,11 +424,11 @@ begin
 
   A := Addr(R4);
   Assert(Addr(R4.X) = A);
-  Assert(Addr(R4.Y) = A + 2);
-  Assert(Addr(R4.Z) = A + 4);
-  Assert(Addr(R4.P) = A + 4);
-  Assert(Addr(R4.Q) = A + 2);
-  Assert(SizeOf(R4) = 6);
+  Assert(Addr(R4.Y) = A + IntSz);
+  Assert(Addr(R4.Z) = A + 2 * IntSz);
+  Assert(Addr(R4.P) = A + 2 * IntSz);
+  Assert(Addr(R4.Q) = A + IntSz);
+  Assert(SizeOf(R4) = 3 * IntSz);
 end;
 
 overlay procedure TestSets;
@@ -705,21 +732,22 @@ overlay procedure TestSizeOf;
 begin
   WriteLn('--- TestSizeOf ---');
 
-  Assert(SizeOf(Integer) = 2);
+  Assert((SizeOf(Integer) = 2) or (SizeOf(Integer) = 3) or
+         (SizeOf(Integer) = 4) or (SizeOf(Integer) = 8));
   Assert(SizeOf(Boolean) = 1);
   Assert(SizeOf(Char) = 1);
 
   Assert(SizeOf(Color) = 1);
-  Assert(SizeOf(TIntArray100) = 200);
-  Assert(SizeOf(TPoint) = 4);
+  Assert(SizeOf(TIntArray100) = 100 * SizeOf(Integer));
+  Assert(SizeOf(TPoint) = 2 * SizeOf(Integer));
 
-  Assert(SizeOf(X) = 2);
+  Assert(SizeOf(X) = SizeOf(Integer));
   Assert(SizeOf(B) = 1);
   Assert(SizeOf(C) = 1);
 
   Assert(SizeOf(CA) = 3);
 
-  Assert(SizeOf(GlobalIntArray) = 200);
+  Assert(SizeOf(GlobalIntArray) = 100 * SizeOf(Integer));
 end;
 
 const Dummy3 = 0;
@@ -816,9 +844,9 @@ begin
   WriteLn('--- TestSizeOfSubranges ---');
 
   Assert(SizeOf(S) = 1);
-  Assert(SizeOf(W) = 2);
+  Assert(SizeOf(W) = SizeOf(Integer));
   Assert(SizeOf(Ch) = 1);
-  Assert(SizeOf(Neg) = 2);
+  Assert(SizeOf(Neg) = SizeOf(Integer));
 end;
 
 (* A subrange was stored in a single byte whenever its upper bound fit into
@@ -854,7 +882,7 @@ begin
   A[2] := 9;
   Assert(A[-1] = 7);
   Assert(A[2] = 9);
-  Assert(SizeOf(A) = 8);
+  Assert(SizeOf(A) = 4 * SizeOf(Integer));
 
   N := -5;
   I := N;

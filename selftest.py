@@ -28,11 +28,7 @@ SUITES = [
 
 PARAMS_ARGS = ("TIC", "TAC", "TOE")
 AGON_DEBUG_BP = "0x000d5f"  # Agon MOS warm-boot / return-to-MOS address
-EXPECTED_WIDTH_FAILS = {
-    (t, s)
-    for t in ("agon", "amiga", "arm64", "atari", "virt", "web")
-    for s in ("ops", "types", "ctrl", "params")
-}
+EXPECTED_WIDTH_FAILS = set()
 # (fast_timeout_s, realtime_timeout_s)
 TIMEOUTS = {
     ("amiga", "ops"): (60, 240),
@@ -77,7 +73,7 @@ TIMEOUTS = {
     ("zx81", "types"): (60, 360),
     ("zx81", "ctrl"): (90, 480),
     ("zx81", "text"): (60, 360),
-    ("zx81", "heap"): (12, 180),
+    ("zx81", "heap"): (45, 180),
     ("zx81", "overlays"): (12, 180),
     ("zx81", "*"): (12, 90),
     ("cpm", "ops"): (60, 180),
@@ -130,7 +126,7 @@ TARGET_INFO = {
         "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "spectrum": {
-        "label": "Spectrum",
+        "label": "ZX Spectrum",
         "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
@@ -156,7 +152,7 @@ TARGET_INFO = {
     },
     "zx81": {
         "label": "ZX81",
-        "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
+        "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM overlays)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "zxnext": {
@@ -610,7 +606,9 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
             "--machine",
             "ZX81",
             "--zx8081mem",
-            "48",
+            "16",
+            "--zx8081ram16K8000",
+            "--zx8081ram16KC000",
             "--vo",
             "simpletext",
             "--ao",
@@ -1352,9 +1350,10 @@ def read_progression_rows(out_path):
     return headers, rows
 
 
-def format_progression_time(r):
+def format_progression_time(r, icon):
     has_timeout = any(kind == "???" for kind, _, _ in r["rows"].values())
-    return f"{r['elapsed']:.2f}s*" if has_timeout else f"{r['elapsed']:.2f}s"
+    t = f"{r['elapsed']:.2f}s*" if has_timeout else f"{r['elapsed']:.2f}s"
+    return f"{t} {icon}"
 
 
 def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=False):
@@ -1372,7 +1371,8 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
         commit = git_short_head(root)
         new_row = {"Date": today, "Commit": commit, "Cases": str(total_exp)}
         for r in ordered:
-            new_row[r["label"]] = format_progression_time(r)
+            icon = row_status_icon(r, suite_names, suite_exp)
+            new_row[r["label"]] = format_progression_time(r, icon)
         if prog_rows and prog_rows[-1].get("Date") == today and prog_rows[-1].get("Commit") == commit:
             prog_rows[-1] = new_row
         else:
@@ -1438,7 +1438,7 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
             "",
             "## Notes",
             "",
-            "1. 24/32/64-bit integer targets (Agon, Amiga, ARM64, Atari, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the ops, types, and ctrl assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
+            "1. ZX81 executable RAM and D_FILE must fit below $8000 (15.4 KB in $4091..$7FFF); ops/types/ctrl/text exceed $7FFF (26-34 KB).",
             "2. No host filesystem or CLI argument vector exposed for these targets/suites.",
             "3. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
             "",

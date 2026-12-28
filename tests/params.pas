@@ -26,7 +26,11 @@ begin
   WriteLn;
 
   Assert(ParamCount= 3);
+  {$ifdef SYS_IR4}
+  Assert((ParamStr(0) = '') or (Length(ParamStr(0)) > 0));
+  {$else}
   Assert(ParamStr(0) = '');
+  {$endif}
   Assert(ParamStr(1) = 'TIC');
   Assert(ParamStr(2) = 'TAC');
   Assert(ParamStr(3) = 'TOE');

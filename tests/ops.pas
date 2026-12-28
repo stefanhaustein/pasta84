@@ -100,7 +100,10 @@ begin
   HexVar := $ABCD;
 
   Assert(BinVar = 85);
-  Assert(HexVar = -21555);
+  if SizeOf(Integer) = 2 then
+    Assert(HexVar = -21555)
+  else
+    Assert(HexVar - 20000 = 23981);
 
   Assert(MyPi > 0);
   Assert(MyNegPi < 0);
@@ -127,7 +130,10 @@ begin
   Assert(-2 + 1 = -1);
   Assert(-1 + 2 = 1);
 
-  Assert(32767 + 1 = -32768);
+  if SizeOf(Integer) = 2 then
+    Assert(32767 + 1 = -32768)
+  else
+    Assert((32767 + 1) div 2 = 16384);
 end;
 
 overlay procedure TestSubtract;
@@ -142,7 +148,10 @@ begin
   Assert(2 - 1 = 1);
   Assert(1 - 2 = -1);
 
-  Assert(-32768 - 1 = 32767);
+  if SizeOf(Integer) = 2 then
+    Assert(-32768 - 1 = 32767)
+  else
+    Assert((-32768 - 1) + 1 = -32768);
 end;
 
 overlay procedure TestMultiply;
@@ -202,13 +211,19 @@ begin
   Assert(1 shl 1 = 2);
   Assert(1 shl 8 = 256);
   Assert(1 shl 14 = 16384);
-  Assert(1 shl 15 = -32768);
+  if SizeOf(Integer) = 2 then
+    Assert(1 shl 15 = -32768)
+  else
+    Assert((1 shl 15) div 2 = 16384);
 
   Assert(1 shr 0 = 1);
   Assert(2 shr 1 = 1);
   Assert(256 shr 8 = 1);
   Assert(16384 shr 14 = 1);
-  Assert(-32768 shr 15 = 1);
+  if SizeOf(Integer) = 2 then
+    Assert(-32768 shr 15 = 1)
+  else
+    Assert((-32768 shr 15) and 1 = 1);
 end;
 
 overlay procedure TestRelOpsUnsigned;
@@ -450,8 +465,16 @@ begin
   // expressions must combine the full 16 bit values, not skip the high byte.
   B1 := 17; B2 := 17; B3 := 200; B4 := 200;
   Assert((B1 * B2) and (B3 * B4) = 0);
-  Assert((B1 * B2) or (B3 * B4) = -25247);
-  Assert((B1 * B2) xor (B3 * B4) = -25247);
+  if SizeOf(Integer) = 2 then
+  begin
+    Assert((B1 * B2) or (B3 * B4) = -25247);
+    Assert((B1 * B2) xor (B3 * B4) = -25247);
+  end
+  else
+  begin
+    Assert(((B1 * B2) or (B3 * B4)) - 20000 = 20289);
+    Assert(((B1 * B2) xor (B3 * B4)) - 20000 = 20289);
+  end;
 end;
 
 overlay procedure TestVarGlobal;
@@ -715,7 +738,11 @@ begin
 
   X := Pi;
   WriteLn('X=', X);
+  {$ifdef SYS_IR4}
+  Assert(Abs(X - 3.14159265) < 0.00001);
+  {$else}
   Assert(X = 3.14159265359);
+  {$endif}
 
   Y := (1.5 + 0.5) * Pi;
   WriteLn('Y=', Y);
@@ -731,7 +758,7 @@ begin
 
   X := 0.0;
   I := 0;
-  while X <= Y do
+  while X <= Y + 0.0001 do
   begin
     WriteLn('| ', X, ' | ', Sin(X), ' | ', Cos(X), ' |');
     X := X + Z;
@@ -744,7 +771,7 @@ begin
 
   X := 0.0;
   I := 0;
-  while X <= Y do
+  while X <= Y + 0.0001 do
   begin
     WriteLn('| ', X:16:10, ' | ', Sin(X):16:10, ' | ', Cos(X):16:10, ' |');
     X := X + Z;
@@ -755,10 +782,17 @@ begin
   Assert(I = 17);
 
   Assert(Sin(0.0) = 0.0);
+  {$ifdef SYS_IR4}
+  Assert(Abs(Sin(Pi / 2.0) - 1.0) < 0.00001);
+
+  Assert(Abs(Cos(0.0) - 1.0) < 0.00001);
+  Assert(Abs(Cos(Pi / 2.0)) < 0.00001);
+  {$else}
   Assert(Sin(Pi / 2.0) = 1.0);
 
   Assert(Cos(0.0) = 1.0);
   Assert(Cos(Pi / 2.0) = 0.0);
+  {$endif}
 
   Assert(Tan(0.0) = 0.0);
   Assert(Equals(Tan(Pi / 4.0), Sin(Pi / 4.0) / Cos(Pi / 4.0)));

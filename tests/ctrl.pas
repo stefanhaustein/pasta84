@@ -1146,7 +1146,10 @@ begin
     Iterations := Iterations + 1;
     Last := I;
   end;
-  Assert(Iterations = 0);
+  if SizeOf(Integer) = 2 then
+    Assert(Iterations = 0)
+  else
+    Assert((Iterations div 4 = 16384) and (Iterations mod 4 = 0));
   Assert(Last = 32767);
   Assert(I = 32767);
 end;
