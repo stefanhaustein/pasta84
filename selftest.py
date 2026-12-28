@@ -44,8 +44,7 @@ TIMEOUTS = {
     ("atari", "text"): (60, 240),
     ("atari", "files"): (60, 180),
     ("atari", "*"): (20, 90),
-    ("x16gs", "*"): (90, 360),
-    ("x16gs", "one"): (30, 120),
+    ("x16gs", "*"): (30, 120),
     ("x16", "ops"): (60, 180),
     ("x16", "types"): (60, 180),
     ("x16", "ctrl"): (60, 180),
@@ -296,7 +295,7 @@ def build_suite(root, suite, workdir, target, out_path, extra=()):
     return out_path if res.returncode == 0 else None
 
 
-def x16_bas_lines(target, suite, uname):
+def x16_bas_lines(suite, uname):
     lines = []
     if suite == "params":
         msg = b"IR4A\x04\x00" + "".join(f"{a}\x00" for a in PARAMS_ARGS).encode("ascii")
@@ -358,7 +357,7 @@ def poll_until(proc, reader, sentinel_re, timeout, interval=0.1):
 
 
 def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=False):
-    bas_lines = x16_bas_lines(target, suite, uname) + ["POWEROFF"]
+    bas_lines = x16_bas_lines(suite, uname) + ["POWEROFF"]
     bas_path = os.path.join(workdir, f"run_{suite}.bas")
     with open(bas_path, "w", encoding="ascii") as f:
         f.write("\n".join(bas_lines) + "\n")
@@ -377,48 +376,15 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
     emu, rom = find_x16emu(root)
     results = {}
 
-    compiled = []
     for suite in suites_to_run:
         prg = os.path.join(workdir, f"{suite}.prg")
         if not build_suite(root, suite, workdir, target, prg):
             results[suite] = (None, None)
             continue
-        compiled.append((suite, suite.upper()))
-
-    if not compiled:
-        return results
-
-    if target != "x16gs":
-        for suite, uname in compiled:
-            tmo = get_timeout("x16", suite, realtime)
-            results[suite] = run_x16_one(
-                emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
-            )
-        return results
-
-    bas_lines = []
-    for suite, uname in compiled:
-        bas_lines.extend(x16_bas_lines(target, suite, uname))
-    bas_lines.append("POWEROFF")
-    bas_path = os.path.join(workdir, "run_suites.bas")
-    with open(bas_path, "w", encoding="ascii") as f:
-        f.write("\n".join(bas_lines) + "\n")
-
-    cmd = x16_cmd(emu, rom, target, workdir, bas_path, realtime)
-    env = os.environ.copy()
-    env["SDL_VIDEODRIVER"] = "dummy"
-    proc = run_with_timeout(cmd, timeout=get_timeout("x16gs", "*", realtime), env=env)
-    if proc is None:
-        tmo = get_timeout("x16gs", "one", realtime)
-        for suite, uname in compiled:
-            results[suite] = run_x16_one(
-                emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
-            )
-        return results
-    raw = proc.stdout.decode("latin1", errors="replace").replace("\r", "\n")
-
-    for suite, uname in compiled:
-        results[suite] = parse_markers(raw, uname)
+        tmo = get_timeout(target, suite, realtime)
+        results[suite] = run_x16_one(
+            emu, rom, target, suite, suite.upper(), workdir, timeout=tmo, realtime=realtime
+        )
     return results
 
 
@@ -1224,19 +1190,6 @@ def row_status_icon(r, suite_names, suite_exp):
     return "🟦"
 
 
-def git_short_head(root):
-    try:
-        out = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=root,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        return out or "-"
-    except Exception:
-        return "-"
-
-
 def read_progression_rows(out_path):
     if not os.path.exists(out_path):
         return [], []
@@ -1273,7 +1226,9 @@ def read_progression_rows(out_path):
 
 def format_progression_time(r, icon):
     has_timeout = any(kind == "???" for kind, _, _ in r["rows"].values())
-    t = f"{r['elapsed']:.2f}s*" if has_timeout else f"{r['elapsed']:.2f}s"
+    elapsed = r["elapsed"]
+    val = f"{elapsed:.0f}s" if elapsed >= 9.995 else f"{elapsed:.2f}s"
+    t = f"{val}*" if has_timeout else val
     return f"{t} {icon}"
 
 
@@ -1289,12 +1244,11 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
     today = datetime.date.today().isoformat()
     prog_headers, prog_rows = read_progression_rows(out_path)
     if is_full_run:
-        commit = git_short_head(root)
-        new_row = {"Date": today, "Commit": commit, "Cases": str(total_exp)}
+        new_row = {"Date": today}
         for r in ordered:
             icon = row_status_icon(r, suite_names, suite_exp)
             new_row[r["label"]] = format_progression_time(r, icon)
-        if prog_rows and prog_rows[-1].get("Date") == today and prog_rows[-1].get("Commit") == commit:
+        if prog_rows and prog_rows[-1].get("Date") == today:
             prog_rows[-1] = new_row
         else:
             prog_rows.append(new_row)
@@ -1336,14 +1290,14 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
                 "",
                 "## Timing Progression",
                 "",
-                "| Date | Commit | Cases | " + " | ".join(prog_targets) + " |",
-                "| --- | --- | ---: | " + " | ".join("---:" for _ in prog_targets) + " |",
+                "| Date | " + " | ".join(prog_targets) + " |",
+                "| --- | " + " | ".join("---:" for _ in prog_targets) + " |",
             ]
         )
         for row in prog_rows:
             t_cells = [row.get(lbl, "—") for lbl in prog_targets]
             lines.append(
-                f"| {row.get('Date', '')} | {row.get('Commit', '-')} | {row.get('Cases', '')} | "
+                f"| {row.get('Date', '')} | "
                 + " | ".join(t_cells)
                 + " |"
             )
