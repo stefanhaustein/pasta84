@@ -15,10 +15,12 @@ import time
 
 # Keep expected assertion counts in sync with InitSuites in pasta84/selftest.pas
 SUITES = [
-    ("core", 1572),
+    ("ops", 432),
+    ("types", 621),
+    ("ctrl", 357),
+    ("text", 223),
     ("heap", 26),
     ("files", 194),
-    ("more", 61),
     ("params", 6),
     ("sound", 4),
     ("overlays", 32),
@@ -29,33 +31,59 @@ AGON_DEBUG_BP = "0x000d5f"  # Agon MOS warm-boot / return-to-MOS address
 EXPECTED_WIDTH_FAILS = {
     (t, s)
     for t in ("agon", "amiga", "arm64", "atari", "virt", "web")
-    for s in ("core", "more", "params")
+    for s in ("ops", "types", "ctrl", "params")
 }
 # (fast_timeout_s, realtime_timeout_s)
 TIMEOUTS = {
-    ("amiga", "core"): (60, 240),
+    ("amiga", "ops"): (60, 240),
+    ("amiga", "types"): (60, 240),
+    ("amiga", "ctrl"): (90, 300),
+    ("amiga", "text"): (60, 240),
     ("amiga", "heap"): (60, 240),
     ("amiga", "files"): (180, 600),
-    ("amiga", "more"): (90, 300),
     ("amiga", "*"): (20, 90),
-    ("atari", "core"): (60, 240),
+    ("atari", "ops"): (60, 240),
+    ("atari", "types"): (60, 240),
+    ("atari", "ctrl"): (60, 240),
+    ("atari", "text"): (60, 240),
     ("atari", "files"): (60, 180),
     ("atari", "*"): (20, 90),
-    ("x16gs", "*"): (60, 300),
-    ("x16gs", "one"): (20, 90),
-    ("x16", "*"): (10, 60),
+    ("x16gs", "*"): (90, 360),
+    ("x16gs", "one"): (30, 120),
+    ("x16", "ops"): (60, 180),
+    ("x16", "types"): (60, 180),
+    ("x16", "ctrl"): (60, 180),
+    ("x16", "text"): (60, 180),
+    ("x16", "files"): (60, 180),
+    ("x16", "*"): (15, 60),
     ("agon", "*"): (45, 120),
+    ("c64", "ops"): (60, 300),
+    ("c64", "types"): (60, 300),
+    ("c64", "ctrl"): (90, 480),
+    ("c64", "text"): (60, 300),
     ("c64", "files"): (60, 600),
-    ("c64", "more"): (30, 300),
     ("c64", "*"): (15, 90),
+    ("spectrum", "ops"): (60, 300),
+    ("spectrum", "types"): (60, 300),
+    ("spectrum", "ctrl"): (90, 360),
+    ("spectrum", "text"): (60, 300),
     ("spectrum", "*"): (30, 120),
-    ("zxnext", "core"): (60, 180),
+    ("zxnext", "ops"): (60, 180),
+    ("zxnext", "types"): (60, 180),
+    ("zxnext", "ctrl"): (60, 180),
+    ("zxnext", "text"): (60, 180),
     ("zxnext", "*"): (30, 90),
-    ("zx81", "more"): (20, 300),
+    ("zx81", "ops"): (60, 360),
+    ("zx81", "types"): (60, 360),
+    ("zx81", "ctrl"): (90, 480),
+    ("zx81", "text"): (60, 360),
     ("zx81", "heap"): (12, 180),
     ("zx81", "overlays"): (12, 180),
     ("zx81", "*"): (12, 90),
-    ("cpm", "core"): (120, 600),
+    ("cpm", "ops"): (60, 180),
+    ("cpm", "types"): (60, 180),
+    ("cpm", "ctrl"): (90, 300),
+    ("cpm", "text"): (60, 180),
     ("cpm", "heap"): (60, 120),
     ("cpm", "*"): (30, 60),
 }
@@ -74,67 +102,67 @@ TARGET_INFO = {
     "agon": {
         "label": "Agon",
         "arch": "eZ80 ADL (24-bit int, 24-bit addr)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "amiga": {
         "label": "Amiga",
         "arch": "m68k HUNK (32-bit int, 32-bit addr)",
-        "suites": {"core", "heap", "files", "more", "params", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "overlays"},
     },
     "arm64": {
         "label": "ARM64",
         "arch": "AArch64 JIT (64-bit int, 64-bit addr)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "atari": {
         "label": "Atari",
         "arch": "m68k TOS (32-bit int, 32-bit addr, TT030)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "c64": {
         "label": "C64",
         "arch": "6502 (16-bit int, 16-bit addr)",
-        "suites": {"heap", "files", "more", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "sound", "overlays"},
     },
     "cpm": {
         "label": "CP/M",
         "arch": "Z80 (16-bit int, 16-bit addr, overlays)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "spectrum": {
         "label": "Spectrum",
         "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
-        "suites": {"heap", "more", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "virt": {
         "label": "RV32",
         "arch": "QEMU RISC-V virt (32-bit int, 32-bit addr)",
-        "suites": {"core", "heap", "more", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "web": {
         "label": "Web",
         "arch": "Bytecode VM bc32 (32-bit int, 32-bit addr)",
-        "suites": {"core", "heap", "more", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "x16": {
         "label": "X16",
-        "arch": "65C02 (16-bit int, 16-bit addr, Low RAM .prg)",
-        "suites": {"heap", "more", "sound", "overlays"},
+        "arch": "65C02 (16-bit int, 16-bit addr, High RAM banked .prg)",
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "x16gs": {
         "label": "X16GS",
         "arch": "W65C816 (16-bit int, 24-bit addr)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "zx81": {
         "label": "ZX81",
         "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
-        "suites": {"heap", "more", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "zxnext": {
         "label": "ZX Next",
         "arch": "Z80N (16-bit int, 24-bit addr, banked .nex)",
-        "suites": {"core", "heap", "files", "more", "params", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
 }
 
@@ -253,7 +281,7 @@ def compile_pas_to_ir4(root, suite, workdir):
         os.path.join(root, "pasta84", "tests", "report.inc"),
         os.path.join(workdir, "report.inc"),
     )
-    if suite == "more":
+    if suite == "ctrl":
         shutil.copyfile(
             os.path.join(root, "pasta84", "tests", "more.inc"),
             os.path.join(workdir, "more.inc"),
@@ -293,7 +321,7 @@ def x16_bas_lines(target, suite, uname):
         lines.append(f"10 FOR I=0 TO {len(msg) - 1}:READ B:POKE $0500+I,B:NEXT")
         lines.append(f"20 DATA {pokes}")
         lines.append("RUN")
-    elif target == "x16gs":
+    else:
         lines.append("POKE $0500,0")
     lines.append(f'PRINT"@@BEGIN_{uname}"')
     lines.append(f'LOAD"{uname}.PRG"')
@@ -377,8 +405,8 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
         return results
 
     if target != "x16gs":
-        tmo = get_timeout("x16", "*", realtime)
         for suite, uname in compiled:
+            tmo = get_timeout("x16", suite, realtime)
             results[suite] = run_x16_one(
                 emu, rom, target, suite, uname, workdir, timeout=tmo, realtime=realtime
             )
@@ -502,7 +530,8 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
 
     for suite in suites_to_run:
         prg = os.path.join(workdir, f"{suite}.prg")
-        if not build_suite(root, suite, workdir, "c64", prg):
+        extra = ("--compact",) if suite in ("ops", "types", "ctrl", "text", "files") else ()
+        if not build_suite(root, suite, workdir, "c64", prg, extra=extra):
             results[suite] = (None, None)
             continue
 
@@ -591,7 +620,7 @@ def run_zx81(root, suites_to_run, workdir, realtime=False):
             p_path,
         ]
         if not realtime:
-            cmd[7:7] = ["--emulatorspeed", "1000"]
+            cmd.extend(["--emulatorspeed", "1000"])
         proc = subprocess.Popen(
             cmd,
             cwd=os.path.dirname(os.path.abspath(emu)),
@@ -1248,17 +1277,15 @@ def heading_slug(label):
 def format_md_cell(target, suite, row, exp):
     kind, p, f = row
     if kind == "n/a":
-        if suite == "core":
-            return "¹⁾n/a"
         if suite in ("files", "params"):
-            return "³⁾n/a"
+            return "²⁾n/a"
         return "n/a"
     if kind == "???":
-        return "⁴⁾???"
+        return "³⁾???"
     if p + f != exp:
-        return f"⁴⁾{p}"
+        return f"³⁾{p}"
     if f > 0 and (target, suite) in EXPECTED_WIDTH_FAILS:
-        return f"²⁾{p}"
+        return f"¹⁾{p}"
     return str(p)
 
 
@@ -1411,10 +1438,9 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
             "",
             "## Notes",
             "",
-            "1. 64 KB RAM targets (C64, Spectrum, X16, ZX81): core exceeds the 64 KB address space without bank switching or disk overlays (CP/M uses `-t cpm-ovl`).",
-            "2. 24/32/64-bit integer targets (Agon, Amiga, ARM64, Atari, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the core and more assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
-            "3. No host filesystem or CLI argument vector exposed for these targets/suites.",
-            "4. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
+            "1. 24/32/64-bit integer targets (Agon, Amiga, ARM64, Atari, RV32, Web): Pascal Integer maps to IR4(th)'s native :i cell (3, 4, or 8 bytes), which accounts for the ops, types, and ctrl assertions checking SizeOf(Integer) = 2 or 16-bit overflow wraparound (plus ParamStr(0) = '' on POSIX ARM64).",
+            "2. No host filesystem or CLI argument vector exposed for these targets/suites.",
+            "3. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
             "",
             "## Reproducing",
             "",

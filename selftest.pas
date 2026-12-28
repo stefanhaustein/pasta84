@@ -8,7 +8,7 @@ program Selftest;
 {$i ide/chain.inc}
 
 const
-  NumSuites = 7;
+  NumSuites = 9;
 
 type
   TSuiteName = String[10];
@@ -45,13 +45,15 @@ var
   I: Integer;
 begin
   { Keep expected assertion counts in sync with SUITES in pasta84/selftest.py }
-  Suites[1].Name := 'core';     Suites[1].Exp := 1572;
-  Suites[2].Name := 'heap';     Suites[2].Exp := 26;
-  Suites[3].Name := 'files';    Suites[3].Exp := 194;
-  Suites[4].Name := 'more';     Suites[4].Exp := 61;
-  Suites[5].Name := 'params';   Suites[5].Exp := 6;
-  Suites[6].Name := 'sound';    Suites[6].Exp := 4;
-  Suites[7].Name := 'overlays'; Suites[7].Exp := 32;
+  Suites[1].Name := 'ops';      Suites[1].Exp := 432;
+  Suites[2].Name := 'types';    Suites[2].Exp := 621;
+  Suites[3].Name := 'ctrl';     Suites[3].Exp := 357;
+  Suites[4].Name := 'text';     Suites[4].Exp := 223;
+  Suites[5].Name := 'heap';     Suites[5].Exp := 26;
+  Suites[6].Name := 'files';    Suites[6].Exp := 194;
+  Suites[7].Name := 'params';   Suites[7].Exp := 6;
+  Suites[8].Name := 'sound';    Suites[8].Exp := 4;
+  Suites[9].Name := 'overlays'; Suites[9].Exp := 32;
   for I := 1 to NumSuites do
     ResetSuite(Suites[I]);
 end;
