@@ -69,13 +69,6 @@ TIMEOUTS = {
     ("zxnext", "ctrl"): (60, 180),
     ("zxnext", "text"): (60, 180),
     ("zxnext", "*"): (30, 90),
-    ("zx81", "ops"): (60, 360),
-    ("zx81", "types"): (60, 360),
-    ("zx81", "ctrl"): (90, 480),
-    ("zx81", "text"): (60, 360),
-    ("zx81", "heap"): (45, 180),
-    ("zx81", "overlays"): (12, 180),
-    ("zx81", "*"): (12, 90),
     ("cpm", "ops"): (60, 180),
     ("cpm", "types"): (60, 180),
     ("cpm", "ctrl"): (90, 300),
@@ -91,7 +84,7 @@ def get_timeout(target, suite, realtime=False):
 
 ALL_TARGETS = [
     "agon", "amiga", "arm64", "atari", "c64", "cpm",
-    "spectrum", "virt", "web", "x16", "x16gs", "zx81", "zxnext",
+    "spectrum", "virt", "web", "x16", "x16gs", "zxnext",
 ]
 
 TARGET_INFO = {
@@ -149,11 +142,6 @@ TARGET_INFO = {
         "label": "X16GS",
         "arch": "W65C816 (16-bit int, 24-bit addr)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
-    },
-    "zx81": {
-        "label": "ZX81",
-        "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM overlays)",
-        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "zxnext": {
         "label": "ZX Next",
@@ -240,7 +228,7 @@ def target_available(root, target):
         return (shutil.which("qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
     if target == "web":
         return (find_js_runner() is not None), "node / jsc not found"
-    if target in ("spectrum", "zx81", "zxnext"):
+    if target in ("spectrum", "zxnext"):
         return (find_zesarux() is not None), "zesarux not found"
     return False, "unknown target"
 
@@ -587,74 +575,6 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
             interval=0.1,
         )
         results[suite] = parse_counts(txt)
-    return results
-
-
-def run_zx81(root, suites_to_run, workdir, realtime=False):
-    emu = find_zesarux()
-    results = {}
-
-    for suite in suites_to_run:
-        p_path = os.path.abspath(os.path.join(workdir, f"{suite}.p"))
-        if not build_suite(root, suite, workdir, "zx81", p_path):
-            results[suite] = (None, None)
-            continue
-
-        cmd = [
-            emu,
-            "--noconfigfile",
-            "--machine",
-            "ZX81",
-            "--zx8081mem",
-            "16",
-            "--zx8081ram16K8000",
-            "--zx8081ram16KC000",
-            "--vo",
-            "simpletext",
-            "--ao",
-            "null",
-            "--quickexit",
-            "--snap",
-            p_path,
-        ]
-        if not realtime:
-            cmd.extend(["--emulatorspeed", "1000"])
-        proc = subprocess.Popen(
-            cmd,
-            cwd=os.path.dirname(os.path.abspath(emu)),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        os.set_blocking(proc.stdout.fileno(), False)
-        buf = bytearray()
-
-        def read_zx81_out():
-            chunk = proc.stdout.read(4096)
-            if not chunk:
-                return None
-            buf.extend(chunk)
-            return buf.decode("latin1", "replace").replace("\r", "\n")
-
-        txt = poll_until(
-            proc,
-            read_zx81_out,
-            r"FAILED ASSERTIONS:\s*\d+\n\*{10,}",
-            get_timeout("zx81", suite, realtime),
-            interval=0.05,
-        )
-        # Normalize uppercase ZX81 simpletext output for parse_counts
-        norm = re.sub(
-            r"PASSED ASSERTIONS:\s*(\d+)",
-            r"Passed assertions: \1",
-            txt,
-        )
-        norm = re.sub(
-            r"FAILED ASSERTIONS:\s*(\d+)",
-            r"Failed assertions: \1",
-            norm,
-        )
-        results[suite] = parse_counts(norm)
     return results
 
 
@@ -1089,7 +1009,6 @@ TARGET_RUNNERS = {
     "agon": run_agon,
     "c64": run_c64,
     "spectrum": run_spectrum,
-    "zx81": run_zx81,
     "zxnext": run_zxnext,
 }
 
@@ -1276,14 +1195,14 @@ def format_md_cell(target, suite, row, exp):
     kind, p, f = row
     if kind == "n/a":
         if suite in ("files", "params"):
-            return "²⁾n/a"
+            return "¹⁾n/a"
         return "n/a"
     if kind == "???":
-        return "³⁾???"
+        return "²⁾???"
     if p + f != exp:
-        return f"³⁾{p}"
+        return f"²⁾{p}"
     if f > 0 and (target, suite) in EXPECTED_WIDTH_FAILS:
-        return f"¹⁾{p}"
+        return f"{p}"
     return str(p)
 
 
@@ -1438,9 +1357,8 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
             "",
             "## Notes",
             "",
-            "1. ZX81 executable RAM and D_FILE must fit below $8000 (15.4 KB in $4091..$7FFF); ops/types/ctrl/text exceed $7FFF (26-34 KB).",
-            "2. No host filesystem or CLI argument vector exposed for these targets/suites.",
-            "3. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
+            "1. No host filesystem or CLI argument vector exposed for these targets/suites.",
+            "2. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
             "",
             "## Reproducing",
             "",
