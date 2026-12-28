@@ -416,18 +416,6 @@ begin
   {$endif}
 end;
 
-(**
- * Returns the user's home directory (where we expect the config).
- *)
-function GetUserDir: String;
-begin
-  {$ifdef windows}
-  GetUserDir := NativeToPosix(GetEnv('USERPROFILE'));
-  {$else}
-  GetUserDir := NativeToPosix(GetEnv('HOME'));
-  {$endif}
-end;
-
 (* -------------------------------------------------------------------------- *)
 (* --- Config handling ------------------------------------------------------ *)
 (* -------------------------------------------------------------------------- *)
@@ -482,44 +470,11 @@ var
   SrcFile, AsmFile: String;
 
 (**
- * Tries to setup the compiler's home directory and optional config overrides.
+ * Sets up the compiler's home directory from its executable location.
  *)
 procedure LoadConfig;
-var
-  T: Text;
-  UserDir, S, Key, Value: String;
-  P: Integer;
 begin
   HomeDir := GetHomeDir;
-  UserDir := GetUserDir;
-
-  {$I-}
-  Assign(T, UserDir + '/.pasta80.cfg');
-  Reset(T);
-  if IOResult = 0 then
-  begin
-    while not Eof(T) do
-    begin
-      ReadLn(T, S);
-      if not StartsWith(S, '#') and (Length(S) <> 0) then
-      begin
-        P := Pos('=', S);
-        if P <> 0 then
-        begin
-          Key := LowerStr(TrimStr(Copy(S, 1, P - 1)));
-          Value := NativeToPosix(TrimStr(Copy(S, P + 1, 255)));
-
-          if StartsWith(Value, '~') then
-            Value := UserDir + Copy(Value, 2, 255);
-
-          if (Key = 'home') or (Key = 'pasta') then
-            HomeDir := Value;
-        end;
-      end;
-    end;
-    Close(T);
-  end;
-  {$I+}
 end;
 
 procedure Emit(const Tag, Instruction, Comment: String); forward;

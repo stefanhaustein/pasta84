@@ -1,6 +1,10 @@
 (* PASTA/80 Graph extensions *)
 {$l graph_p.ir4}
 
+const
+  EmptyFill = 0;
+  SolidFill = 1;
+
 function GetMaxX: Integer; external 'pas_getmaxx';
 function GetMaxY: Integer; external 'pas_getmaxy';
 function GetMaxColor: Integer; external 'pas_getmaxcolor';
@@ -10,6 +14,9 @@ procedure MoveTo(X, Y: Integer); external 'pas_moveto';
 procedure LineTo(X, Y: Integer); external 'pas_lineto';
 procedure LineRel(DX, DY: Integer); external 'pas_draw';
 procedure Line(X1, Y1, X2, Y2: Integer); external 'pas_line';
+procedure Rectangle(X1, Y1, X2, Y2: Integer); external 'pas_rectangle';
+procedure Bar(X1, Y1, X2, Y2: Integer); external 'pas_bar';
+procedure SetFillStyle(Pattern, Color: Integer); external 'pas_setfillstyle';
 procedure PutPixel(X, Y, Color: Integer); external 'pas_putpixel';
 function GetPixel(X, Y: Integer): Integer; external 'pas_getpixel';
 procedure OpenGraph(Width, Height, Colors: Integer); external 'pas_opengraph';
