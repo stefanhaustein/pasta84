@@ -96,7 +96,7 @@ TARGET_INFO = {
     "amiga": {
         "label": "Amiga",
         "arch": "m68k HUNK (32-bit int, 32-bit addr)",
-        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
     "arm64": {
         "label": "ARM64",
@@ -111,7 +111,7 @@ TARGET_INFO = {
     "c64": {
         "label": "C64",
         "arch": "6502 (16-bit int, 16-bit addr)",
-        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "sound", "overlays"},
+        "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
     "cpm": {
         "label": "CP/M",
@@ -514,7 +514,7 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
 
     for suite in suites_to_run:
         prg = os.path.join(workdir, f"{suite}.prg")
-        extra = ("--compact",) if suite in ("ops", "types", "ctrl", "text", "files") else ()
+        extra = ("--compact",) if suite in ("ops", "ctrl", "text") else ()
         if not build_suite(root, suite, workdir, "c64", prg, extra=extra):
             results[suite] = (None, None)
             continue
@@ -669,7 +669,7 @@ def run_amiga(root, suites_to_run, workdir, realtime=False):
             f.write("\n".join(lines) + "\n")
 
         timeout_s = float(get_timeout("amiga", suite, realtime))
-        run_fsuae(fsuae_bin, hd_dir, timeout_s)
+        run_fsuae(fsuae_bin, hd_dir, timeout_s, realtime=realtime)
 
         out_p = os.path.join(hd_dir, f"{suite}.out")
         if os.path.isfile(out_p):
@@ -1194,13 +1194,15 @@ def heading_slug(label):
 def format_md_cell(target, suite, row, exp):
     kind, p, f = row
     if kind == "n/a":
+        if target == "c64" and suite == "files":
+            return "²⁾n/a"
         if suite in ("files", "params"):
             return "¹⁾n/a"
         return "n/a"
     if kind == "???":
-        return "²⁾???"
+        return "³⁾???"
     if p + f != exp:
-        return f"²⁾{p}"
+        return f"³⁾{p}"
     if f > 0 and (target, suite) in EXPECTED_WIDTH_FAILS:
         return f"{p}"
     return str(p)
@@ -1358,7 +1360,8 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
             "## Notes",
             "",
             "1. No host filesystem or CLI argument vector exposed for these targets/suites.",
-            "2. Incomplete or mismatched suite assertion counts (including CP/M files 180/195 and timed-out ??? suites).",
+            "2. C64 1541 DOS is sequential-only (no fsseek or fsmode_readwrite); files.pas requires random-access Seek.",
+            "3. Incomplete or mismatched suite assertion counts (including timed-out ??? suites).",
             "",
             "## Reproducing",
             "",
