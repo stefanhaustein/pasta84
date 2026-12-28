@@ -119,6 +119,7 @@ TARGET_INFO = {
     },
     "spectrum": {
         "label": "ZX Spectrum",
+        "short": "ZX Spec.",
         "arch": "Z80 (16-bit int, 16-bit addr, 48 KB RAM)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "sound", "overlays"},
     },
@@ -356,6 +357,11 @@ def poll_until(proc, reader, sentinel_re, timeout, interval=0.1):
     return txt
 
 
+def with_elapsed(parsed, elapsed):
+    p, f, fails = parsed
+    return (p, f, fails, elapsed)
+
+
 def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=False):
     bas_lines = x16_bas_lines(suite, uname) + ["POWEROFF"]
     bas_path = os.path.join(workdir, f"run_{suite}.bas")
@@ -365,11 +371,13 @@ def run_x16_one(emu, rom, target, suite, uname, workdir, timeout=20, realtime=Fa
     cmd = x16_cmd(emu, rom, target, workdir, bas_path, realtime)
     env = os.environ.copy()
     env["SDL_VIDEODRIVER"] = "dummy"
+    t0 = time.monotonic()
     proc = run_with_timeout(cmd, timeout=timeout, env=env)
+    dt = time.monotonic() - t0
     if proc is None:
-        return None, None
+        return None, None, [], dt
     raw = proc.stdout.decode("latin1", errors="replace").replace("\r", "\n")
-    return parse_markers(raw, uname)
+    return with_elapsed(parse_markers(raw, uname), dt)
 
 
 def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
@@ -379,7 +387,7 @@ def run_x16_family(root, target, suites_to_run, workdir, realtime=False):
     for suite in suites_to_run:
         prg = os.path.join(workdir, f"{suite}.prg")
         if not build_suite(root, suite, workdir, target, prg):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
         tmo = get_timeout(target, suite, realtime)
         results[suite] = run_x16_one(
@@ -406,7 +414,7 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
     for suite in suites_to_run:
         bin_path = os.path.join(sd_dir, f"{suite}.bin")
         if not build_suite(root, suite, workdir, "agon", bin_path):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
         log_path = os.path.join(workdir, f"{suite}_agon.log")
         if os.path.exists(log_path):
@@ -432,6 +440,7 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
             "-b",
             AGON_DEBUG_BP,
         ]
+        t0 = time.monotonic()
         run_with_timeout(
             agon_cmd,
             timeout=get_timeout("agon", suite, realtime),
@@ -439,11 +448,12 @@ def run_agon(root, suites_to_run, workdir, realtime=False):
             env=env,
             input=b"continue\nexit\n",
         )
+        dt = time.monotonic() - t0
         txt = ""
         if os.path.isfile(log_path):
             with open(log_path, "rb") as lf:
                 txt = lf.read().decode("latin1", errors="replace")
-        results[suite] = parse_counts(txt)
+        results[suite] = with_elapsed(parse_counts(txt), dt)
     return results
 
 
@@ -482,7 +492,7 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
         prg = os.path.join(workdir, f"{suite}.prg")
         extra = ("--compact",) if suite in ("ops", "ctrl", "text") else ()
         if not build_suite(root, suite, workdir, "c64", prg, extra=extra):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
 
         mon_txt = os.path.join(workdir, f"mon_{suite}.txt")
@@ -519,6 +529,7 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
         ]
         if not realtime:
             cmd.insert(3, "-warp")
+        t0 = time.monotonic()
         proc = subprocess.Popen(
             cmd,
             env=env,
@@ -540,7 +551,8 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
             get_timeout("c64", suite, realtime),
             interval=0.1,
         )
-        results[suite] = parse_counts(txt)
+        dt = time.monotonic() - t0
+        results[suite] = with_elapsed(parse_counts(txt), dt)
     return results
 
 
@@ -585,31 +597,29 @@ HOST_TARGETS = {
 def run_single_host_suite(root, target, suite, workdir):
     spec = HOST_TARGETS.get(target)
     if not spec:
-        return None, None
+        return None, None, [], 0.0
     ext, ir4_target, ir4_flags, cmd_fn = spec
     out_path = os.path.join(workdir, f"{suite}{ext}")
-    if target == "arm64":
-        if not build_suite(root, suite, workdir, ir4_target, out_path, ir4_flags):
-            return None, None
-        cmd = [out_path] + (list(PARAMS_ARGS) if suite == "params" else [])
-        res = run_with_timeout(cmd, timeout=30, cwd=workdir)
-        if res is None:
-            return None, None
-        return parse_counts(res.stdout.decode("latin1", errors="replace"))
-
     if not build_suite(root, suite, workdir, ir4_target, out_path, ir4_flags):
-        return None, None
-    cmd = cmd_fn(root, suite, out_path)
-    res = run_with_timeout(cmd, timeout=get_timeout(target, suite, True), cwd=workdir)
+        return None, None, [], 0.0
+    if target == "arm64":
+        cmd = [out_path] + (list(PARAMS_ARGS) if suite == "params" else [])
+        timeout = 30
+    else:
+        cmd = cmd_fn(root, suite, out_path)
+        timeout = get_timeout(target, suite, True)
+    t0 = time.monotonic()
+    res = run_with_timeout(cmd, timeout=timeout, cwd=workdir)
+    dt = time.monotonic() - t0
     if res is None:
-        return None, None
-    return parse_counts(res.stdout.decode("latin1", errors="replace"))
+        return None, None, [], dt
+    return with_elapsed(parse_counts(res.stdout.decode("latin1", errors="replace")), dt)
 
 
 def run_amiga(root, suites_to_run, workdir, realtime=False):
     fsuae_bin = shutil.which("fs-uae")
     if not fsuae_bin:
-        return {s: (None, None) for s in suites_to_run}
+        return {s: (None, None, [], 0.0) for s in suites_to_run}
     sys.path.insert(0, os.path.join(root, "tools", "m68k"))
     from run_amiga import run_fsuae
 
@@ -623,7 +633,7 @@ def run_amiga(root, suites_to_run, workdir, realtime=False):
 
         out_bin = os.path.join(c_dir, suite)
         if not build_suite(root, suite, workdir, "amiga", out_bin, ()):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
 
         cmd = f"C:{suite}"
@@ -635,14 +645,16 @@ def run_amiga(root, suites_to_run, workdir, realtime=False):
             f.write("\n".join(lines) + "\n")
 
         timeout_s = float(get_timeout("amiga", suite, realtime))
+        t0 = time.monotonic()
         run_fsuae(fsuae_bin, hd_dir, timeout_s, realtime=realtime)
+        dt = time.monotonic() - t0
 
         out_p = os.path.join(hd_dir, f"{suite}.out")
         if os.path.isfile(out_p):
             text = open(out_p, encoding="latin1", errors="replace").read()
-            results[suite] = parse_counts(text)
+            results[suite] = with_elapsed(parse_counts(text), dt)
         else:
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], dt)
     return results
 
 
@@ -782,7 +794,7 @@ def run_spectrum(root, suites_to_run, workdir, realtime=False):
     for suite in suites_to_run:
         tap_path = os.path.abspath(os.path.join(workdir, f"{suite}.tap"))
         if not build_suite(root, suite, workdir, "spectrum", tap_path):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
         cmd = [
             emu,
@@ -800,6 +812,7 @@ def run_spectrum(root, suites_to_run, workdir, realtime=False):
         if not realtime:
             cmd.extend(["--emulatorspeed", "1000"])
         cmd.append(tap_path)
+        t0 = time.monotonic()
         txt = zesarux_poll_zrcp(
             cmd,
             read_spec_screen,
@@ -807,7 +820,8 @@ def run_spectrum(root, suites_to_run, workdir, realtime=False):
             get_timeout("spectrum", suite, realtime),
             init_fn=load_font,
         )
-        results[suite] = parse_counts(txt)
+        dt = time.monotonic() - t0
+        results[suite] = with_elapsed(parse_counts(txt), dt)
     return results
 
 
@@ -835,7 +849,7 @@ def run_zxnext(root, suites_to_run, workdir, realtime=False):
         os.makedirs(run_dir, exist_ok=True)
         nex_path = os.path.join(run_dir, f"{suite}.nex")
         if not build_suite(root, suite, workdir, "zxnext", nex_path):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
         if suite == "params":
             raw = bytearray(open(nex_path, "rb").read())
@@ -870,20 +884,22 @@ def run_zxnext(root, suites_to_run, workdir, realtime=False):
         if not realtime:
             cmd.extend(["--emulatorspeed", "1000"])
         cmd.extend(["--snap", nex_path])
+        t0 = time.monotonic()
         txt = zesarux_poll_zrcp(
             cmd,
             read_next_tilemap,
             r"Failed assertions:\s*\d+\n\*{10,}",
             get_timeout("zxnext", suite, realtime),
         )
-        results[suite] = parse_counts(txt)
+        dt = time.monotonic() - t0
+        results[suite] = with_elapsed(parse_counts(txt), dt)
     return results
 
 
 def run_atari(root, suites_to_run, workdir, realtime=False):
     hatari_bin = shutil.which("hatari")
     if not hatari_bin:
-        return {s: (None, None) for s in suites_to_run}
+        return {s: (None, None, [], 0.0) for s in suites_to_run}
     ir4c = os.path.join(root, "build", "ir4c")
     results = {}
 
@@ -893,7 +909,7 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
         tos_name = f"{suite.upper()}.TOS"
         out_tos = os.path.join(hd_dir, tos_name)
         if not build_suite(root, suite, workdir, "atari", out_tos):
-            results[suite] = (None, None)
+            results[suite] = (None, None, [], 0.0)
             continue
 
         auto_prog = f"C:\\{tos_name}"
@@ -910,7 +926,7 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
                 )
             res = subprocess.run([ir4c, "-t", "atari", "-o", launch_tos, launch_ir4], capture_output=True)
             if res.returncode != 0:
-                results[suite] = (None, None)
+                results[suite] = (None, None, [], 0.0)
                 continue
             auto_prog = "C:\\RUNPARM.TOS"
 
@@ -939,6 +955,7 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
         ]
         env = os.environ.copy()
         env["SDL_VIDEODRIVER"] = "dummy"
+        t0 = time.monotonic()
         proc = subprocess.Popen(
             cmd,
             env=env,
@@ -963,7 +980,8 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
             get_timeout("atari", suite, realtime),
             interval=0.05,
         )
-        results[suite] = parse_counts(txt)
+        dt = time.monotonic() - t0
+        results[suite] = with_elapsed(parse_counts(txt), dt)
     return results
 
 
@@ -979,42 +997,49 @@ TARGET_RUNNERS = {
 }
 
 
+def format_time_s(t):
+    if t is None:
+        return ""
+    return f"{t:.0f}" if t >= 9.95 else f"{t:.1f}"
+
+
 def run_target(root, target, realtime=False, only_suites=None):
     info = TARGET_INFO[target]
     supported = info["suites"]
     selected = [s for s, _ in SUITES if only_suites is None or s in only_suites]
     suites_list = [s for s in selected if s in supported]
-    t0 = time.monotonic()
     with tempfile.TemporaryDirectory(prefix=f"pasta84_{target}_", dir=os.path.join(root, "build")) as workdir:
         runner = TARGET_RUNNERS.get(target)
         if runner:
             raw_res = runner(root, suites_list, workdir, realtime)
         else:
             raw_res = {s: run_single_host_suite(root, target, s, workdir) for s in suites_list}
-    elapsed = time.monotonic() - t0
 
     suite_rows = {}
     all_failures = []
     pass_total = 0
     fail_total = 0
     expected_total = 0
+    elapsed = 0.0
     missing_any = False
 
     for s, exp in SUITES:
         if only_suites is not None and s not in only_suites:
             continue
         if s not in supported:
-            suite_rows[s] = ("n/a", None, None)
+            suite_rows[s] = ("n/a", None, None, None)
         else:
             expected_total += exp
             entry = raw_res.get(s)
+            dt = entry[3] if entry and len(entry) > 3 and entry[3] is not None else 0.0
+            elapsed += dt
             if not entry or entry[0] is None or entry[1] is None or (entry[0] + entry[1]) == 0:
-                suite_rows[s] = ("???", None, None)
+                suite_rows[s] = ("???", None, None, dt)
                 missing_any = True
             else:
                 p, f = entry[0], entry[1]
                 fails = entry[2] if len(entry) > 2 else []
-                suite_rows[s] = ("ran", p, f)
+                suite_rows[s] = ("ran", p, f, dt)
                 pass_total += p
                 fail_total += f
                 all_failures.extend(fails)
@@ -1023,6 +1048,7 @@ def run_target(root, target, realtime=False, only_suites=None):
     return {
         "target": target,
         "label": info["label"],
+        "short": info.get("short", info["label"]),
         "arch": info["arch"],
         "rows": suite_rows,
         "failures": all_failures,
@@ -1036,31 +1062,49 @@ def run_target(root, target, realtime=False, only_suites=None):
 
 
 def format_report_card(version, host_desc, res, use_color=False, show_time=True, verbose=False):
+    width = 48 if show_time else 38
     out = [
-        "======================================",
-        f"Results of PASTA/80 version {version} tests",
-        "======================================",
+        "=" * width,
+        f"Results of PASTA/80 version {version} tests".center(width).rstrip(),
+        "=" * width,
         "",
     ]
     route = f"{host_desc} ---> {res['label']}"
-    pad = max(0, (38 - len(route)) // 2)
+    pad = max(0, (width - len(route)) // 2)
     out.append(" " * pad + route)
     out.append("")
-    out.append(f"{'Tests':>8}  {'Cases':>8}  {'Passed':>8}  {'Failed':>8}")
-    out.append("--------  --------  --------  --------")
+    if show_time:
+        out.append(f"{'Tests':>8}  {'Cases':>8}  {'Passed':>8}  {'Failed':>8}  {'Time':>8}")
+        out.append("--------  --------  --------  --------  --------")
+    else:
+        out.append(f"{'Tests':>8}  {'Cases':>8}  {'Passed':>8}  {'Failed':>8}")
+        out.append("--------  --------  --------  --------")
     for s, _ in SUITES:
         if s not in res["rows"]:
             continue
-        kind, p, f = res["rows"][s]
+        kind, p, f, dt = res["rows"][s]
         if kind == "n/a":
-            out.append(f"{s:>8}  {'n/a':>8}  {'n/a':>8}  {'n/a':>8}")
+            row_s = f"{s:>8}  {'n/a':>8}  {'n/a':>8}  {'n/a':>8}"
+            if show_time:
+                row_s += f"  {'n/a':>8}"
         elif kind == "???":
-            out.append(f"{s:>8}  {'???':>8}  {'???':>8}  {'???':>8}")
+            row_s = f"{s:>8}  {'???':>8}  {'???':>8}  {'???':>8}"
+            if show_time:
+                row_s += f"  {format_time_s(dt):>8}"
         else:
-            out.append(f"{s:>8}  {p + f:>8}  {p:>8}  {f:>8}")
-    out.append("--------  --------  --------  --------")
+            row_s = f"{s:>8}  {p + f:>8}  {p:>8}  {f:>8}"
+            if show_time:
+                row_s += f"  {format_time_s(dt):>8}"
+        out.append(row_s)
     tot = res["passed"] + res["failed"]
-    out.append(f"{'Total':>8}  {tot:>8}  {res['passed']:>8}  {res['failed']:>8}")
+    if show_time:
+        out.append("--------  --------  --------  --------  --------")
+        out.append(
+            f"{'Total':>8}  {tot:>8}  {res['passed']:>8}  {res['failed']:>8}  {format_time_s(res['elapsed']):>8}"
+        )
+    else:
+        out.append("--------  --------  --------  --------")
+        out.append(f"{'Total':>8}  {tot:>8}  {res['passed']:>8}  {res['failed']:>8}")
     out.append("")
     if not res["missing"] and tot != res["expected"]:
         out.append(f"Wrong number of tests ({res['expected']} expected)!")
@@ -1070,10 +1114,10 @@ def format_report_card(version, host_desc, res, use_color=False, show_time=True,
         badge = "\033[1;30;42m   PASS   \033[0m" if use_color else "[  PASS  ]"
     else:
         badge = "\033[1;37;41m   FAIL   \033[0m" if use_color else "[  FAIL  ]"
-    out.append(" " * 14 + badge)
+    out.append(" " * ((width - 10) // 2) + badge)
     if show_time:
         out.append("")
-        out.append(f"Tests finished ({res['elapsed']:.3f}s).")
+        out.append(f"Execution time: {res['elapsed']:.3f}s (all times in seconds).")
     if verbose and res.get("failures"):
         out.append("")
         out.append("Failed assertions:")
@@ -1087,13 +1131,15 @@ def print_report_card(version, host_desc, res, use_color=True, show_time=True, v
     print(flush=True)
 
 
-def format_cell_short(row, exp):
-    kind, p, f = row
+def format_cell_short(row, exp, show_time=True):
+    kind, p, f, dt = row
     if kind in ("n/a", "???"):
         return kind
     if p + f != exp:
-        return f"*{p}"
-    return str(p)
+        return f"*{p}/{f}"
+    if f > 0:
+        return f"{p}/{f}"
+    return format_time_s(dt) if show_time else str(p)
 
 
 SUITE_SHORT = {
@@ -1109,26 +1155,20 @@ def print_summary_matrix(results, show_time=True):
     suite_exp = dict(SUITES)
     total_exp = sum(exp for _, exp in SUITES)
     col_defs = [SUITE_SHORT.get(s, s) for s in suite_names] + ["Total"]
-    if show_time:
-        col_defs.append("Time")
     t_col_width = max([len("Expected")] + [len(r["label"]) for r in ordered])
 
     exp_cells = [str(suite_exp[s]) for s in suite_names] + [str(total_exp)]
-    if show_time:
-        exp_cells.append("")
     rows_formatted = [("    ", "Expected", exp_cells)]
 
     for r in ordered:
         icon = "PASS" if r["ok"] else "FAIL"
-        cells = [format_cell_short(r["rows"][s], suite_exp[s]) for s in suite_names]
-        tot = r["passed"] + r["failed"]
-        if not r["missing"] and tot == total_exp:
-            tot_cell = str(r["passed"])
-        else:
-            tot_cell = f"*{r['passed']}"
-        cells.append(tot_cell)
+        cells = [format_cell_short(r["rows"][s], suite_exp[s], show_time=show_time) for s in suite_names]
         if show_time:
-            cells.append(f"{r['elapsed']:.2f}s")
+            tot_cell = format_time_s(r["elapsed"])
+        else:
+            tot = r["passed"] + r["failed"]
+            tot_cell = str(r["passed"]) if (not r["missing"] and tot == total_exp) else f"*{r['passed']}"
+        cells.append(tot_cell)
         rows_formatted.append((icon, r["label"], cells))
 
     widths = []
@@ -1141,6 +1181,8 @@ def print_summary_matrix(results, show_time=True):
     print("======================================")
     print("Cross-Target Summary")
     print("======================================")
+    if show_time:
+        print("All times in seconds (execution only); failing cells show passed/failed.")
     print()
     print(hdr)
     print(sep)
@@ -1153,32 +1195,28 @@ def print_summary_matrix(results, show_time=True):
     print()
 
 
-def heading_slug(label):
-    return re.sub(r"[^a-z0-9 -]", "", label.lower()).replace(" ", "-")
-
-
 def format_md_cell(target, suite, row, exp):
-    kind, p, f = row
+    kind, p, f, dt = row
     if kind == "n/a":
         if target == "c64" and suite == "files":
-            return "²⁾n/a"
+            return "—²"
         if suite in ("files", "params"):
-            return "¹⁾n/a"
-        return "n/a"
+            return "—¹"
+        return "—"
     if kind == "???":
-        return "³⁾???"
+        return "???³"
     if p + f != exp:
-        return f"³⁾{p}"
-    if f > 0 and (target, suite) in EXPECTED_WIDTH_FAILS:
-        return f"{p}"
-    return str(p)
+        return f"{p}/{f}³"
+    if f > 0:
+        return f"{p}/{f}"
+    return format_time_s(dt)
 
 
 def row_status_icon(r, suite_names, suite_exp):
     if r["ok"]:
         return "🟩"
     for s in suite_names:
-        kind, p, f = r["rows"][s]
+        kind, p, f, _ = r["rows"][s]
         exp = suite_exp[s]
         if kind == "???":
             return "🟥"
@@ -1213,23 +1251,22 @@ def read_progression_rows(out_path):
             continue
         cols = [c.strip() for c in s.strip("|").split("|")]
         if not headers:
-            headers = cols
+            headers = ["ZX Spec." if c == "ZX Spectrum" else c for c in cols]
             continue
         if all(re.fullmatch(r":?-+:?", c) for c in cols):
             continue
         row = {}
         for i, h in enumerate(headers):
-            row[h] = cols[i] if i < len(cols) else "—"
+            cell = cols[i] if i < len(cols) else "—"
+            if h not in ("Date", "Commit", "Cases"):
+                cell = re.sub(r"(\d)s?\*?\s*([🟩🟦🟥])", r"\1\2", cell)
+            row[h] = cell
         rows.append(row)
     return headers, rows
 
 
 def format_progression_time(r, icon):
-    has_timeout = any(kind == "???" for kind, _, _ in r["rows"].values())
-    elapsed = r["elapsed"]
-    val = f"{elapsed:.0f}s" if elapsed >= 9.995 else f"{elapsed:.2f}s"
-    t = f"{val}*" if has_timeout else val
-    return f"{t} {icon}"
+    return f"{format_time_s(r['elapsed'])}{icon}"
 
 
 def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=False):
@@ -1238,8 +1275,8 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
     suite_names = [s for s, _ in SUITES]
     suite_exp = dict(SUITES)
     total_exp = sum(exp for _, exp in SUITES)
-    hdr_cols = suite_names + ["Total", "Time"]
-    exp_md = [str(suite_exp[s]) for s in suite_names] + [str(total_exp), ""]
+    hdr_cols = suite_names + ["Total"]
+    exp_md = [str(suite_exp[s]) for s in suite_names] + [str(total_exp)]
 
     today = datetime.date.today().isoformat()
     prog_headers, prog_rows = read_progression_rows(out_path)
@@ -1247,7 +1284,7 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
         new_row = {"Date": today}
         for r in ordered:
             icon = row_status_icon(r, suite_names, suite_exp)
-            new_row[r["label"]] = format_progression_time(r, icon)
+            new_row[r.get("short", r["label"])] = format_progression_time(r, icon)
         if prog_rows and prog_rows[-1].get("Date") == today:
             prog_rows[-1] = new_row
         else:
@@ -1255,7 +1292,7 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
 
     target_labels_set = set()
     if is_full_run:
-        target_labels_set.update(r["label"] for r in ordered)
+        target_labels_set.update(r.get("short", r["label"]) for r in ordered)
     for h in prog_headers:
         if h not in ("Date", "Commit", "Cases"):
             target_labels_set.add(h)
@@ -1264,11 +1301,13 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
     lines = [
         "# PASTA/80 Cross-Target Test Results",
         "",
-        f"Automated results from running the PASTA/80 v{version} test suites across IR4(th) targets with pasta84/selftest.py.",
+        f"Automated results from running the PASTA/80 v{version} test suites across IR4(th) targets with pasta84/selftest.py. All times in seconds (execution only, excluding host compilation).",
         "",
         f"Date: {today}",
         "",
-        "## Results Matrix (Passed Assertions)",
+        "## Results Matrix",
+        "",
+        "Passing cells show execution time in seconds; failing cells show passed/failed assertions.",
         "",
         "|  | Target | " + " | ".join(hdr_cols) + " |",
         "| :---: | --- | " + " | ".join("---:" for _ in hdr_cols) + " |",
@@ -1279,10 +1318,18 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
         cells = []
         for s in suite_names:
             cells.append(format_md_cell(r["target"], s, r["rows"][s], suite_exp[s]))
-        cells.append(f"{r['passed']}")
-        cells.append(f"{r['elapsed']:.2f}s")
-        slug = heading_slug(r["label"])
-        lines.append(f"| {icon} | [{r['label']}](#{slug}) | " + " | ".join(cells) + " |")
+        cells.append(format_time_s(r["elapsed"]))
+        short = r.get("short", r["label"])
+        lines.append(f"| {icon} | {short} | " + " | ".join(cells) + " |")
+
+    lines.extend(
+        [
+            "",
+            "1. No host filesystem or CLI argument vector exposed for these targets/suites.",
+            "2. C64 1541 DOS is sequential-only (no fsseek or fsmode_readwrite); files.pas requires random-access Seek.",
+            "3. Incomplete or mismatched suite assertion counts (including timed-out ??? suites).",
+        ]
+    )
 
     if prog_rows:
         lines.extend(
@@ -1304,18 +1351,12 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
         lines.extend(
             [
                 "",
-                "* Target had one or more timed-out (???) suites; elapsed time includes timeout waits.",
+                "All times in seconds.",
             ]
         )
 
     lines.extend(
         [
-            "",
-            "## Notes",
-            "",
-            "1. No host filesystem or CLI argument vector exposed for these targets/suites.",
-            "2. C64 1541 DOS is sequential-only (no fsseek or fsmode_readwrite); files.pas requires random-access Seek.",
-            "3. Incomplete or mismatched suite assertion counts (including timed-out ??? suites).",
             "",
             "## Reproducing",
             "",
@@ -1324,38 +1365,25 @@ def write_docs_markdown(root, version, host_desc, results, skipped, is_full_run=
             "python3 pasta84/selftest.py -t x16gs       # run a single target",
             "python3 pasta84/selftest.py --update-docs  # refresh this page",
             "```",
-            "",
-            "## Individual Target Reports",
-            "",
         ]
     )
 
-    for r in ordered:
-        lines.append(f"### {r['label']}")
-        lines.append("")
-        lines.append(f"Target flag: -t {r['target']} — {r['arch']}")
-        lines.append("")
-        lines.append("```text")
-        lines.append(format_report_card(version, host_desc, r, use_color=False))
-        fails = r.get("failures") or []
-        if fails:
-            lines.append("")
-            lines.append("Failed assertions:")
-            for fl in fails:
-                lines.append(f"  {fl}")
-        lines.append("```")
-        lines.append("")
+    failing = [r for r in ordered if r.get("failures")]
+    if failing:
+        lines.extend(["", "## Failures"])
+        for r in failing:
+            lines.extend(["", f"### {r['label']}", "", "```text"])
+            lines.extend(r["failures"])
+            lines.append("```")
 
     if skipped:
-        lines.append("### Skipped Targets")
-        lines.append("")
+        lines.extend(["", "## Skipped Targets", ""])
         for t, reason in sorted(skipped, key=lambda x: TARGET_INFO[x[0]]["label"].lower()):
             info = TARGET_INFO[t]
             lines.append(f"- {info['label']} (-t {t}): {reason}")
-        lines.append("")
 
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write("\n".join(lines) + "\n")
     print(f"Updated {os.path.relpath(out_path, root)}")
 
 
