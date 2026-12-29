@@ -175,95 +175,66 @@ def pasta_version(root):
     return "1.00"
 
 
+def _emu_mod():
+    tools_dir = os.path.join(repo_root(), "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import emulators
+    return emulators
+
+
 def find_js_runner():
-    node = shutil.which("node")
-    if node:
-        return [node]
-    jsc = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc"
-    if os.path.isfile(jsc) and os.access(jsc, os.X_OK):
-        return [jsc]
-    return None
+    return _emu_mod().find_js_runner()
 
 
 def find_x16emu(root):
-    emu = os.environ.get("X16_EMU") or os.path.join(root, "x16-emulator", "build", "x16emu")
-    rom = os.environ.get("X16_ROM") or os.path.expanduser("~/opt/x16emu_macos_m1-r49/rom.bin")
-    if os.path.isfile(emu) and os.access(emu, os.X_OK) and os.path.isfile(rom):
-        return emu, rom
-    return None, None
+    emu, rom, _ = _emu_mod().find_x16emu(root)
+    return (emu, rom) if (emu and rom) else (None, None)
 
 
 def find_agon_emu():
-    cand = os.environ.get("AGON_EMU") or os.path.expanduser(
-        "~/opt/fab-agon-emulator/fab-agon-emulator"
-    )
-    if os.path.isfile(cand) and os.access(cand, os.X_OK):
-        return cand
-    which = shutil.which("fab-agon-emulator")
-    return which
+    emu, _, _ = _emu_mod().find_agon_emu()
+    return emu
 
 
 def find_zesarux():
-    candidates = [
-        os.environ.get("ZESARUX_EMU"),
-        shutil.which("zesarux"),
-        os.path.expanduser("~/src/zesarux/src/zesarux"),
-        os.path.expanduser("~/src/zesarux/zesarux"),
-        os.path.expanduser("~/opt/zesarux/zesarux"),
-        "/Applications/zesarux.app/Contents/MacOS/zesarux",
-    ]
-    for cand in candidates:
-        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
-            return cand
-    return None
+    emu, _ = _emu_mod().find_zesarux(repo_root())
+    return emu
 
 
 def find_openmsx():
-    candidates = [
-        os.environ.get("OPENMSX"),
-        shutil.which("openmsx"),
-        "/opt/homebrew/bin/openmsx",
-        "/Applications/openMSX.app/Contents/MacOS/openmsx",
-    ]
-    for cand in candidates:
-        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
-            return cand
-    return None
+    return _emu_mod().find_openmsx()
 
 
 def find_msxdos2():
-    candidates = [
-        os.environ.get("MSXDOS2_DIR"),
-        os.path.expanduser("~/.openMSX/share/msxdos2"),
-        os.path.expanduser("~/opt/msxdos2"),
-    ]
-    for d in candidates:
-        if (
-            d
-            and os.path.isfile(os.path.join(d, "MSXDOS2.SYS"))
-            and os.path.isfile(os.path.join(d, "COMMAND2.COM"))
-        ):
-            return d
-    return None
+    return _emu_mod().find_msxdos2(False)
+
+
+def find_tool(env_var, name):
+    return _emu_mod().find_tool(env_var, name)
 
 
 def target_available(root, target):
     if target == "arm64":
         return platform.machine().lower() in ("arm64", "aarch64"), "non-arm64 host"
     if target == "c64":
-        return (shutil.which("x64sc") is not None), "x64sc not found"
+        return (find_tool("X64SC", "x64sc") is not None), "x64sc not found"
     if target in ("x16gs", "x16"):
-        emu, rom = find_x16emu(root)
-        return (emu is not None), "x16emu or rom.bin not found"
+        emu, rom, has_gs = _emu_mod().find_x16emu(root)
+        if not emu or not rom:
+            return False, "x16emu or rom.bin not found"
+        if target == "x16gs" and not has_gs:
+            return False, f"NO -gs ({emu} lacks W65C816 -gs support)"
+        return True, ""
     if target == "agon":
         emu = find_agon_emu()
         return (emu is not None), "fab-agon-emulator not found"
     if target == "amiga":
-        return (shutil.which("fs-uae") is not None), "fs-uae not found"
+        return (find_tool("FS_UAE", "fs-uae") is not None), "fs-uae not found"
     if target == "atari":
-        return (shutil.which("hatari") is not None), "hatari not found"
+        return (find_tool("HATARI", "hatari") is not None), "hatari not found"
     if target == "cpm":
-        return (shutil.which("tnylpo") is not None), "tnylpo not found"
+        return (find_tool("TNYLPO", "tnylpo") is not None), "tnylpo not found"
     if target == "msx2":
         if find_openmsx() is None:
             return False, "openmsx not found"
@@ -271,11 +242,16 @@ def target_available(root, target):
             return False, "MSX-DOS 2 files (MSXDOS2.SYS, COMMAND2.COM) not found"
         return True, ""
     if target == "virt":
-        return (shutil.which("qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
+        return (find_tool("QEMU_RV32", "qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
     if target == "web":
         return (find_js_runner() is not None), "node / jsc not found"
     if target in ("spectrum", "zxnext"):
-        return (find_zesarux() is not None), "zesarux not found"
+        emu, is_patched = _emu_mod().find_zesarux(repo_root())
+        if not emu:
+            return False, "zesarux not found"
+        if target == "zxnext" and not is_patched:
+            return False, f"UNPATCHED ({emu} lacks NextREG $B0/$B1 & ESXDOS patches)"
+        return True, ""
     return False, "unknown target"
 
 
@@ -528,6 +504,9 @@ def decode_c64_monlog(log_text):
 
 
 def run_c64(root, suites_to_run, workdir, realtime=False):
+    x64sc_bin = find_tool("X64SC", "x64sc")
+    if not x64sc_bin:
+        return {s: (None, None, [], 0.0) for s in suites_to_run}
     home_tmp = os.path.join(workdir, "vice_home")
     fs_dir = os.path.join(workdir, "fs8")
     os.makedirs(home_tmp, exist_ok=True)
@@ -551,7 +530,7 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
         env = os.environ.copy()
         env["HOME"] = home_tmp
         cmd = [
-            "x64sc",
+            x64sc_bin,
             "-console",
             "+confirmonexit",
             "-sounddev",
@@ -603,7 +582,7 @@ def run_c64(root, suites_to_run, workdir, realtime=False):
 
 
 def _host_cmd_cpm(root, suite, out_com):
-    cmd = ["tnylpo", os.path.basename(out_com)]
+    cmd = [find_tool("TNYLPO", "tnylpo") or "tnylpo", os.path.basename(out_com)]
     if suite == "params":
         cmd.extend(PARAMS_ARGS)
     return cmd
@@ -611,7 +590,7 @@ def _host_cmd_cpm(root, suite, out_com):
 
 def _host_cmd_virt(root, suite, out_elf):
     return [
-        "qemu-system-riscv32",
+        find_tool("QEMU_RV32", "qemu-system-riscv32") or "qemu-system-riscv32",
         "-machine",
         "virt",
         "-cpu",
@@ -663,7 +642,7 @@ def run_single_host_suite(root, target, suite, workdir):
 
 
 def run_amiga(root, suites_to_run, workdir, realtime=False):
-    fsuae_bin = shutil.which("fs-uae")
+    fsuae_bin = find_tool("FS_UAE", "fs-uae")
     if not fsuae_bin:
         return {s: (None, None, [], 0.0) for s in suites_to_run}
     sys.path.insert(0, os.path.join(root, "tools", "m68k"))
@@ -943,7 +922,7 @@ def run_zxnext(root, suites_to_run, workdir, realtime=False):
 
 
 def run_atari(root, suites_to_run, workdir, realtime=False):
-    hatari_bin = shutil.which("hatari")
+    hatari_bin = find_tool("HATARI", "hatari")
     if not hatari_bin:
         return {s: (None, None, [], 0.0) for s in suites_to_run}
     ir4c = os.path.join(root, "build", "ir4c")
