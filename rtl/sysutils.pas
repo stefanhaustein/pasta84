@@ -4,8 +4,8 @@
 type
   TSystemTarget = (
     SystemTargetZ80, SystemTargetEz80, SystemTarget6502, SystemTarget65816,
-    SystemTargetArm64, SystemTargetRv32, SystemTargetM68k, SystemTargetBc,
-    SystemTargetBc32, SystemTargetCpm, SystemTargetZx81, SystemTargetSpectrum,
+    SystemTargetArm64, SystemTargetRv32, SystemTargetM68k, SystemTargetBc32,
+    SystemTargetCpm, SystemTargetZx81, SystemTargetSpectrum,
     SystemTargetZxNext, SystemTargetAgon, SystemTargetSim65,
     SystemTargetX16GS, SystemTargetC64, SystemTargetX16, SystemTargetVirt,
     SystemTargetWeb, SystemTargetAmiga, SystemTargetAtari, SystemTargetMsx2

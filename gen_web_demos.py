@@ -12,6 +12,7 @@ DEMOS = [
     "boing",
     "life",
     "hat",
+    "wire3d",
 ]
 
 
