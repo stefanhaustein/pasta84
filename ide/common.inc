@@ -14,7 +14,7 @@ procedure InitTargetConfig;
 var
   TargetArg: TStr64;
 begin
-  HasBinSidecar := HasSystemTarget(SystemTargetX16GS);
+  HasBinSidecar := HasSystemTarget(SystemTargetX16GS) or HasSystemTarget(SystemTargetMsx2);
   if HasSystemTarget(SystemTargetAgon) then
   begin
     TargetName := 'Agon';
@@ -61,6 +61,13 @@ begin
   begin
     TargetName := 'ZX Next';
     TargetArg := 'zxnext';
+    RootDir := '';
+    ToolDir := '';
+  end
+  else if HasSystemTarget(SystemTargetMsx2) then
+  begin
+    TargetName := 'MSX2';
+    TargetArg := 'msx2';
     RootDir := '';
     ToolDir := '';
   end;

@@ -184,10 +184,11 @@ fn pas_pos ( sub :a s :a -> :i )
   begin
     i lim <=
   while
-    s i a+ u8@ c0 = if
-      lsub 1 = if i return then
-      sub 2 a+ s i 1 + a+ lsub 1 - memcmp 0 = if i return then
-    then
+    s i a+ lim i - 1 + c0 memscan -> var off :i
+    off 0 < if 0 return then
+    i off + -> i
+    lsub 1 = if i return then
+    sub 2 a+ s i 1 + a+ lsub 1 - memcmp 0 = if i return then
     1 +-> i
   repeat
   0

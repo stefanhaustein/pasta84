@@ -110,12 +110,24 @@ fn pas_file_copy_name ( f :a name :a )
   0 f 32 len + a+ i8!
 end
 
+\ File handle layout (256 bytes):
+\   +0..+7:   fd (:i)
+\   +8..+15:  fmode (:i; 0=closed, 1=read, 2=write/append, 3=readwrite)
+\   +16:      eof (u8)
+\   +17:      has_peek (u8)
+\   +18:      peek_byte (u8)
+\   +19:      flags (u8; bit 0 = typed file, bit 1 = typed header dirty)
+\   +20..+23: comp_count (:i32; typed-file record count when fsgranularity > 1)
+\   +24..+31: rsz (:i)
+\   +32..+252: NUL-terminated path
 fn pas_block_assign ( f :a name :a )
   -1 f !
   0 f 8 a+ !
   0 f 16 a+ i8!
   0 f 17 a+ i8!
   0 f 18 a+ i8!
+  0 f 19 a+ i8!
+  0:i32 f 20 a+ i32!
   128 f 24 a+ !
   f name pas_file_copy_name
 end
@@ -127,12 +139,31 @@ end
 
 fn pas_file_assign ( f :a name :a rsz :i )
   f name pas_block_assign
+  1 f 19 a+ i8!
   rsz f 24 a+ !
+end
+
+fn __pas_typed_flush_hdr ( f :a -> :i )
+  f 19 a+ u8@ 3 and 3 <> if 0 return then
+  f @ 0 < if 0 return then
+  f @ fspos -> var st :i -> var saved :i32
+  st 0 < if -1 return then
+  f @ 0:i32 fsseek 0 < if -1 return then
+  f @ f 20 a+ 4 fswrite -> var wst :i -> var put :i
+  wst 0 < put 4 <> or if -1 return then
+  f @ saved fsseek 0 < if -1 return then
+  1 f 19 a+ i8!
+  0
 end
 
 fn pas_block_open ( f :a omode :i fmode :i -> :i )
   __lasterror u8@ 0 <> if 0 return then
-  f 8 a+ @ 0 <> f @ 0 >= and if f @ fsclose drop then
+  f 8 a+ @ 0 <> f @ 0 >= and if
+    fsgranularity 1 > if
+      f __pas_typed_flush_hdr drop
+    then
+    f @ fsclose drop
+  then
   f 32 a+ omode fsopen0 -> var st :i -> var fd :i
   st 0 < if
     1 __lasterror i8!
@@ -156,14 +187,34 @@ end
 
 fn pas_file_reset ( f :a )
   __lasterror u8@ 0 <> if return then
-  f fsmode_readwrite 3 pas_block_open 0 = if
+  f fsmode_readwrite 3 pas_block_open -> var ok :i
+  ok 0 = if
     0 __lasterror i8!
-    f fsmode_read 1 pas_block_open drop
+    f fsmode_read 1 pas_block_open -> ok
+  then
+  fsgranularity 1 > if
+    ok 0 <> f 19 a+ u8@ 1 and 0 <> and if
+      1 f 19 a+ i8!
+      0:i32 f 20 a+ i32!
+      f @ f 20 a+ 4 fsread -> var st :i -> var got :i
+      st 0 < if 1 __lasterror i8! return then
+      got 4 < if 0:i32 f 20 a+ i32! then
+      f 20 a+ i32@ 0:i32 i32<= if 1 f 16 a+ i8! else 0 f 16 a+ i8! then
+    then
   then
 end
 
 fn pas_file_rewrite ( f :a )
-  f fsmode_write 3 pas_block_open drop
+  f fsmode_write 3 pas_block_open -> var ok :i
+  fsgranularity 1 > if
+    ok 0 <> f 19 a+ u8@ 1 and 0 <> and if
+      1 f 19 a+ i8!
+      0:i32 f 20 a+ i32!
+      f @ f 20 a+ 4 fswrite -> var st :i -> var put :i
+      st 0 < put 4 <> or if 1 __lasterror i8! return then
+      1 f 16 a+ i8!
+    then
+  then
 end
 
 fn pas_block_reset ( f :a rsz :i )
@@ -185,25 +236,74 @@ fn pas_text_rewrite ( f :a )
 end
 
 fn pas_text_append ( f :a )
+  __lasterror u8@ 0 <> if return then
+  fsgranularity 1 > if
+    f fsmode_readwrite 2 pas_block_open 0 = if
+      0 __lasterror i8!
+      f fsmode_write 2 pas_block_open drop
+      return
+    then
+    f @ fssize -> var st :i -> var sz :i32
+    st 0 < if 1 __lasterror i8! return then
+    sz 0:i32 i32> if
+      fsgranularity i>i32 -> var gran :i32
+      sz gran i32>= if sz gran i32- else 0:i32 then -> var base :i32
+      f @ base fsseek 0 < if 1 __lasterror i8! return then
+      var sbuf :bytes 128
+      0 -> var found :i
+      begin found 0 = base sz i32< and while
+        sz base i32- -> var rem32 :i32
+        rem32 128:i32 i32< if rem32 i32>i else 128 then -> var chunk :i
+        f @ sbuf chunk fsread -> var rst :i -> var got :i
+        rst 0 < if 1 __lasterror i8! return then
+        got 0 <= if
+          1 -> found
+        else
+          0 -> var i :i
+          begin
+            i got < if sbuf i a+ u8@ 26 <> else 0 then
+          while
+            1 +-> i
+          repeat
+          base i i>i32 i32+ -> base
+          i got < if 1 -> found then
+        then
+      repeat
+      f @ base fsseek 0 < if 1 __lasterror i8! return then
+    then
+    1 f 16 a+ i8!
+    return
+  then
   f fsmode_append 2 pas_block_open drop
 end
 
 fn pas_block_close ( f :a )
   f 8 a+ @ 0 = if return then
   f @ 0 >= if
+    fsgranularity 1 > if
+      f __pas_typed_flush_hdr 0 < if 1 __lasterror i8! then
+    then
     f @ fsclose 0 < if 1 __lasterror i8! then
   then
   -1 f !
   0 f 8 a+ !
   1 f 16 a+ i8!
   0 f 17 a+ i8!
+  f 19 a+ u8@ 1 and f 19 a+ i8!
 end
 
 fn pas_block_eof ( f :a -> :i )
   f 8 a+ @ 0 = f @ 0 < or if 1 return then
   f @ fspos -> var st1 :i -> var pos :i32
+  st1 0 < if 1 return then
+  fsgranularity 1 > if
+    f 19 a+ u8@ 1 and 0 <> if
+      f 20 a+ i32@ f 24 a+ @ i>i32 i32* 4:i32 i32+ -> var endpos :i32
+      pos endpos i32>= return
+    then
+  then
   f @ fssize -> var st2 :i -> var sz :i32
-  st1 0 < st2 0 < or if 1 return then
+  st2 0 < if 1 return then
   pos sz i32>=
 end
 
@@ -272,13 +372,20 @@ end
 fn pas_block_flush ( f :a )
   __lasterror u8@ 0 <> if return then
   f 8 a+ @ 0 = f @ 0 < or if 1 __lasterror i8! return then
+  fsgranularity 1 > if
+    f __pas_typed_flush_hdr 0 < if 1 __lasterror i8! return then
+  then
   f @ fsflush 0 < if 1 __lasterror i8! else 0 __lasterror i8! then
 end
 
 fn pas_block_seek ( f :a pos :i )
   __lasterror u8@ 0 <> if return then
   f 8 a+ @ 0 = f @ 0 < or pos 0 < or if 1 __lasterror i8! return then
-  f @ pos i>i32 f 24 a+ @ i>i32 i32* fsseek 0 < if 1 __lasterror i8! return then
+  pos i>i32 f 24 a+ @ i>i32 i32* -> var boff :i32
+  fsgranularity 1 > if
+    f 19 a+ u8@ 1 and 0 <> if boff 4:i32 i32+ -> boff then
+  then
+  f @ boff fsseek 0 < if 1 __lasterror i8! return then
   0 f 16 a+ i8!
   0 f 17 a+ i8!
   0 __lasterror i8!
@@ -290,12 +397,24 @@ fn pas_block_pos ( f :a -> :i )
   f @ fspos -> var st :i -> var pos :i32
   st 0 < if 1 __lasterror i8! 0 return then
   0 __lasterror i8!
+  fsgranularity 1 > if
+    f 19 a+ u8@ 1 and 0 <> if
+      pos 4:i32 i32<= if 0 return then
+      pos 4:i32 i32- -> pos
+    then
+  then
   pos f 24 a+ @ i>i32 u32/ i32>i
 end
 
 fn pas_block_size ( f :a -> :i )
   __lasterror u8@ 0 <> if 0 return then
   f 8 a+ @ 0 = f @ 0 < or if 1 __lasterror i8! 0 return then
+  fsgranularity 1 > if
+    f 19 a+ u8@ 1 and 0 <> if
+      0 __lasterror i8!
+      f 20 a+ i32@ i32>i return
+    then
+  then
   f @ fssize -> var st :i -> var sz :i32
   st 0 < if 1 __lasterror i8! 0 return then
   0 __lasterror i8!
@@ -323,11 +442,37 @@ fn pas_block_rename ( f :a name :a )
 end
 
 fn pas_file_read ( f :a dst :a )
+  fsgranularity 1 > if
+    __lasterror u8@ 0 = f 19 a+ u8@ 1 and 0 <> and if
+      f 8 a+ @ -> var m :i
+      m 1 = m 3 = or if
+        f @ fspos -> var st :i -> var pos :i32
+        f 20 a+ i32@ f 24 a+ @ i>i32 i32* 4:i32 i32+ -> var endpos :i32
+        st 0 < pos endpos i32>= or if
+          1 f 16 a+ i8!
+          1 __lasterror i8!
+          return
+        then
+      then
+    then
+  then
   f dst 1 0 i>a pas_block_read
 end
 
 fn pas_file_write ( f :a src :a )
   f src 1 0 i>a pas_block_write
+  fsgranularity 1 > if
+    __lasterror u8@ 0 = f 19 a+ u8@ 1 and 0 <> and if
+      f @ fspos -> var st :i -> var pos :i32
+      st 0 >= pos 4:i32 i32> and if
+        pos 4:i32 i32- f 24 a+ @ i>i32 u32/ -> var endrec :i32
+        f 20 a+ i32@ endrec i32< if
+          endrec f 20 a+ i32!
+          3 f 19 a+ i8!
+        then
+      then
+    then
+  then
 end
 
 fn pas_text_peek ( f :a -> :i )

@@ -142,12 +142,17 @@ procedure WriteMenuTitle(Idx, ActiveMenu: Integer);
 var
   S: String;
 begin
-  if Idx = ActiveMenu then
-    SetBarColors
-  else
-    SetChromeColors;
   S := GetMenuDef(Idx);
-  Write(' ', Copy(S, 1, StrTitleLen(S)), ' ');
+  if Idx = ActiveMenu then
+  begin
+    SetBarColors;
+    Write('[', Copy(S, 1, StrTitleLen(S)), ']');
+  end
+  else
+  begin
+    SetChromeColors;
+    Write(' ', Copy(S, 1, StrTitleLen(S)), ' ');
+  end;
 end;
 
 function BaseFileName(Name: TFileName): TFileName;
@@ -411,21 +416,34 @@ var
   MEv: TMouseEvent;
 
   procedure DrawItem(Idx: Integer; Selected: Boolean);
+  var
+    LCh, RCh: Char;
   begin
     if ViewTop + Idx > ViewTop + ViewRows - 1 then Exit;
     GotoXY(X, ViewTop + Idx);
     if Selected then
-      SetBarColors
+    begin
+      SetBarColors;
+      LCh := '[';
+      RCh := ']';
+    end
     else
+    begin
       SetChromeColors;
-    Write(' ', Copy(MenuDef, Starts[Idx], Lens[Idx]));
+      LCh := ' ';
+      RCh := ' ';
+    end;
+    Write(LCh, Copy(MenuDef, Starts[Idx], Lens[Idx]));
     if Keys[Idx] <> #0 then
     begin
       WriteSpaces(MaxW - Lens[Idx] - 4);
-      Write('(^', Keys[Idx], ') ');
+      Write('(^', Keys[Idx], ')', RCh);
     end
     else
-      WriteSpaces(MaxW - Lens[Idx] + 1);
+    begin
+      WriteSpaces(MaxW - Lens[Idx]);
+      Write(RCh);
+    end;
   end;
 
 begin
@@ -663,22 +681,33 @@ begin
   DialogButtonsX := BX;
 end;
 
+procedure WriteDialogButton(LabelText: String; Active: Boolean);
+begin
+  if Active then
+  begin
+    SetBarColors;
+    Write('[', LabelText, ']');
+  end
+  else
+  begin
+    SetChromeColors;
+    Write(' ', LabelText, ' ');
+  end;
+end;
+
 procedure DrawDialogButtons(X, BY, W, Btn, BtnCount: Integer; OkBtn, AltBtn: String);
 begin
   GotoXY(DialogButtonsX(X, W, OkBtn, AltBtn), BY);
-  if Btn = BtnCount - 1 then SetBarColors else SetChromeColors;
-  Write(' Cancel ');
+  WriteDialogButton('Cancel', Btn = BtnCount - 1);
   SetChromeColors;
   Write('  ');
   if AltBtn <> '' then
   begin
-    if Btn = 1 then SetBarColors else SetChromeColors;
-    Write(' ', AltBtn, ' ');
+    WriteDialogButton(AltBtn, Btn = 1);
     SetChromeColors;
     Write('  ');
   end;
-  if Btn = 0 then SetBarColors else SetChromeColors;
-  Write(' ', OkBtn, ' ');
+  WriteDialogButton(OkBtn, Btn = 0);
   SetChromeColors;
 end;
 
@@ -820,8 +849,7 @@ begin
   BX := X + W - 6;
   if BX < X + 2 then BX := X + 2;
   GotoXY(BX, Y + H - 2);
-  SetBarColors;
-  Write(' OK ');
+  WriteDialogButton('OK', True);
   SetChromeColors;
 
   while True do
@@ -1103,19 +1131,27 @@ var
     MaxNameW := W - 4;
     if MaxNameW < 4 then MaxNameW := 4;
     Idx := TopIdx + R;
-    GotoXY(X + 2, Y + 2 + R);
+    GotoXY(X + 1, Y + 2 + R);
     if (Idx < Count) and (Idx = Sel) then
-      SetBarColors
-    else
-      SetChromeColors;
-    if Idx < Count then
     begin
+      SetBarColors;
       LineS := Copy(Entries[Idx], 1, MaxNameW);
-      Write(LineS);
+      Write('[', LineS);
       WriteSpaces(MaxNameW - Length(LineS));
+      Write(']');
     end
     else
-      WriteSpaces(MaxNameW);
+    begin
+      SetChromeColors;
+      if Idx < Count then
+      begin
+        LineS := Copy(Entries[Idx], 1, MaxNameW);
+        Write(' ', LineS);
+        WriteSpaces(MaxNameW - Length(LineS) + 1);
+      end
+      else
+        WriteSpaces(MaxNameW + 2);
+    end;
   end;
 
   procedure DrawList;
@@ -1358,7 +1394,7 @@ begin
             if ActivateSelection then begin Res := 1; Break; end;
           end;
         end
-        else if (SY >= Y + 2) and (SY <= Y + 1 + ListRows) and (SX >= X + 2) and (SX <= X + W - 3) then
+        else if (SY >= Y + 2) and (SY <= Y + 1 + ListRows) and (SX >= X + 1) and (SX <= X + W - 2) then
         begin
           ClickIdx := TopIdx + (SY - (Y + 2));
           if ClickIdx < Count then

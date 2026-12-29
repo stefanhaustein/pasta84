@@ -16,8 +16,6 @@ if [ ! -x "$IR4C" ]; then
 fi
 
 PASTA_OPTS=""
-TARGET=""
-HAS_OUT=0
 HAS_DASHDASH=0
 INPUT=""
 
@@ -47,21 +45,7 @@ while [ "$rem" -gt 0 ]; do
       set -- "$@" "$arg"
       rem=$((rem - 1))
       ;;
-    -t)
-      TARGET="$2"
-      arg1="$1"; arg2="$2"
-      shift 2
-      set -- "$@" "$arg1" "$arg2"
-      rem=$((rem - 2))
-      ;;
-    -o)
-      HAS_OUT=1
-      arg1="$1"; arg2="$2"
-      shift 2
-      set -- "$@" "$arg1" "$arg2"
-      rem=$((rem - 2))
-      ;;
-    -b|-I|--platform|--zp|--stack-zp)
+    -t|-o|-b|-I|--platform|--zp|--stack-zp|--errfile)
       arg1="$1"; arg2="$2"
       shift 2
       set -- "$@" "$arg1" "$arg2"
@@ -98,19 +82,6 @@ case "$INPUT" in
   *)           STEM="$INPUT" ;;
 esac
 IR4="$STEM.i4g"
-
-if [ "$HAS_OUT" -eq 0 ]; then
-  case "$TARGET" in
-    c64|x16|x16gs) EXT="prg" ;;
-    cpm)           EXT="com" ;;
-    zx81)      EXT="p" ;;
-    virt|rv32) EXT="elf" ;;
-    obj)       EXT="o" ;;
-    bc)        EXT="ir4b" ;;
-    *)         EXT="bin" ;;
-  esac
-  set -- -o "$STEM.$EXT" "$@"
-fi
 
 if [ "$HAS_DASHDASH" -eq 1 ]; then
   inserted=0
