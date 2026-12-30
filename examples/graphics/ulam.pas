@@ -15,8 +15,12 @@
  *)
 program Ulam;
 
+{$ifdef SYS_IR4}
+{$i graph.pas}
+{$else}
 {$ifndef SYS_ZX}
   {$error ZX Spectrum 48K/128K/Next required.}
+{$endif}
 {$endif}
 
 const
@@ -59,8 +63,27 @@ end;
 
 var
   I, R, C, D, Leg, Steps, Turns, Primes, Twins: Integer;
+{$ifdef SYS_IR4}
+  OX, OY, BlackCol, CyanCol, WhiteCol: Integer;
+  NumS: String[16];
+{$endif}
 
 begin
+{$ifdef SYS_IR4}
+  OpenGraph(256, 192, 16);
+  OX := (GetMaxX + 1 - 256) div 2;
+  if OX < 0 then OX := 0;
+  OY := (GetMaxY + 1 - 192) div 2;
+  if OY < 0 then OY := 0;
+  BlackCol := RGBToColor(0, 0, 0);
+  CyanCol := RGBToColor(85, 255, 255);
+  WhiteCol := RGBToColor(255, 255, 255);
+  SetColor(WhiteCol);
+  OutTextXY(OX + 88, OY + 88, 'Sieving...');
+  Sieve;
+  SetFillStyle(SolidFill, BlackCol);
+  Bar(0, 0, GetMaxX, GetMaxY);
+{$else}
   TextBackground(Black);
   TextColor(Cyan);
   Write(#19#1);
@@ -79,6 +102,7 @@ begin
   {$endif}
 
   ClrScr;
+{$endif}
 
   R := 80;                       { Where 1 goes, so the square sits in the }
   C := 127;                      { middle of the top 20 rows }
@@ -94,7 +118,11 @@ begin
     if not IsComposite(I) then
     begin
       Inc(Primes);
+{$ifdef SYS_IR4}
+      PutPixel(OX + C, OY + R, CyanCol);
+{$else}
       Plot(C, R);
+{$endif}
       if (I >= 5) and not IsComposite(I - 2) then
       begin
         Inc(Twins);
@@ -114,9 +142,19 @@ begin
     end;
   end;
 
+{$ifdef SYS_IR4}
+  SetColor(WhiteCol);
+  Str(Primes, NumS);
+  OutTextXY(OX + 40, OY + 166, NumS + ' primes up to 25600');
+  Str(Twins, NumS);
+  OutTextXY(OX + 40, OY + 178, NumS + ' pairs of twin primes');
+  ReadKey;
+  CloseGraph;
+{$else}
   TextColor(White);
   GotoXY(5, 21);
   Write(Primes, ' primes up to ', N);
   GotoXY(5, 22);
   Write(Twins, ' pairs of twin primes');
+{$endif}
 end.

@@ -18,6 +18,9 @@
 program Towers;
 
 {$a-} { Needed because Hanoi is recursive }
+{$ifdef SYS_IR4}
+{$i graph.pas}
+{$endif}
 
 const
   N = 7;
@@ -30,6 +33,10 @@ var
   Stack: array [0..2, 0..Top] of Byte;     { Stack[Peg, Level]: disc 1 (smallest) to N }
   Count: array [0..2] of Byte;             { How many discs each peg holds }
   Moves: Integer;
+{$ifdef SYS_IR4}
+  OX, OY, GreyCol: Integer;
+  Pal: array [0..7] of Integer;
+{$endif}
 
 (**
  * The colours run dark to light, blue to white: the biggest disc is blue,
@@ -52,10 +59,14 @@ end;
  * A line from (X0, Y0) to (X1, Y1), with Y counting up from the bottom, as
  * in the Barleycorn original (and BASIC).
  *)
-procedure Line(X0, Y0, X1, Y1: Integer);
+procedure GLine(X0, Y0, X1, Y1: Integer);
 begin
+{$ifdef SYS_IR4}
+  Line(OX + X0, OY + 175 - Y0, OX + X1, OY + 175 - Y1);
+{$else}
   Plot(X0, 175 - Y0);
   Draw(X1 - X0, Y0 - Y1);
+{$endif}
 end;
 
 (**
@@ -63,10 +74,15 @@ end;
  *)
 procedure Grey(X0, Y0, X1, Y1: Integer);
 begin
+{$ifdef SYS_IR4}
+  SetColor(GreyCol);
+  GLine(X0, Y0, X1, Y1);
+{$else}
   Write(#19#0);
   TextColor(White);
-  Line(X0, Y0, X1, Y1);
+  GLine(X0, Y0, X1, Y1);
   Write(#19#1);
+{$endif}
 end;
 
 (**
@@ -81,12 +97,21 @@ begin
   X := Centre(Peg);
   W := 5 * Disc + 1;
   Y := 8 + 16 * Level;
+{$ifdef SYS_IR4}
+  if Shown then
+    SetFillStyle(SolidFill, Pal[Colour(Disc)])
+  else
+    SetFillStyle(SolidFill, Pal[0]);
+  Bar(OX + X - W, OY + 175 - (Y + 14), OX + X + W, OY + 175 - (Y + 1));
+  if not Shown then Grey(X, Y, X, Y + 15);
+{$else}
   TextColor(Colour(Disc));
   if not Shown then Write(#20#1);
   for I := 1 to 14 do
-    Line(X - W, Y + I, X + W, Y + I);
+    GLine(X - W, Y + I, X + W, Y + I);
   Write(#20#0);
   if not Shown then Grey(X, Y, X, Y + 15);
+{$endif}
 end;
 
 (**
@@ -95,24 +120,56 @@ end;
  *)
 procedure Light(Disc: Byte; On: Boolean);
 var
+{$ifdef SYS_IR4}
+  X: Integer;
+{$else}
   A: Byte;
   C: Integer;
+{$endif}
 begin
+{$ifdef SYS_IR4}
+  X := 8 * (6 + 3 * (N - Disc));
+  if On then
+    SetFillStyle(SolidFill, Pal[Colour(Disc)])
+  else
+    SetFillStyle(SolidFill, Pal[0]);
+  Bar(OX + X + 2, OY + 26, OX + X + 13, OY + 29);
+{$else}
   A := 64 + Colour(Disc);                  { BRIGHT, with the disc's colour as ink }
   if On then A := A + 8 * Colour(Disc);    { ... and as paper }
   C := 6 + 3 * (N - Disc);
   Mem[$5800 + 3 * 32 + C] := A;
   Mem[$5800 + 3 * 32 + C + 1] := A;
+{$endif}
 end;
 
 procedure Setup;
 var
   Peg, Level, D, X: Integer;
 begin
+{$ifdef SYS_IR4}
+  OpenGraph(256, 192, 16);
+  OX := (GetMaxX + 1 - 256) div 2;
+  if OX < 0 then OX := 0;
+  OY := (GetMaxY + 1 - 192) div 2;
+  if OY < 0 then OY := 0;
+  Pal[0] := RGBToColor(0, 0, 0);
+  Pal[1] := RGBToColor(85, 85, 255);
+  Pal[2] := RGBToColor(255, 85, 85);
+  Pal[3] := RGBToColor(255, 85, 255);
+  Pal[4] := RGBToColor(85, 255, 85);
+  Pal[5] := RGBToColor(85, 255, 255);
+  Pal[6] := RGBToColor(255, 255, 85);
+  Pal[7] := RGBToColor(255, 255, 255);
+  GreyCol := RGBToColor(170, 170, 170);
+  SetFillStyle(SolidFill, Pal[0]);
+  Bar(0, 0, GetMaxX, GetMaxY);
+{$else}
   Border(Black);
   TextBackground(Black);
   Write(#19#1);
   ClrScr;
+{$endif}
   Grey(0, 6, 255, 6);
   for Peg := 0 to 2 do
     Grey(Centre(Peg), 7, Centre(Peg), 127);
@@ -121,11 +178,16 @@ begin
   for D := 1 to N do                       { The lights' outlines, in character row 3 }
   begin
     X := 8 * (6 + 3 * (N - D));
+{$ifdef SYS_IR4}
+    SetColor(Pal[Colour(D)]);
+    Rectangle(OX + X + 1, OY + 25, OX + X + 14, OY + 30);
+{$else}
     TextColor(Colour(D));
-    Line(X + 1, 145, X + 14, 145);
-    Line(X + 14, 145, X + 14, 150);
-    Line(X + 14, 150, X + 1, 150);
-    Line(X + 1, 150, X + 1, 145);
+    GLine(X + 1, 145, X + 14, 145);
+    GLine(X + 14, 145, X + 14, 150);
+    GLine(X + 14, 150, X + 1, 150);
+    GLine(X + 1, 150, X + 1, 145);
+{$endif}
     Light(D, False);
   end;
 end;
@@ -181,6 +243,9 @@ end;
 
 var
   Level, D: Integer;
+{$ifdef SYS_IR4}
+  MovesS: String[12];
+{$endif}
 
 begin
   for Level := 0 to N - 1 do
@@ -196,7 +261,15 @@ begin
   for D := N downto 1 do                   { And back up the scale, to finish }
     Beep(0.12, Notes[D]);
 
+{$ifdef SYS_IR4}
+  SetColor(Pal[7]);
+  Str(Moves, MovesS);
+  OutTextXY(OX + 48, OY + 4, '7 discs in ' + MovesS + ' moves');
+  ReadKey;
+  CloseGraph;
+{$else}
   TextColor(White);
   GotoXY(7, 1);
   WriteLn(N, ' discs in ', Moves, ' moves');
+{$endif}
 end.

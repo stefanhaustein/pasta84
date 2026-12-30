@@ -3,10 +3,12 @@
  *)
 program HexDump;
 
+{$ifndef SYS_IR4}
 {$ifndef SYS_CPM}
   {$ifndef SYS_AGON}
     {$error Agon or CP/M required.}
   {$endif}
+{$endif}
 {$endif}
 
 {$u+}

@@ -128,12 +128,16 @@ def main():
     add_dir(vfs_map, "/lib", os.path.join(root_dir, "lib"))
     add_dir(vfs_map, "/pasta84/rtl", rtl_dir, exts=(".ir4", ".pas", ".inc"))
 
-    # Skip examples that compile for web but access ZX Spectrum RAM directly.
-    skip_examples = {"towers.pas"}
-    project_exts = (".pas", ".inc", ".tga", ".hlp", ".mcs", ".txt")
+    # Skip upstream hardware-specific examples under platform/.
+    skip_dirs = {"platform"}
+    project_exts = (".pas", ".inc", ".tga", ".hlp", ".mcs", ".txt", ".md")
     with tempfile.TemporaryDirectory() as tmpdir:
         for root, dirs, files in os.walk(examples_dir):
-            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
+            dirs[:] = sorted(
+                d for d in dirs
+                if not d.startswith(".") and d != "__pycache__"
+                and not (root == examples_dir and d in skip_dirs)
+            )
             rel_root = os.path.relpath(root, examples_dir)
             vfs_dir = "/examples" if rel_root == "." else f"/examples/{rel_root}".replace("\\", "/")
             sub_tmp = tmpdir if rel_root == "." else os.path.join(tmpdir, rel_root)
@@ -144,7 +148,7 @@ def main():
             files_by_lower = {}
             for name in sorted(files):
                 src = os.path.join(root, name)
-                if not os.path.isfile(src) or name in skip_examples:
+                if not os.path.isfile(src):
                     continue
                 if not name.lower().endswith(project_exts):
                     continue
@@ -165,7 +169,7 @@ def main():
             included_files = collect_includes(compiled_pas, files_by_lower)
             for name, data in dir_files:
                 low = name.lower()
-                if low.endswith(".tga"):
+                if low.endswith((".tga", ".md")):
                     vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(data).decode("ascii")
                 elif low in compiled_pas or low in included_files:
                     vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(data).decode("ascii")

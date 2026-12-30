@@ -654,6 +654,16 @@ begin
 
   if HasIdeRunner then
     ResumeIdeState(LoadArg);
+  if (FileName = '') and (LoadArg = '') and HasIdeRunner then
+  begin
+{$ifdef FPC}
+    if FileExists('examples/hello.pas') then
+      LoadArg := 'examples/hello.pas';
+{$else}
+    if FileExists(RootDir + 'examples/hello.pas') then
+      LoadArg := RootDir + 'examples/hello.pas';
+{$endif}
+  end;
   if (FileName = '') and (LoadArg <> '') then
   begin
     LoadFile(LoadArg);

@@ -1026,7 +1026,8 @@ const
 var
   Entries: array[0..127] of String[32];
   Count, W, H, X, Y, ListRows, HalfList, Sel, TopIdx, I, Ev, SX, SY, ClickIdx, MaxTop, Btn, BtnCount, Res, Hit: Integer;
-  CurDir, BrowseDir, DirName, Mask: String;
+  CurDir, BrowseDir, DirName, Mask, DefaultDir: String;
+  InitSR: SearchRec;
   Ch, UpCh: Char;
   MEv: TMouseEvent;
 
@@ -1079,18 +1080,33 @@ var
     Write('Scanning...');
     if KeyPressed then ;
     Count := 0;
-    GetDir(0, CurDir);
-    if BrowseDir <> '' then
+    if BrowseDir = '/' then
     begin
-      if (Length(CurDir) > 0) and (CurDir[Length(CurDir)] <> '/') and (CurDir[Length(CurDir)] <> ':') then
-        CurDir := CurDir + '/';
-      CurDir := CurDir + BrowseDir;
+      CurDir := '/';
+      Mask := '/*';
+    end
+    else if (BrowseDir <> '') and (BrowseDir[1] = '/') then
+    begin
+      CurDir := BrowseDir;
       Entries[0] := '../';
       Count := 1;
       Mask := BrowseDir + '/*';
     end
     else
-      Mask := '*';
+    begin
+      GetDir(0, CurDir);
+      if BrowseDir <> '' then
+      begin
+        if (Length(CurDir) > 0) and (CurDir[Length(CurDir)] <> '/') and (CurDir[Length(CurDir)] <> ':') then
+          CurDir := CurDir + '/';
+        CurDir := CurDir + BrowseDir;
+        Entries[0] := '../';
+        Count := 1;
+        Mask := BrowseDir + '/*';
+      end
+      else
+        Mask := '*';
+    end;
     DirStart := Count;
     FindFirst(Mask, Directory, SR);
     while (DosError = 0) and (Count < MaxDirEntries) do
@@ -1112,6 +1128,7 @@ var
       if (SR.Attr and Directory) = 0 then
         if HasFileExt(SR.Name, '.pas') or HasFileExt(SR.Name, '.inc') or
            HasFileExt(SR.Name, '.ir4') or HasFileExt(SR.Name, '.txt') or
+           HasFileExt(SR.Name, '.md') or
            (HasIdeRunner and (AltBtn = 'Delete') and HasFileExt(SR.Name, '.tga')) then
         begin
           Entries[Count] := Copy(SR.Name, 1, 32);
@@ -1235,13 +1252,17 @@ var
         I := Length(BrowseDir);
         while (I > 0) and (BrowseDir[I] <> '/') do
           Dec(I);
-        if I > 0 then
+        if I > 1 then
           BrowseDir := Copy(BrowseDir, 1, I - 1)
+        else if (I = 1) and (BrowseDir[1] = '/') then
+          BrowseDir := '/'
         else
           BrowseDir := '';
       end
       else if BrowseDir = '' then
         BrowseDir := DirName
+      else if BrowseDir = '/' then
+        BrowseDir := '/' + DirName
       else
         BrowseDir := BrowseDir + '/' + DirName;
       LoadEntries;
@@ -1254,6 +1275,8 @@ var
     begin
       if BrowseDir = '' then
         OutName := Copy(Entries[Sel], 1, 64)
+      else if BrowseDir = '/' then
+        OutName := Copy('/' + Entries[Sel], 1, 64)
       else
         OutName := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
       Res := 1;
@@ -1269,6 +1292,8 @@ var
     if (Count <= 0) or (Entries[Sel][Length(Entries[Sel])] = '/') then Exit;
     if BrowseDir = '' then
       DelPath := Copy(Entries[Sel], 1, 64)
+    else if BrowseDir = '/' then
+      DelPath := Copy('/' + Entries[Sel], 1, 64)
     else
       DelPath := Copy(BrowseDir + '/' + Entries[Sel], 1, 64);
     Ans := ConfirmBox('Delete File', 'Delete ' + Copy(Entries[Sel], 1, 32) + '?');
@@ -1305,8 +1330,22 @@ begin
   I := Length(FileName);
   while (I > 0) and (FileName[I] <> '/') do
     Dec(I);
-  if (I > 1) and (FileName[1] <> '/') and (Pos(':', FileName) = 0) then
-    BrowseDir := Copy(FileName, 1, I - 1);
+  if (I > 1) and (Pos(':', FileName) = 0) then
+    BrowseDir := Copy(FileName, 1, I - 1)
+  else if (I = 1) and (FileName[1] = '/') then
+    BrowseDir := '/'
+  else if FileName = '' then
+  begin
+{$ifdef FPC}
+    DefaultDir := 'examples';
+{$else}
+    DefaultDir := RootDir + 'examples';
+{$endif}
+    FindFirst(DefaultDir, Directory, InitSR);
+    if (DosError = 0) and ((InitSR.Attr and Directory) <> 0) then
+      BrowseDir := DefaultDir;
+    FindClose(InitSR);
+  end;
   LoadEntries;
   Sel := 0;
   TopIdx := 0;
