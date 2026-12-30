@@ -1652,6 +1652,9 @@ begin
   NewExt0(scFunc, 'WhereY', dtInteger, 'pas_wherey', IR4LibCrt);
   NewExt1(scProc, 'TextColor', dtInteger, False, nil, 'pas_textfg', IR4LibCrt);
   NewExt1(scProc, 'TextBackground', dtInteger, False, nil, 'pas_textbg', IR4LibCrt);
+  NewExt0(scProc, 'HighVideo', nil, 'pas_highvideo', IR4LibCrt);
+  NewExt0(scProc, 'LowVideo', nil, 'pas_lowvideo', IR4LibCrt);
+  NewExt0(scProc, 'NormVideo', nil, 'pas_lowvideo', IR4LibCrt);
   NewExt0(scFunc, 'ReadKey', dtChar, 'pas_readkey', IR4LibCrt);
   NewExt0(scFunc, 'KeyPressed', dtBoolean, 'pas_keypressed', IR4LibCrt);
 
@@ -2515,7 +2518,7 @@ var
  * Reports an error and raises ECompileError to unwind back to the point
  * where parsing was started.
  *)
-procedure Error;
+procedure Error; (* (const Message: String) *)
 var
   I: Integer;
   ErrF: Text;
@@ -2620,7 +2623,7 @@ end;
  *
  * TODO Is this in the right place?
  *)
-function GetLabel;
+function GetLabel; (* (const Prefix: String): String *)
 begin
   GetLabel := Prefix + IntToStr(NextLabel);
   NextLabel := NextLabel + 1;
@@ -3003,7 +3006,7 @@ begin
   end;
 end;
 
-procedure Emit;
+procedure Emit; (* (const Tag, Instruction, Comment: String) *)
 begin
   if Muted > 0 then Exit;
   if (Tag = '') and (Comment = '') then
@@ -3028,7 +3031,7 @@ begin
   EmitRaw(Tag, Instruction, Comment);
 end;
 
-procedure SetLibrary;
+procedure SetLibrary; (* (const FileName: String) *)
 begin
   if LowerStr(Copy(FileName, Length(FileName) - 3, 4)) = '.ir4' then
   begin
@@ -3038,12 +3041,12 @@ begin
   Error('Assembly include not supported in IR4 mode: ' + FileName);
 end;
 
-procedure EmitI;
+procedure EmitI; (* (const S: String) *)
 begin
   Emit('', S, '');
 end;
 
-procedure EmitC;
+procedure EmitC; (* (const S: String) *)
 begin
   Emit('', '', S)
   //Flush;
@@ -3713,7 +3716,7 @@ end;
  * Data type is also passed as a parameter because some 8 bit cases can be
  * implemented by shorter code.
  *)
-procedure EmitUnOp;
+procedure EmitUnOp; (* (Op: TToken; DataType: PSymbol) *)
 begin
   if Op = toNot then
   begin
@@ -3727,7 +3730,7 @@ end;
 (**
  * Emits code that implements negation for the data type passed as a parameter.
  *)
-procedure EmitNeg;
+procedure EmitNeg; (* (DataType: PSymbol) *)
 begin
   if (DataType = dtInteger) or (DataType = dtByte) then
     EmitI('0 swap -')
@@ -5683,7 +5686,7 @@ end;
  * factor can be a constant, a variable, a function call or a literal number,
  * string, set or pointer. We also handle unary operators on this level.
  *)
-function ParseFactor;
+function ParseFactor; (* : PSymbol *)
 var
   Sym: PSymbol; T: PSymbol;
   Op: TToken;
@@ -5837,7 +5840,7 @@ end;
  * Parses a term, which can be a factor or any number of factors connected by
  * multiplicative, dividing or bitshifting operators.
  *)
-function ParseTerm;
+function ParseTerm; (* : PSymbol *)
 var
   Op: TToken;
   T: PSymbol;
@@ -5976,7 +5979,7 @@ end;
  * Parses an expression, which can be one simple expression or two simple
  * expressions connected by a relational operator.
  *)
-function ParseExpression;
+function ParseExpression; (* : PSymbol *)
 var
   Op: TToken;
   T, U: PSymbol;
@@ -6333,7 +6336,7 @@ end;
  * an assignment, a label or a piece of inline assembly, or a compound statement
  * like if/while/repeat/for or a begin..end block.
  *)
-procedure ParseStatement;
+procedure ParseStatement; (* (ContTarget, BreakTarget: TLblStr) *)
 var
   Sym: PSymbol;
   Tag, Tag2, Tag3, Tag4: TLblStr;
@@ -7129,7 +7132,7 @@ end;
  * a pointer, a set, a range, or a reference to an existing type (and
  * potentially nested, of course).
  *)
-function ParseTypeDef;
+function ParseTypeDef; (* : PSymbol *)
 var
   DataType, Sym: PSymbol;
   I, K: Integer;
@@ -7977,7 +7980,7 @@ end;
  * Parses a statement list, which is a (possibly empty) list of statements
  * separated by semicolons.
  *)
-procedure ParseStatementList;
+procedure ParseStatementList; (* (ContTarget, BreakTarget: TLblStr) *)
 begin
   ParseStatement(ContTarget, BreakTarget);
   IR4Frame := IR4BaseFrame;
@@ -7993,7 +7996,7 @@ end;
  * Parses a block, which is a set of declarations followed by a statement list
  * enclose in "begin" and "end".
  *)
-procedure ParseBlock;
+procedure ParseBlock; (* (Sym: PSymbol) *)
 begin
   ParseDeclarations(Sym);
 

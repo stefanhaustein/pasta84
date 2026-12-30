@@ -22,9 +22,11 @@ program MicroCalc;
     2.  Exit the program by typing: /Q
 }
 
-{$ifndef SYS_CPM}
-  {$ifndef SYS_AGON}
-    {$error This program only compiles for CP/M and Agon.}
+{$ifndef SYS_IR4}
+  {$ifndef SYS_CPM}
+    {$ifndef SYS_AGON}
+      {$error This program only compiles for CP/M and Agon.}
+    {$endif}
   {$endif}
 {$endif}
 

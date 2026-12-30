@@ -11,13 +11,14 @@ begin
   I := 0;
   while I < 10000 do
   begin
-    X := 1 + Random(ScreenWidth - 9);
+    X := 1 + Random(ScreenWidth - 10);  (* Keep the last column free, so *)
+                                        (* the bottom line doesn't scroll. *)
     Y := 1 + Random(ScreenHeight);
+    GotoXY(X,Y);
     repeat
       F := Random(8);
       B := Random(8);
     until F <> B;
-    GotoXY(X,Y);
     TextColor(F);
     TextBackground(B);
     Write('* Pascal *');

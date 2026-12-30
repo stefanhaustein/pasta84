@@ -55,6 +55,20 @@ fn pas_textbg ( c :i )
   __pas_gfx_active 0 = if c termbg then
 end
 
+fn pas_highvideo ( )
+  __pas_gfx_active 0 = if
+    __pas_gfx_bg_c termfg
+    __pas_gfx_fg_set 0 <> if __pas_gfx_fg_c else 7 then termbg
+  then
+end
+
+fn pas_lowvideo ( )
+  __pas_gfx_active 0 = if
+    __pas_gfx_fg_set 0 <> if __pas_gfx_fg_c else 7 then termfg
+    __pas_gfx_bg_c termbg
+  then
+end
+
 fn pas_cursor_on ( )
   __pas_gfx_active 0 = if 1 termcursor then
 end
