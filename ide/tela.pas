@@ -23,8 +23,9 @@ const
 
 var
   PalR, PalG, PalB: array[0..15] of Byte;
+  DispCol: array[0..15] of Integer;
   PalDepth: Integer;
-  IsolatedUi: Boolean;
+  DirectColor, CanEditPal, IsolatedUi: Boolean;
   UiBg, UiMid, UiFg: Integer;
   Pixels: array[0..8191] of Byte;
   TempBuf: array[0..8191] of Byte;
@@ -60,9 +61,9 @@ end;
 function PreviewPixelCol(Col: Integer): Integer;
 begin
   if (TransCol >= 0) and (Col = TransCol) then
-    PreviewPixelCol := BgColor
+    PreviewPixelCol := DispCol[BgColor and 15]
   else
-    PreviewPixelCol := Col;
+    PreviewPixelCol := DispCol[Col and 15];
 end;
 
 function EraseCol: Integer;
@@ -83,20 +84,16 @@ end;
 
 procedure DrawRect(X, Y, W, H, Col: Integer);
 begin
+  if (W <= 0) or (H <= 0) then Exit;
   SetColor(Col);
-  Line(X, Y, X + W - 1, Y);
-  Line(X + W - 1, Y, X + W - 1, Y + H - 1);
-  Line(X + W - 1, Y + H - 1, X, Y + H - 1);
-  Line(X, Y + H - 1, X, Y);
+  Rectangle(X, Y, X + W - 1, Y + H - 1);
 end;
 
 procedure FillBox(X, Y, W, H, Col: Integer);
-var
-  Row: Integer;
 begin
-  SetColor(Col);
-  for Row := 0 to H - 1 do
-    Line(X, Y + Row, X + W - 1, Y + Row);
+  if (W <= 0) or (H <= 0) then Exit;
+  SetFillStyle(SolidFill, Col);
+  Bar(X, Y, X + W - 1, Y + H - 1);
 end;
 
 function StepChan(Val, Delta: Integer): Integer;
@@ -215,8 +212,14 @@ end;
 
 procedure ApplyPalette;
 var
-  I, L, MinL, MaxL: Integer;
+  I, MinL, MaxL: Integer;
 begin
+  if DirectColor then
+  begin
+    for I := 0 to 15 do
+      DispCol[I] := RGBToColor(PalR[I], PalG[I], PalB[I]);
+    Exit;
+  end;
   if PalDepth > 0 then
   begin
     for I := 0 to 15 do
@@ -263,8 +266,23 @@ var
   I, R, G, B: Integer;
 begin
   PalDepth := GetPaletteDepth;
-  IsolatedUi := (GetMaxColor >= 18) and (PalDepth > 0);
-  if IsolatedUi then
+  DirectColor := (PalDepth = 0) and (GetMaxColor > 15);
+  CanEditPal := (PalDepth > 0) or DirectColor;
+  IsolatedUi := ((GetMaxColor >= 18) and (PalDepth > 0)) or DirectColor;
+  if DirectColor then
+  begin
+    for I := 0 to 15 do
+    begin
+      PalR[I] := DefPalR[I];
+      PalG[I] := DefPalG[I];
+      PalB[I] := DefPalB[I];
+      DispCol[I] := RGBToColor(PalR[I], PalG[I], PalB[I]);
+    end;
+    UiBg := RGBToColor(0, 0, 0);
+    UiMid := RGBToColor(120, 120, 120);
+    UiFg := RGBToColor(255, 255, 255);
+  end
+  else if IsolatedUi then
   begin
     for I := 0 to 15 do
     begin
@@ -273,6 +291,7 @@ begin
       PalR[I] := Byte(R);
       PalG[I] := Byte(G);
       PalB[I] := Byte(B);
+      DispCol[I] := I;
     end;
     UiBg := 16;
     UiMid := 17;
@@ -289,6 +308,7 @@ begin
       PalR[I] := Byte(R);
       PalG[I] := Byte(G);
       PalB[I] := Byte(B);
+      DispCol[I] := I;
     end;
     UiBg := -1;
     UiMid := -1;
@@ -419,7 +439,7 @@ begin
   end;
 
   TotalPx := W * H;
-  if PalDepth > 0 then
+  if CanEditPal then
   begin
     if CMapLen <= 16 then
     begin
@@ -623,20 +643,21 @@ end;
 
 procedure DrawGridCell(X, Y: Integer);
 var
-  Px, Py, Col, DotCol: Integer;
+  Px, Py, Col, ScreenCol, DotCol: Integer;
 begin
   Col := Pixels[CurFrame * FrameBytes + Y * FrameW + X];
+  ScreenCol := DispCol[Col and 15];
   Px := GridX + X * CellSize;
   Py := GridY + Y * CellSize;
   if CellSize > 3 then
   begin
-    FillBox(Px + 1, Py + 1, CellSize - 1, CellSize - 1, Col);
+    FillBox(Px + 1, Py + 1, CellSize - 1, CellSize - 1, ScreenCol);
     SetColor(UiMid);
     Line(Px, Py, Px + CellSize - 1, Py);
     Line(Px, Py, Px, Py + CellSize - 1);
   end
   else
-    FillBox(Px, Py, CellSize, CellSize, Col);
+    FillBox(Px, Py, CellSize, CellSize, ScreenCol);
   if (TransCol >= 0) and (Col = TransCol) then
   begin
     DotCol := ContrastDot(Col);
@@ -658,20 +679,21 @@ begin
   else if CellSize > 3 then
     Col := UiMid
   else
-    Col := Pixels[CurFrame * FrameBytes + CurY * FrameW + CurX];
+    Col := DispCol[Pixels[CurFrame * FrameBytes + CurY * FrameW + CurX] and 15];
   DrawRect(Px, Py, CellSize + 1, CellSize + 1, Col);
 end;
 
 procedure DrawPreview(FrameIdx: Integer);
 var
-  X, Y, Base: Integer;
+  X, Y, Base, BgDisp: Integer;
 begin
+  BgDisp := DispCol[BgColor and 15];
   if not ShowPreview then
   begin
-    FillBox(PrevX, PrevY, 36, 36, BgColor);
+    FillBox(PrevX, PrevY, 36, 36, BgDisp);
     Exit;
   end;
-  FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, BgColor);
+  FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, BgDisp);
   Base := FrameIdx * FrameBytes;
   for Y := 0 to FrameH - 1 do
     for X := 0 to FrameW - 1 do
@@ -679,30 +701,59 @@ begin
                PreviewPixelCol(Pixels[Base + Y * FrameW + X]));
 end;
 
+procedure DrawPaletteSwatch(I: Integer);
+var
+  Col, Row, X, Y, DotCol: Integer;
+begin
+  Col := I and 3;
+  Row := I shr 2;
+  X := PalX + Col * PalCell;
+  Y := PalY + Row * PalCell;
+  FillBox(X + 1, Y + 1, PalCell - 2, PalCell - 2, DispCol[I]);
+  if I = CurColor then
+    DrawRect(X, Y, PalCell, PalCell, UiFg)
+  else
+    DrawRect(X, Y, PalCell, PalCell, UiMid);
+  if (TransCol >= 0) and (I = TransCol) then
+  begin
+    DotCol := ContrastDot(I);
+    FillBox(X + PalCell div 2 - 1, Y + PalCell div 2 - 1, 2, 2, DotCol);
+  end;
+end;
+
 procedure DrawPalette;
 var
-  I, Col, Row, X, Y, DotCol: Integer;
+  I: Integer;
 begin
   if PalFocus then
     DrawRect(PalX - 2, PalY - 2, 4 * PalCell + 4, 4 * PalCell + 4, UiFg)
   else
     DrawRect(PalX - 2, PalY - 2, 4 * PalCell + 4, 4 * PalCell + 4, UiBg);
   for I := 0 to 15 do
+    DrawPaletteSwatch(I);
+end;
+
+procedure RepaintColor(Idx: Integer);
+var
+  X, Y, Base, PF: Integer;
+begin
+  DrawPaletteSwatch(Idx);
+  Base := CurFrame * FrameBytes;
+  for Y := 0 to FrameH - 1 do
+    for X := 0 to FrameW - 1 do
+      if Pixels[Base + Y * FrameW + X] = Idx then
+        DrawGridCell(X, Y);
+  PF := CurFrame;
+  if Playing then PF := PlayFrame;
+  if Idx = BgColor then
+    DrawPreview(PF)
+  else if ShowPreview then
   begin
-    Col := I and 3;
-    Row := I shr 2;
-    X := PalX + Col * PalCell;
-    Y := PalY + Row * PalCell;
-    FillBox(X + 1, Y + 1, PalCell - 2, PalCell - 2, I);
-    if I = CurColor then
-      DrawRect(X, Y, PalCell, PalCell, UiFg)
-    else
-      DrawRect(X, Y, PalCell, PalCell, UiMid);
-    if (TransCol >= 0) and (I = TransCol) then
-    begin
-      DotCol := ContrastDot(I);
-      FillBox(X + PalCell div 2 - 1, Y + PalCell div 2 - 1, 2, 2, DotCol);
-    end;
+    Base := PF * FrameBytes;
+    for Y := 0 to FrameH - 1 do
+      for X := 0 to FrameW - 1 do
+        if Pixels[Base + Y * FrameW + X] = Idx then
+          PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(Idx));
   end;
 end;
 
@@ -793,7 +844,7 @@ begin
   DrawButtonOpt(BtnX + 58, BtnY, 18, '+', 0, True, NumFrames < MaxFrames);
   DrawButtonOpt(BtnX + 78, BtnY, 18, '-', 0, True, Multi);
 
-  DrawButtonOpt(BtnX, BtnY + 18, 96, 'Color', 1, False, PalDepth > 0);
+  DrawButtonOpt(BtnX, BtnY + 18, 96, 'Color', 1, False, CanEditPal);
   DrawButtonOpt(BtnX, BtnY + 34, 96, 'Transparent', 1, False, True);
   DrawButtonOpt(BtnX, BtnY + 50, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
   DrawButtonOpt(BtnX, BtnY + 68, 96, 'Save', 1, False, True);
@@ -1268,7 +1319,7 @@ end;
 
 procedure StartEditColor;
 begin
-  if PalDepth <= 0 then Exit;
+  if not CanEditPal then Exit;
   UndoIdx := -1;
   EditCh := 0;
   PalFocus := False;
@@ -1292,8 +1343,8 @@ end;
 
 procedure UndoEditColor;
 var
-  Idx, OldDot: Integer;
-  WasDirty, Switched: Boolean;
+  Idx, OldDot, NewDisp: Integer;
+  WasDirty, Switched, DispChanged: Boolean;
 begin
   if UndoIdx < 0 then Exit;
   if not CanSetPalette(UndoIdx, UndoR, UndoG, UndoB) then Exit;
@@ -1302,7 +1353,18 @@ begin
   PalR[Idx] := Byte(UndoR);
   PalG[Idx] := Byte(UndoG);
   PalB[Idx] := Byte(UndoB);
-  SetRGBPalette(Idx, UndoR, UndoG, UndoB);
+  DispChanged := False;
+  if DirectColor then
+  begin
+    NewDisp := RGBToColor(UndoR, UndoG, UndoB);
+    if NewDisp <> DispCol[Idx] then
+    begin
+      DispCol[Idx] := NewDisp;
+      DispChanged := True;
+    end;
+  end
+  else
+    SetRGBPalette(Idx, UndoR, UndoG, UndoB);
   UndoIdx := -1;
   WasDirty := Dirty;
   Dirty := UndoWasDirty;
@@ -1313,7 +1375,9 @@ begin
   else
   begin
     if Switched then DrawPalette;
-    if (Idx = TransCol) and (ContrastDot(Idx) <> OldDot) then
+    if DispChanged then
+      RepaintColor(Idx)
+    else if (Idx = TransCol) and (ContrastDot(Idx) <> OldDot) then
     begin
       DrawFullFrame;
       DrawPalette;
@@ -1325,8 +1389,8 @@ end;
 
 procedure AdjustEditColor(Ch, Delta: Integer);
 var
-  R, G, B, OldDot: Integer;
-  WasDirty: Boolean;
+  R, G, B, OldDot, NewDisp: Integer;
+  WasDirty, DispChanged: Boolean;
 begin
   EditCh := Ch;
   R := PalR[CurColor];
@@ -1357,7 +1421,18 @@ begin
   PalR[CurColor] := Byte(R);
   PalG[CurColor] := Byte(G);
   PalB[CurColor] := Byte(B);
-  SetRGBPalette(CurColor, R, G, B);
+  DispChanged := False;
+  if DirectColor then
+  begin
+    NewDisp := RGBToColor(R, G, B);
+    if NewDisp <> DispCol[CurColor] then
+    begin
+      DispCol[CurColor] := NewDisp;
+      DispChanged := True;
+    end;
+  end
+  else
+    SetRGBPalette(CurColor, R, G, B);
   WasDirty := Dirty;
   if (R = UndoR) and (G = UndoG) and (B = UndoB) then
   begin
@@ -1370,7 +1445,9 @@ begin
     RedrawAll
   else
   begin
-    if (CurColor = TransCol) and (ContrastDot(CurColor) <> OldDot) then
+    if DispChanged then
+      RepaintColor(CurColor)
+    else if (CurColor = TransCol) and (ContrastDot(CurColor) <> OldDot) then
     begin
       DrawFullFrame;
       DrawPalette;

@@ -9,7 +9,7 @@ const
 
 procedure SetEditorColors;
 begin
-  TextColor(Yellow);
+  TextColor(LightYellow);
   TextBackground(Blue);
 end;
 
@@ -27,7 +27,7 @@ end;
 
 procedure SetErrorColors;
 begin
-  TextColor(Yellow);
+  TextColor(LightYellow);
   TextBackground(Red);
 end;
 
