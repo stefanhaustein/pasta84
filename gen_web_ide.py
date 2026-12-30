@@ -4,10 +4,45 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
+
+
+INCLUDE_RE = re.compile(r"\{\$[iI]\s+([^}\s]+)\s*\}")
+
+
+def compile_web_example(pasta80, ir4c, rtl_dir, pas_path):
+    r1 = subprocess.run([pasta80, "--release", pas_path], capture_output=True, text=True)
+    if r1.returncode != 0:
+        return False
+    ir4_path = os.path.splitext(pas_path)[0] + ".i4g"
+    bc_path = os.path.splitext(pas_path)[0] + ".bc"
+    r2 = subprocess.run(
+        [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", bc_path, ir4_path],
+        capture_output=True,
+        text=True,
+    )
+    return r2.returncode == 0
+
+
+def collect_includes(seed_names, files_by_lower):
+    included = set()
+    queue = list(seed_names)
+    while queue:
+        cur = queue.pop()
+        data = files_by_lower.get(cur.lower())
+        if data is None:
+            continue
+        text = data.decode("latin1")
+        for inc in INCLUDE_RE.findall(text):
+            low = inc.lower()
+            if low in files_by_lower and low not in included:
+                included.add(low)
+                queue.append(low)
+    return included
 
 
 def add_dir(vfs_map, vfs_prefix, host_dir, exts=(".ir4",)):
@@ -95,40 +130,55 @@ def main():
 
     # Skip examples that compile for web but access ZX Spectrum RAM directly.
     skip_examples = {"towers.pas"}
+    project_exts = (".pas", ".inc", ".tga", ".hlp", ".mcs", ".txt")
     with tempfile.TemporaryDirectory() as tmpdir:
         for root, dirs, files in os.walk(examples_dir):
-            dirs.sort()
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__")
             rel_root = os.path.relpath(root, examples_dir)
             vfs_dir = "/examples" if rel_root == "." else f"/examples/{rel_root}".replace("\\", "/")
+            sub_tmp = tmpdir if rel_root == "." else os.path.join(tmpdir, rel_root)
+            os.makedirs(sub_tmp, exist_ok=True)
+
+            # Copy all sibling project/asset files first so {$i ...} includes resolve.
+            dir_files = []
+            files_by_lower = {}
             for name in sorted(files):
                 src = os.path.join(root, name)
-                if not os.path.isfile(src):
+                if not os.path.isfile(src) or name in skip_examples:
                     continue
-                if name.endswith(".tga"):
-                    with open(src, "rb") as f:
-                        vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(f.read()).decode("ascii")
+                if not name.lower().endswith(project_exts):
                     continue
-                if not name.endswith(".pas") or name in skip_examples:
-                    continue
-                sub_tmp = tmpdir if rel_root == "." else os.path.join(tmpdir, rel_root)
-                os.makedirs(sub_tmp, exist_ok=True)
-                tmp_pas = os.path.join(sub_tmp, name)
                 with open(src, "rb") as f:
-                    pas_bytes = f.read()
-                with open(tmp_pas, "wb") as f:
-                    f.write(pas_bytes)
-                r1 = subprocess.run([pasta80, "--release", tmp_pas], capture_output=True, text=True)
-                if r1.returncode != 0:
-                    continue
-                tmp_i4g = os.path.splitext(tmp_pas)[0] + ".i4g"
-                tmp_bc = os.path.splitext(tmp_pas)[0] + ".bc"
-                r2 = subprocess.run(
-                    [ir4c, "-I", rtl_dir, "-t", "bc32", "--platform", "web", "-o", tmp_bc, tmp_i4g],
-                    capture_output=True,
-                    text=True,
-                )
-                if r2.returncode == 0:
-                    vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(pas_bytes).decode("ascii")
+                    data = f.read()
+                with open(os.path.join(sub_tmp, name), "wb") as f:
+                    f.write(data)
+                dir_files.append((name, data))
+                files_by_lower[name.lower()] = data
+
+            compiled_pas = set()
+            for name, _ in dir_files:
+                if name.endswith(".pas") and compile_web_example(
+                    pasta80, ir4c, rtl_dir, os.path.join(sub_tmp, name)
+                ):
+                    compiled_pas.add(name.lower())
+
+            included_files = collect_includes(compiled_pas, files_by_lower)
+            for name, data in dir_files:
+                low = name.lower()
+                if low.endswith(".tga"):
+                    vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(data).decode("ascii")
+                elif low in compiled_pas or low in included_files:
+                    vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(data).decode("ascii")
+                elif compiled_pas and not low.endswith((".pas", ".inc")):
+                    vfs_map[f"{vfs_dir}/{name}"] = base64.b64encode(data).decode("ascii")
+
+    ir4_examples_dir = os.path.join(root_dir, "examples")
+    if os.path.isdir(ir4_examples_dir):
+        for name in sorted(os.listdir(ir4_examples_dir)):
+            src = os.path.join(ir4_examples_dir, name)
+            if os.path.isfile(src) and name.lower().endswith((".ir4", ".tga")):
+                with open(src, "rb") as f:
+                    vfs_map[f"/examples/ir4/{name}"] = base64.b64encode(f.read()).decode("ascii")
 
     bundle_mtime_ms = int(time.time() * 1000)
     r_ts = subprocess.run(

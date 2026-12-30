@@ -8,11 +8,11 @@ import sys
 import tempfile
 
 DEMOS = [
-    "2048",
-    "boing",
-    "life",
-    "hat",
-    "wire3d",
+    ("2048", "games/2048.pas"),
+    ("boing", "graphics/boing.pas"),
+    ("life", "games/life.pas"),
+    ("hat", "graphics/hat.pas"),
+    ("wire3d", "graphics/wire3d.pas"),
 ]
 
 
@@ -35,8 +35,8 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        for name in DEMOS:
-            src_pas = os.path.join(examples_dir, f"{name}.pas")
+        for name, rel_pas in DEMOS:
+            src_pas = os.path.join(examples_dir, rel_pas)
             tmp_pas = os.path.join(tmpdir, f"{name}.pas")
             tmp_ir4 = os.path.join(tmpdir, f"{name}.i4g")
             out_js = os.path.join(out_dir, f"{name}.js")
