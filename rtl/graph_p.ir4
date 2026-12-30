@@ -4,10 +4,10 @@ require "graphics.ir4"
 require "sprite.ir4"
 require "crt_p.ir4"
 
-\ Graphics color model: SetColor, SetFillStyle, PutPixel, GetPixel, Border,
-\ and DefineSprite pass target-native palette indices (0..GetMaxColor) straight
-\ through to lib/graphics.ir4 and lib/sprite.ir4 with no hidden RGB translation,
-\ matching Turbo Pascal BGI and rtl-reference.md.
+\ Graphics color model: SetColor, SetFillStyle, PutPixel, GetPixel, and Border
+\ pass target-native palette indices (0..GetMaxColor) straight through to
+\ lib/graphics.ir4 with no hidden RGB translation, matching Turbo Pascal BGI
+\ and rtl-reference.md. DefineSprite takes portable 3-byte RGB triples.
 
 var __pas_gfx_bg_native :i
 var __pas_gfx_curx :i

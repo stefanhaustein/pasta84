@@ -15,8 +15,8 @@ var
   ILonBuf: array[0..4095] of Byte;
   SprBuf: array[0..4095] of Byte;
   TileBuf: array[0..4095] of Byte;
-  BallPal: array[0..1] of Byte;
-  ShadowPal: array[0..0] of Byte;
+  BallPal: array[0..5] of Byte;
+  ShadowPal: array[0..2] of Byte;
   TileW, TileH, BallCols, BallRows, BallTiles: Integer;
   ShadCols, ShadRows, ShadTiles, ShadSkipX: Integer;
   MaxFrames, NumFrames, ShadSprBase, BallSprBase: Integer;
@@ -247,9 +247,9 @@ var
   F: Integer;
 begin
   NumFrames := 0;
-  BallPal[0] := Byte(RGBToColor(255, 255, 255));
-  BallPal[1] := Byte(RGBToColor(255, 0, 0));
-  ShadowPal[0] := Byte(RGBToColor(0, 0, 0));
+  BallPal[0] := 255; BallPal[1] := 255; BallPal[2] := 255;
+  BallPal[3] := 255; BallPal[4] := 0;   BallPal[5] := 0;
+  ShadowPal[0] := 0; ShadowPal[1] := 0; ShadowPal[2] := 0;
   PrecomputeSphere;
   UploadShadow;
   DrawGridStep(0);
