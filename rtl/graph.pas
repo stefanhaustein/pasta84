@@ -24,6 +24,7 @@ procedure CloseGraph; external 'pas_closegraph';
 procedure OutTextXY(X, Y: Integer; TextString: String); external 'pas_outtextxy';
 function TextWidth(TextString: String): Integer; external 'pas_textwidth';
 function TextHeight(TextString: String): Integer; external 'pas_textheight';
+function GetGlyph(Ch: Char; var Buf): Boolean; external 'gfxglyph';
 function RGBToColor(R, G, B: Integer): Integer; external 'pas_rgbtocolor';
 procedure GetRGBPalette(ColorNum: Integer; var RedValue, GreenValue, BlueValue: Integer); external 'pas_getrgbpalette';
 procedure SetRGBPalette(ColorNum, RedValue, GreenValue, BlueValue: Integer); external 'pas_setrgbpalette';

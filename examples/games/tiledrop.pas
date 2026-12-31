@@ -28,6 +28,7 @@
 // ****************************************************************************************************************
 program TileDrop;
 
+{$I graph.pas}
 {$I tiles.pas}
 {$I joystick.pas}
 
@@ -48,11 +49,14 @@ const
   EDGE_B   = 8;
   EDGE_ALL = 15;
 
-  COL_BG     = 0;
-  COL_HI     = 1;
-  COL_SHAD   = 2;
-  COL_TEXT   = 3;
-  COL_WHITE  = 7;
+  COL_BG       = 0;
+  COL_HI       = 1;
+  COL_SHAD     = 2;
+  COL_TEXT     = 3;
+  COL_WHITE    = 7;
+  COL_GOLD_HI  = 10;
+  COL_GOLD_MID = 11;
+  COL_GOLD_LO  = 12;
 
 type
   eAction      = (ActNone, ActLeft, ActRight, ActDown, ActUp, ActFire, ActStart);
@@ -70,19 +74,22 @@ const
     0,0,0,0, 8,8,0,0, 0,8,8,0, 0,0,0,0
   );
 
-  // 10-entry RGB palette: slots 0..2 are background + shared brick/bevel greys (C64 $D021..$D023);
-  // slots 3..9 map to 7 distinct piece colors across C64 VIC-II 1..7, ANSI 16-color, and 4/8/24-bpp.
-  gTilePal : array[0..29] of byte = (
+  // 13-entry RGB palette: slots 0..2 are background + shared bevel greys (C64 $D021..$D023);
+  // slots 3..9 map to 7 distinct piece colors; slots 10..12 form the metallic gold font ramp.
+  gTilePal : array[0..38] of byte = (
       0,   0,   0,  // 0: background (black)
     180, 180, 180,  // 1: highlight / brick (light grey)
      72,  72,  72,  // 2: shadow / mortar (dark grey)
-    248, 240,  88,  // 3: yellow (T-piece & HUD text)
+    248, 240,  88,  // 3: yellow (T-piece & gold mid-high)
      80, 224, 224,  // 4: cyan (O-piece)
     192,  32,  32,  // 5: red (J-piece)
      64, 200,  64,  // 6: green (I-piece)
     255, 255, 255,  // 7: white (L-piece & line flash)
     196,  68, 208,  // 8: purple (S-piece)
-     56,  68, 200   // 9: blue (Z-piece)
+     56,  68, 200,  // 9: blue (Z-piece)
+    255, 248, 176,  // 10: pale bright gold (font specular highlight)
+    240, 176,  32,  // 11: rich gold (font top/lower-mid)
+    208, 104,  16   // 12: deep amber-orange (font bottom shade)
   );
 
 var
@@ -152,16 +159,51 @@ begin
   DefineTile(tileId, buf, 0);
 end;
 
+procedure InitFont;
+const
+  kGoldRamp : array[0..7] of byte = (
+    COL_GOLD_MID, COL_GOLD_HI, COL_TEXT, COL_TEXT,
+    COL_GOLD_MID, COL_GOLD_LO, COL_GOLD_LO, COL_GOLD_LO
+  );
+var
+  bits     : array[0..7] of byte;
+  buf      : array[0..63] of byte;
+  ch, x, y : Integer;
+  row, idx : Integer;
+  col      : byte;
+begin
+  // Shade ASCII 32..90 (' '..'Z') from system glyphs with a metallic gold vertical gradient;
+  // TileFlagHiRes preserves crisp 8x8 hires yellow on C64 while keeping full shading on 4/8/24-bpp.
+  for ch := 32 to 90 do
+  begin
+    if GetGlyph(Chr(ch), bits) then
+    begin
+      idx := 0;
+      for y := 0 to 7 do
+      begin
+        row := bits[y];
+        col := kGoldRamp[y];
+        for x := 0 to 7 do
+        begin
+          if (row and $80) <> 0 then
+            buf[idx] := col
+          else
+            buf[idx] := COL_BG;
+          row := row shl 1;
+          Inc(idx);
+        end;
+      end;
+      DefineTile(ch, buf, TileFlagHiRes);
+      DefineTileGlyph(ch, Chr(ch), ' ', COL_TEXT, COL_BG);
+    end;
+  end;
+end;
+
 procedure InitTileset;
 var
-  buf : array[0..63] of byte;
-  id  : Integer;
+  id : Integer;
 begin
-  // Tile 0: empty background
-  FillChar(buf, SizeOf(buf), COL_BG);
-  DefineTile(TILE_EMPTY, buf, 0);
-  DefineTileGlyph(TILE_EMPTY, ' ', ' ', COL_BG, COL_BG);
-
+  // Tile 0 (TILE_EMPTY) is cleared to blank pal[0] by InitTiles.
   // Continuous beveled silver playfield rail (vertical walls, bottom bar, BL/BR corners)
   DefineBevel(TILE_WALL,    COL_HI, COL_WHITE, COL_SHAD, EDGE_L or EDGE_R);
   DefineTileGlyph(TILE_WALL,    '|', '|', COL_HI, COL_BG);
@@ -186,6 +228,8 @@ begin
   // Tile 9: bright white completed-line flash
   DefineBevel(TILE_FLASH, COL_WHITE, COL_WHITE, COL_WHITE, EDGE_ALL);
   DefineTileGlyph(TILE_FLASH, '*', '*', COL_BG, COL_WHITE);
+
+  InitFont;
 end;
 
 procedure InitDisplay;
@@ -197,7 +241,7 @@ begin
     gFps := 50;
   gPrevJoy := 0;
 
-  SetTilePalette(gTilePal, 10);
+  SetTilePalette(gTilePal, 13);
   SetTileBorder(COL_BG);
   InitTileset;
 end;
@@ -217,7 +261,8 @@ end;
 
 procedure Print(x, y : byte; const txt : string);
 begin
-  TileText(gOriginX + x, gOriginY + y, txt, COL_TEXT);
+  if Length(txt) > 0 then
+    WriteTiles(gOriginX + x, gOriginY + y, txt[1], Length(txt));
 end;
 
 procedure PrintNum(x, y, width : byte; n : Integer);
@@ -231,7 +276,8 @@ begin
   if pad < 0 then pad := 0;
   for i := 0 to pad - 1 do
     PutTile(x + i, y, TILE_EMPTY);
-  TileText(gOriginX + x + pad, gOriginY + y, s, COL_TEXT);
+  if Length(s) > 0 then
+    WriteTiles(gOriginX + x + pad, gOriginY + y, s[1], Length(s));
 end;
 
 function ReadInput : eAction;
