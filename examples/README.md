@@ -67,6 +67,7 @@ Programs compiled with PASTA/84 run across all IR4(th) targets (Agon Light, Amig
 |---|---|---|
 | [2048](games/2048.pas) | The sliding tile puzzle game 2048. | - |
 | [animals](games/animals.pas) | Animal guessing game that learns new animals, similar to "Pangolins" from the ZX Spectrum manual. | Files |
+| [ants](games/ants/ants.pas) | Subterranean digging and falling-sand puzzle game with switchable ants, boulders, water, lava, and gas. | Tiles, >16K, optional Joystick |
 | [dicer](games/dicer.pas) | Rolls six-sided dice (recognizing 6 times 3D6 as D&D stats). | - |
 | [empire](games/empire/empire.pas) | Galactic Empire strategy game (multi-file project). | >48K |
 | [life](games/life.pas) | Interactive Conway's Game of Life (`wasd`, pause, toggle, quit). | - |

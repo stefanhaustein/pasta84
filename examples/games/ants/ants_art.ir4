@@ -1,0 +1,183 @@
+\ ants_art.ir4 - Embedded TGA tileset, glyph fallbacks, and ASCII caves for Ants
+
+require "tile.ir4"
+require "memory.ir4"
+
+data __ants_tiles_tga
+  incbin "tiles.tga"
+end
+
+data __ants_levels_txt
+  incbin "levels.txt"
+  0:i8
+end
+
+\ Pairs (ascii, material_id), 0-terminated; unmapped chars -> 0 (M_EMPTY)
+data __ants_chmap
+  46:i8  1:i8    \ '.' M_DIRT ($01)
+  61:i8  64:i8   \ '=' M_WALL ($40)
+  49:i8  65:i8   \ '1' M_ANT ($41)
+  50:i8  65:i8   \ '2' M_ANT ($41)
+  51:i8  65:i8   \ '3' M_ANT ($41)
+  69:i8  66:i8   \ 'E' M_EXIT ($42)
+  35:i8  67:i8   \ '#' M_STEEL ($43)
+  103:i8 128:i8  \ 'g' M_GAS ($80)
+  79:i8  129:i8  \ 'O' M_BOULDER ($81)
+  42:i8  130:i8  \ '*' M_SUGAR ($82)
+  126:i8 132:i8  \ '~' M_WATER ($84)
+  94:i8  160:i8  \ '^' M_LAVA ($A0)
+  0:i8
+end
+
+\ Pairs (material_id, tile_id), 0-terminated; unmapped -> 0 (T_EMPTY)
+data __ants_mtile
+  1:i8   1:i8   \ M_DIRT       -> T_DIRT
+  64:i8  3:i8   \ M_WALL       -> T_WALL
+  65:i8  15:i8  \ M_ANT        -> T_ANT_IDLE
+  66:i8  11:i8  \ M_EXIT       -> T_EXIT_CLOSED
+  67:i8  2:i8   \ M_STEEL      -> T_STEEL
+  128:i8 10:i8  \ M_GAS        -> T_GAS
+  129:i8 4:i8   \ M_BOULDER    -> T_BOULDER
+  130:i8 5:i8   \ M_SUGAR      -> T_SUGAR
+  132:i8 6:i8   \ M_WATER      -> T_WATER
+  133:i8 7:i8   \ M_WATER_HALF -> T_WATER_HALF
+  160:i8 8:i8   \ M_LAVA       -> T_LAVA
+  161:i8 9:i8   \ M_LAVA_HALF  -> T_LAVA_HALF
+  162:i8 13:i8  \ M_BLAST1     -> T_BLAST
+  163:i8 13:i8  \ M_BLAST2     -> T_BLAST
+  164:i8 13:i8  \ M_BLAST3     -> T_BLAST
+  0:i8
+end
+
+\ 16 x 4 bytes: c0, c1, fg, bg (matches T_EMPTY..T_ANT_IDLE and tiles.tga palette)
+data __ants_glyphs
+  32:i8  32:i8  0:i8 0:i8   \ 0: T_EMPTY
+  58:i8  58:i8  2:i8 0:i8   \ 1: T_DIRT
+  35:i8  35:i8  3:i8 1:i8   \ 2: T_STEEL
+  37:i8  37:i8  1:i8 2:i8   \ 3: T_WALL
+  40:i8  41:i8  3:i8 1:i8   \ 4: T_BOULDER
+  42:i8  42:i8  3:i8 0:i8   \ 5: T_SUGAR
+  126:i8 126:i8 5:i8 8:i8   \ 6: T_WATER
+  95:i8  95:i8  5:i8 0:i8   \ 7: T_WATER_HALF
+  94:i8  94:i8  9:i8 4:i8   \ 8: T_LAVA
+  95:i8  95:i8  4:i8 0:i8   \ 9: T_LAVA_HALF
+  46:i8  44:i8  7:i8 0:i8   \ 10: T_GAS
+  124:i8 124:i8 2:i8 1:i8   \ 11: T_EXIT_CLOSED
+  79:i8  79:i8  0:i8 9:i8   \ 12: T_EXIT_OPEN
+  42:i8  42:i8  9:i8 4:i8   \ 13: T_BLAST
+  64:i8  64:i8  0:i8 9:i8   \ 14: T_ANT_ACT
+  111:i8 111:i8 3:i8 4:i8   \ 15: T_ANT_IDLE
+end
+
+fn __ants_lookup ( tbl :a key :i -> :i )
+  0 -> var k :i
+  begin tbl u8@ -> k k 0 <> while
+    k key = if tbl 1 a+ u8@ return then
+    2 +-> tbl
+  repeat
+  0
+end
+
+fn ants_mat_tile ( mat :i -> :i )
+  __ants_mtile mat __ants_lookup
+end
+
+\ Decode 22x32=704 material bytes for 0-based level *lv* from levels.txt into *dst*.
+fn ants_read_level ( lv :i dst :a )
+  __ants_levels_txt -> var p :a
+  lv 22 * -> var skip :i
+  0 -> var rows :i
+  0 -> var out_n :i
+  0 -> var ch :i
+  begin p u8@ 0 <> rows 22 < and while
+    p u8@ -> ch
+    ch 10 = ch 13 = or if
+      1 +-> p
+    else ch 59 = if
+      begin p u8@ -> ch ch 0 <> ch 10 <> and while
+        1 +-> p
+      repeat
+    else
+      skip 0 > if
+        -1 +-> skip
+        begin p u8@ -> ch ch 0 <> ch 10 <> and while
+          1 +-> p
+        repeat
+      else
+        0 -> var col :i
+        begin p u8@ -> ch ch 0 <> ch 10 <> and ch 13 <> and while
+          col 32 < if
+            __ants_chmap ch __ants_lookup dst out_n a+ i8!
+            1 +-> out_n
+            1 +-> col
+          then
+          1 +-> p
+        repeat
+        begin col 32 < while
+          0 dst out_n a+ i8!
+          1 +-> out_n
+          1 +-> col
+        repeat
+        1 +-> rows
+      then
+    then then
+  repeat
+end
+
+fn __ants_tga_copy_frame ( px :a h :i f :i topdown :i dst :a )
+  topdown 0 <> if
+    dst px f 6 << a+ 64 memcpy
+    return
+  then
+  0 -> var y :i
+  begin y 8 < while
+    h 1 - f 3 << y + - -> var sy :i
+    dst y 3 << a+ px sy 3 << a+ 8 memcpy
+    1 +-> y
+  repeat
+end
+
+fn ants_load_tiles ( )
+  var pal :bytes 48
+  var buf :bytes 64
+  __ants_tiles_tga -> var hdr :a
+  hdr u8@ -> var id_len :i
+  hdr 5 a+ u8@ hdr 6 a+ u8@ 8 << or -> var cmap_len :i
+  hdr 7 a+ u8@ 3 u>> -> var cmap_bpp :i
+  hdr 14 a+ u8@ hdr 15 a+ u8@ 8 << or -> var h :i
+  hdr 17 a+ u8@ 32 and -> var topdown :i
+  hdr 18 id_len + a+ -> var cmap :a
+  cmap cmap_len cmap_bpp * a+ -> var px :a
+
+  cmap_len 16 > if 16 -> var ncols :i else cmap_len -> ncols then
+  0 -> var i :i
+  begin i ncols < while
+    cmap i cmap_bpp * a+ -> var c :a
+    c 2 a+ u8@ pal i 3 * a+ i8!
+    c 1 a+ u8@ pal i 3 * 1 + a+ i8!
+    c u8@      pal i 3 * 2 + a+ i8!
+    1 +-> i
+  repeat
+  pal ncols tilepal
+
+  h 3 u>> -> var nframes :i
+  0 -> i
+  begin i nframes < while
+    topdown 0 <> if
+      i px i 6 << a+ tiledef drop
+    else
+      px h i 0 buf __ants_tga_copy_frame
+      i buf tiledef drop
+    then
+    1 +-> i
+  repeat
+
+  \ Register text-mode glyph fallbacks for ANSI / CP/M
+  __ants_glyphs -> var g :a
+  0 -> i
+  begin i 16 < while
+    i g u8@ g 1 a+ u8@ g 2 a+ u8@ g 3 a+ u8@ tileglyph
+    4 +-> g
+    1 +-> i
+  repeat
+end
