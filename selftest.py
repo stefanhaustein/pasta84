@@ -68,6 +68,11 @@ TIMEOUTS = {
     ("zxnext", "ctrl"): (60, 180),
     ("zxnext", "text"): (60, 180),
     ("zxnext", "*"): (30, 90),
+    ("zxnext_24", "ops"): (60, 180),
+    ("zxnext_24", "types"): (60, 180),
+    ("zxnext_24", "ctrl"): (60, 180),
+    ("zxnext_24", "text"): (60, 180),
+    ("zxnext_24", "*"): (30, 90),
     ("cpm", "ops"): (60, 180),
     ("cpm", "types"): (60, 180),
     ("cpm", "ctrl"): (90, 300),
@@ -80,6 +85,12 @@ TIMEOUTS = {
     ("msx2", "text"): (60, 300),
     ("msx2", "files"): (60, 480),
     ("msx2", "*"): (30, 120),
+    ("msx2_24", "ops"): (60, 300),
+    ("msx2_24", "types"): (60, 300),
+    ("msx2_24", "ctrl"): (90, 360),
+    ("msx2_24", "text"): (60, 300),
+    ("msx2_24", "files"): (60, 480),
+    ("msx2_24", "*"): (30, 120),
 }
 
 
@@ -89,7 +100,7 @@ def get_timeout(target, suite, realtime=False):
 
 ALL_TARGETS = [
     "agon", "amiga", "arm64", "atari", "c64", "cpm",
-    "msx2", "spectrum", "virt", "web", "x16", "x16gs", "zxnext",
+    "msx2", "msx2_24", "spectrum", "virt", "web", "x16", "x16gs", "zxnext", "zxnext_24",
 ]
 
 TARGET_INFO = {
@@ -125,6 +136,11 @@ TARGET_INFO = {
     },
     "msx2": {
         "label": "MSX2",
+        "arch": "Z80 (16-bit int, 16-bit addr, banked MSX-DOS 2 .com)",
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
+    },
+    "msx2_24": {
+        "label": "MSX2-24",
         "arch": "Z80 (16-bit int, 24-bit addr, MSX-DOS 2 .com)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
@@ -156,6 +172,11 @@ TARGET_INFO = {
     },
     "zxnext": {
         "label": "ZX Next",
+        "arch": "Z80N (16-bit int, 16-bit addr, banked .nex)",
+        "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
+    },
+    "zxnext_24": {
+        "label": "ZXNext24",
         "arch": "Z80N (16-bit int, 24-bit addr, banked .nex)",
         "suites": {"ops", "types", "ctrl", "text", "heap", "files", "params", "sound", "overlays"},
     },
@@ -235,7 +256,7 @@ def target_available(root, target):
         return (find_tool("HATARI", "hatari") is not None), "hatari not found"
     if target == "cpm":
         return (find_tool("TNYLPO", "tnylpo") is not None), "tnylpo not found"
-    if target == "msx2":
+    if target in ("msx2", "msx2_24"):
         if find_openmsx() is None:
             return False, "openmsx not found"
         if find_msxdos2() is None:
@@ -245,11 +266,11 @@ def target_available(root, target):
         return (find_tool("QEMU_RV32", "qemu-system-riscv32") is not None), "qemu-system-riscv32 not found"
     if target == "web":
         return (find_js_runner() is not None), "node / jsc not found"
-    if target in ("spectrum", "zxnext"):
+    if target in ("spectrum", "zxnext", "zxnext_24"):
         emu, is_patched = _emu_mod().find_zesarux(repo_root())
         if not emu:
             return False, "zesarux not found"
-        if target == "zxnext" and not is_patched:
+        if target in ("zxnext", "zxnext_24") and not is_patched:
             return False, f"UNPATCHED ({emu} lacks NextREG $B0/$B1 & ESXDOS patches)"
         return True, ""
     return False, "unknown target"
@@ -850,7 +871,7 @@ def run_spectrum(root, suites_to_run, workdir, realtime=False):
     return results
 
 
-def run_zxnext(root, suites_to_run, workdir, realtime=False):
+def run_zxnext(root, suites_to_run, workdir, realtime=False, target="zxnext"):
     emu = find_zesarux()
     results = {}
 
@@ -870,15 +891,15 @@ def run_zxnext(root, suites_to_run, workdir, realtime=False):
         return "\n".join(lines)
 
     for suite in suites_to_run:
-        run_dir = os.path.abspath(os.path.join(workdir, f"zxnext_{suite}"))
+        run_dir = os.path.abspath(os.path.join(workdir, f"{target}_{suite}"))
         os.makedirs(run_dir, exist_ok=True)
         nex_path = os.path.join(run_dir, f"{suite}.nex")
-        if not build_suite(root, suite, workdir, "zxnext", nex_path):
+        if not build_suite(root, suite, workdir, target, nex_path):
             results[suite] = (None, None, [], 0.0)
             continue
         if suite == "params":
             raw = bytearray(open(nex_path, "rb").read())
-            mb = 512 + 0x2000 + (0x7E1A - 0x6000)
+            mb = (512 + 0x2000 + (0x7E1A - 0x6000)) if target == "zxnext_24" else (512 + (0x5E1A - 0x4000))
             payload = bytearray(b"IR4A\x04\x00") + "".join(
                 f"{a}\x00" for a in PARAMS_ARGS
             ).encode("ascii")
@@ -914,7 +935,7 @@ def run_zxnext(root, suites_to_run, workdir, realtime=False):
             cmd,
             read_next_tilemap,
             r"Failed assertions:\s*\d+\n\*{10,}",
-            get_timeout("zxnext", suite, realtime),
+            get_timeout(target, suite, realtime),
         )
         dt = time.monotonic() - t0
         results[suite] = with_elapsed(parse_counts(txt), dt)
@@ -1010,7 +1031,7 @@ def run_atari(root, suites_to_run, workdir, realtime=False):
     return results
 
 
-def run_msx2(root, suites_to_run, workdir, realtime=False):
+def run_msx2(root, suites_to_run, workdir, realtime=False, target="msx2"):
     emu = find_openmsx()
     dos_dir = find_msxdos2()
     if not emu or not dos_dir:
@@ -1023,14 +1044,14 @@ def run_msx2(root, suites_to_run, workdir, realtime=False):
     results = {}
 
     for suite in suites_to_run:
-        disk_dir = os.path.abspath(os.path.join(workdir, f"msx2_{suite}"))
+        disk_dir = os.path.abspath(os.path.join(workdir, f"{target}_{suite}"))
         os.makedirs(disk_dir, exist_ok=True)
         for sysfile in ("MSXDOS2.SYS", "COMMAND2.COM"):
             shutil.copyfile(os.path.join(dos_dir, sysfile), os.path.join(disk_dir, sysfile))
 
         uname = suite.upper()
         com_path = os.path.join(disk_dir, f"{uname}.COM")
-        if not build_suite(root, suite, workdir, "msx2", com_path):
+        if not build_suite(root, suite, workdir, target, com_path):
             results[suite] = (None, None, [], 0.0)
             continue
 
@@ -1039,7 +1060,7 @@ def run_msx2(root, suites_to_run, workdir, realtime=False):
         with open(os.path.join(disk_dir, "AUTOEXEC.BAT"), "wb") as bf:
             bf.write(("\r\n".join(bat_lines) + "\r\n").encode("ascii"))
 
-        tcl_path = os.path.join(workdir, f"msx2_{suite}.tcl")
+        tcl_path = os.path.join(workdir, f"{target}_{suite}.tcl")
         tcl = f"""
 set renderer none
 set sound_driver null
@@ -1106,7 +1127,7 @@ proc finish_run {{}} {{
     quit
 }}
 
-debug set_bp 0x0005 {{[reg C] == 0x62 && [peek 0xC021] == 0xC3 && [reg SP] == ([peek 0xC039]*256 + [peek 0xC038])}} {{
+debug set_bp 0x0005 {{[reg C] == 0x62 && (([peek 0xC021] == 0xC3 && [reg SP] == ([peek 0xC039]*256 + [peek 0xC038])) || ([peek 0x0100] == 0xC3 && [peek 0x0103] == 0xC3 && [reg SP] == ([peek 0x0108]*256 + [peek 0x0107])))}} {{
     finish_run
 }}
 
@@ -1157,9 +1178,11 @@ TARGET_RUNNERS = {
     "x16": lambda root, s, w, rt: run_x16_family(root, "x16", s, w, realtime=rt),
     "agon": run_agon,
     "c64": run_c64,
-    "msx2": run_msx2,
+    "msx2": lambda root, s, w, rt: run_msx2(root, s, w, realtime=rt, target="msx2"),
+    "msx2_24": lambda root, s, w, rt: run_msx2(root, s, w, realtime=rt, target="msx2_24"),
     "spectrum": run_spectrum,
-    "zxnext": run_zxnext,
+    "zxnext": lambda root, s, w, rt: run_zxnext(root, s, w, realtime=rt, target="zxnext"),
+    "zxnext_24": lambda root, s, w, rt: run_zxnext(root, s, w, realtime=rt, target="zxnext_24"),
 }
 
 
