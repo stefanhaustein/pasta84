@@ -9,7 +9,6 @@ function GetMaxX: Integer; external 'pas_getmaxx';
 function GetMaxY: Integer; external 'pas_getmaxy';
 function GetMaxColor: Integer; external 'pas_getmaxcolor';
 function GetPaletteDepth: Integer; external 'gfxpaldepth';
-function GetRefreshRate: Integer; external 'gfxhz';
 function GetColor: Integer; external 'pas_getcolor';
 procedure MoveTo(X, Y: Integer); external 'pas_moveto';
 procedure LineTo(X, Y: Integer); external 'pas_lineto';
@@ -28,4 +27,9 @@ function TextHeight(TextString: String): Integer; external 'pas_textheight';
 function RGBToColor(R, G, B: Integer): Integer; external 'pas_rgbtocolor';
 procedure GetRGBPalette(ColorNum: Integer; var RedValue, GreenValue, BlueValue: Integer); external 'pas_getrgbpalette';
 procedure SetRGBPalette(ColorNum, RedValue, GreenValue, BlueValue: Integer); external 'pas_setrgbpalette';
+
+{$ifndef __VSYNC_DECLARED}
+{$define __VSYNC_DECLARED}
+function GetRefreshRate: Integer; external 'gfxhz';
 procedure WaitVSync; external 'gfxvsync';
+{$endif}

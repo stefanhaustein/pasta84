@@ -28,15 +28,22 @@
 // ****************************************************************************************************************
 program TileDrop;
 
-{$I graph.pas}
+{$I tiles.pas}
 {$I joystick.pas}
 
 const
   MAPY       = 20;
   MAPX       = 11;
   MAX_BLOCKS = 6;     // 0 to 6
+  TILE_EMPTY = 0;
   TILE_WALL  = 1;
-  TILE_FLASH = 6;
+  TILE_FLASH = 9;
+
+  COL_BG     = 0;
+  COL_HI     = 1;
+  COL_SHAD   = 2;
+  COL_TEXT   = 3;
+  COL_WHITE  = 7;
 
 type
   eAction      = (ActNone, ActLeft, ActRight, ActDown, ActUp, ActFire, ActStart);
@@ -54,16 +61,23 @@ const
     0,0,0,0, 8,8,0,0, 0,8,8,0, 0,0,0,0
   );
 
+  // 10-entry RGB palette: slots 0..2 are background + shared brick/bevel greys (C64 $D021..$D023);
+  // slots 3..9 map to 7 distinct piece colors across C64 VIC-II 1..7, ANSI 16-color, and 4/8/24-bpp.
+  gTilePal : array[0..29] of byte = (
+      0,   0,   0,  // 0: background (black)
+    180, 180, 180,  // 1: highlight / brick (light grey)
+     72,  72,  72,  // 2: shadow / mortar (dark grey)
+    248, 240,  88,  // 3: yellow (T-piece & HUD text)
+     80, 224, 224,  // 4: cyan (O-piece)
+    192,  32,  32,  // 5: red (J-piece)
+     64, 200,  64,  // 6: green (I-piece)
+    255, 255, 255,  // 7: white (L-piece & line flash)
+    196,  68, 208,  // 8: purple (S-piece)
+     56,  68, 200   // 9: blue (Z-piece)
+  );
+
 var
   // Display & timing state
-  gTileColors : array[0..8] of Integer;
-  gTextColor  : Integer;
-  gCharW      : Integer;
-  gTileW      : Integer;
-  gTileH      : Integer;
-  gTextStepX  : Integer;
-  gScreenW    : Integer;
-  gScreenH    : Integer;
   gOriginX    : Integer;
   gOriginY    : Integer;
   gFps        : Integer;
@@ -88,52 +102,96 @@ var
 // *********************************************************************************************************
 // Display, timing, and input helpers
 // *********************************************************************************************************
-procedure SetOrigin(pixelW, rows, stepX : Integer);
+procedure SetOrigin(cols, rows : Integer);
 begin
-  gTextStepX := stepX;
-  gOriginX := ((gScreenW - pixelW) div (2 * gCharW)) * gCharW;
-  gOriginY := ((gScreenH - rows * gTileH) div (2 * gTileH)) * gTileH;
+  gOriginX := (TileCols - cols) div 2;
+  gOriginY := (TileRows - rows) div 2;
   if gOriginX < 0 then gOriginX := 0;
   if gOriginY < 0 then gOriginY := 0;
 end;
 
+procedure InitTileset;
+var
+  buf              : array[0..63] of byte;
+  id, x, y, idx, c : Integer;
+begin
+  // Tile 0: empty background
+  FillChar(buf, SizeOf(buf), COL_BG);
+  DefineTile(TILE_EMPTY, buf);
+  DefineTileGlyph(TILE_EMPTY, ' ', ' ', COL_BG, COL_BG);
+
+  // Tile 1: staggered brick wall
+  idx := 0;
+  for y := 0 to 7 do
+    for x := 0 to 7 do
+    begin
+      if (y = 3) or (y = 7) then
+        c := COL_SHAD
+      else if ((y < 3) and (x = 7)) or ((y > 3) and (x = 3)) then
+        c := COL_BG
+      else if ((y < 3) and (x = 6)) or ((y > 3) and (x = 2)) then
+        c := COL_SHAD
+      else
+        c := COL_HI;
+      buf[idx] := c;
+      Inc(idx);
+    end;
+  DefineTile(TILE_WALL, buf);
+  DefineTileGlyph(TILE_WALL, '#', '#', COL_HI, COL_SHAD);
+
+  // Tiles 2..8: 7 beveled tetromino blocks
+  for id := 2 to 8 do
+  begin
+    c := id + 1;
+    idx := 0;
+    for y := 0 to 7 do
+      for x := 0 to 7 do
+      begin
+        if (x = 7) or (y = 7) then
+          buf[idx] := COL_BG
+        else if (x = 6) or (y = 6) then
+          buf[idx] := COL_SHAD
+        else if (x = 0) or (y = 0) then
+          buf[idx] := COL_HI
+        else
+          buf[idx] := c;
+        Inc(idx);
+      end;
+    DefineTile(id, buf);
+    case id of
+      3, 5: DefineTileGlyph(id, '[', ']', COL_BG, c);
+      4, 6: DefineTileGlyph(id, '(', ')', COL_BG, c);
+      else  DefineTileGlyph(id, '{', '}', COL_BG, c);
+    end;
+  end;
+
+  // Tile 9: bright white completed-line flash
+  idx := 0;
+  for y := 0 to 7 do
+    for x := 0 to 7 do
+    begin
+      if (x = 7) or (y = 7) then
+        buf[idx] := COL_BG
+      else
+        buf[idx] := COL_WHITE;
+      Inc(idx);
+    end;
+  DefineTile(TILE_FLASH, buf);
+  DefineTileGlyph(TILE_FLASH, '*', '*', COL_BG, COL_WHITE);
+end;
+
 procedure InitDisplay;
 begin
-  OpenGraph(256, 192, 256);
-  gScreenW := GetMaxX + 1;
-  gScreenH := GetMaxY + 1;
-  gCharW := TextWidth('A');
-  gTileH := TextHeight('A');
-  if gCharW < 1 then gCharW := 1;
-  if gTileH < 1 then gTileH := 1;
-  gTileW := gCharW;
-  if (gTileW = 1) and (gTileH <= 2) then
-    gTileW := 2;
-
+  InitTiles;
   gFps := GetRefreshRate;
   gHasVSync := gFps > 0;
   if not gHasVSync then
     gFps := 50;
   gPrevJoy := 0;
 
-  // Colors derived from original tiles.pal (plus distinct wall and Z-piece colors)
-  gTileColors[0] := RGBToColor(0, 0, 0);
-  gTileColors[1] := RGBToColor(160, 160, 180);
-  gTileColors[2] := RGBToColor(255, 255, 0);
-  gTileColors[3] := RGBToColor(109, 255, 255);
-  gTileColors[4] := RGBToColor(255, 36, 36);
-  gTileColors[5] := RGBToColor(0, 255, 0);
-  gTileColors[6] := RGBToColor(255, 145, 109);
-  gTileColors[7] := RGBToColor(255, 182, 182);
-  gTileColors[8] := RGBToColor(145, 109, 182);
-  gTextColor := RGBToColor(255, 218, 0);
-  Border(gTileColors[0]);
-end;
-
-procedure CLS;
-begin
-  TextBackground(gTileColors[0]);
-  ClrScr;
+  SetTilePalette(gTilePal, 10);
+  SetTileBorder(COL_BG);
+  InitTileset;
 end;
 
 procedure WaitVBlank;
@@ -144,47 +202,28 @@ begin
     Delay(20);
 end;
 
-procedure DrawTile(x, y, tile : byte);
-var
-  px, py : Integer;
+procedure PutTile(x, y, tile : byte);
 begin
-  px := gOriginX + Integer(x) * gTileW;
-  py := gOriginY + Integer(y) * gTileH;
-  if (px < 0) or (py < 0) or (px + gTileW > gScreenW) or (py + gTileH > gScreenH) then
-    Exit;
-  SetFillStyle(SolidFill, gTileColors[tile]);
-  Bar(px, py, px + gTileW - 1, py + gTileH - 1);
+  DrawTile(gOriginX + x, gOriginY + y, tile);
 end;
 
 procedure Print(x, y : byte; const txt : string);
 begin
-  SetColor(gTextColor);
-  OutTextXY(gOriginX + Integer(x) * gTextStepX, gOriginY + Integer(y) * gTileH, txt);
-end;
-
-procedure DrawTextBox(px, py, cols : Integer; const txt : string; rightAlign : Boolean);
-var
-  pad : Integer;
-begin
-  SetFillStyle(SolidFill, gTileColors[0]);
-  Bar(px, py, px + cols * gCharW - 1, py + gTileH - 1);
-  if rightAlign then
-  begin
-    pad := cols - Length(txt);
-    if pad < 0 then pad := 0;
-  end
-  else
-    pad := 0;
-  SetColor(gTextColor);
-  OutTextXY(px + pad * gCharW, py, txt);
+  TileText(gOriginX + x, gOriginY + y, txt, COL_TEXT);
 end;
 
 procedure PrintNum(x, y, width : byte; n : Integer);
 var
-  s : string;
+  s   : string[6];
+  pad : Integer;
+  i   : Integer;
 begin
   Str(n, s);
-  DrawTextBox(gOriginX + Integer(x) * gTextStepX, gOriginY + Integer(y) * gTileH, width, s, True);
+  pad := Integer(width) - Length(s);
+  if pad < 0 then pad := 0;
+  for i := 0 to pad - 1 do
+    PutTile(x + i, y, TILE_EMPTY);
+  TileText(gOriginX + x + pad, gOriginY + y, s, COL_TEXT);
 end;
 
 function ReadInput : eAction;
@@ -230,7 +269,7 @@ begin
       case ch of
         #27, 'Q':
           begin
-            CloseGraph;
+            DoneTiles;
             Halt;
           end;
         '1', #13:      ReadInput := ActStart;
@@ -257,8 +296,8 @@ procedure RunMenu;
 var
   act : eAction;
 begin
-  CLS;
-  SetOrigin(26 * gCharW, 19, gCharW);
+  ClearTiles(TILE_EMPTY);
+  SetOrigin(26, 19);
   Print(0, 0, '1  -  START GAME');
   Print(0, 2, '2  -  INCREASE START LEVEL');
   Print(0, 4, '3  -  DECREASE START LEVEL');
@@ -335,14 +374,14 @@ begin
   begin
     gMap[y, 0] := TILE_WALL;
     gMap[y, MAPX] := TILE_WALL;
-    DrawTile(0, y, TILE_WALL);
-    DrawTile(MAPX, y, TILE_WALL);
+    PutTile(0, y, TILE_WALL);
+    PutTile(MAPX, y, TILE_WALL);
   end;
 
   for x := 0 to MAPX do
   begin
     gMap[MAPY, x] := TILE_WALL;
-    DrawTile(x, MAPY, TILE_WALL);
+    PutTile(x, MAPY, TILE_WALL);
   end;
 end;
 
@@ -399,8 +438,8 @@ begin
       tile := gBlock[idx];
       if tile > 0 then
       begin
-        if Clear then tile := 0;
-        DrawTile(X + c, Y + r, tile);
+        if Clear then tile := TILE_EMPTY;
+        PutTile(X + c, Y + r, tile);
       end;
       Inc(idx);
     end;
@@ -438,7 +477,7 @@ begin
           if gMap[dst, x] <> v then
           begin
             gMap[dst, x] := v;
-            DrawTile(x, dst, v);
+            PutTile(x, dst, v);
           end;
         end;
       Dec(dst);
@@ -451,7 +490,7 @@ begin
       if gMap[dst, x] <> 0 then
       begin
         gMap[dst, x] := 0;
-        DrawTile(x, dst, 0);
+        PutTile(x, dst, TILE_EMPTY);
       end;
     Dec(dst);
   end;
@@ -502,13 +541,13 @@ begin
     for y := 0 to MAPY - 1 do
       if complete[y] then
         for x := 1 to MAPX - 1 do
-          DrawTile(x, y, TILE_FLASH);
+          PutTile(x, y, TILE_FLASH);
     Delay(200);
 
     for y := 0 to MAPY - 1 do
       if complete[y] then
         for x := 1 to MAPX - 1 do
-          DrawTile(x, y, 0);
+          PutTile(x, y, TILE_EMPTY);
     Delay(200);
   end;
 
@@ -535,8 +574,8 @@ begin
   gLevel := gStartLevel;
   UpdateDropSpeed;
 
-  CLS;
-  SetOrigin(14 * gTileW + 5 * gCharW, 21, gTileW);
+  ClearTiles(TILE_EMPTY);
+  SetOrigin(19, 21);
   DrawPlayArea;
   Print(14, 2, 'SCORE');
   Print(14, 8, 'LEVEL');
@@ -611,8 +650,7 @@ begin
     end;
   end;
 
-  DrawTextBox(gOriginX + gTileW + (10 * gTileW - 10 * gCharW) div 2,
-              gOriginY + 10 * gTileH, 10, 'GAME  OVER', False);
+  Print(1, 10, 'GAME  OVER');
   Delay(3000);
 end;
 

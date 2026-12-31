@@ -1,0 +1,7 @@
+\ tiles_p.ir4 - PASTA/80 tilemap runtime
+
+require "tile.ir4"
+
+fn pas_tiletext ( col :i row :i s :a fg :i )
+  col row s 1 a+ s u8@ fg tiletext
+end

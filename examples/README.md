@@ -13,7 +13,7 @@ Programs compiled with PASTA/84 run across all IR4(th) targets (Agon Light, Amig
 - **`-`**: Console/CRT only (fits on every target, including 16K ZX81).
 - **Files**: Requires filesystem support (all targets except ZX Spectrum 48K/128K and ZX81).
 - **Graphics**: Uses portable graphics (`graph.pas` or `Plot`/`Draw`); runs on Agon, Amiga, Atari, C64, MSX2, Spectrum, Web, X16/X16GS, and ZX Next (with coarse text-cell graphics on CP/M 80x24 and ZX81 64x48).
-- **Sprites / Sound / Joystick**: Uses the corresponding portable RTL units (`sprites.pas`, `sound.pas`, `joystick.pas`).
+- **Tiles / Sprites / Sound / Joystick**: Uses the corresponding portable RTL units (`tiles.pas`, `sprites.pas`, `sound.pas`, `joystick.pas`).
 - **`>16K` / `>48K` / `80-col`**: Memory or screen-width limits. `>16K` exceeds a 16K ZX81 (either its 15.4 KB code cap below `$8000` or 16 KB total RAM; `gfx` and `hat` compile on ZX81 with a 32K RAM pack). `>48K` exceeds C64 (~49 KB) and ZX Spectrum 48K (~39 KB). On C64, `boing`, `maze`, and `wire3d` require `ir4c --compact`.
 - **Platform-specific (`platform/`)**: Upstream PASTA/80 examples targeting specific hardware (Agon VDP, Z80 assembly, or ZX Spectrum internals).
 
@@ -70,7 +70,7 @@ Programs compiled with PASTA/84 run across all IR4(th) targets (Agon Light, Amig
 | [dicer](games/dicer.pas) | Rolls six-sided dice (recognizing 6 times 3D6 as D&D stats). | - |
 | [empire](games/empire/empire.pas) | Galactic Empire strategy game (multi-file project). | >48K |
 | [life](games/life.pas) | Interactive Conway's Game of Life (`wasd`, pause, toggle, quit). | - |
-| [tiledrop](games/tiledrop.pas) | Falling-block puzzle game with keyboard and joystick controls. [3] | Graphics, >16K, optional Joystick |
+| [tiledrop](games/tiledrop.pas) | Falling-block puzzle game with keyboard and joystick controls. [3] | Tiles, >16K, optional Joystick |
 | [towers](games/towers.pas) | Solves the Towers of Hanoi with seven discs, sound, and binary move counter lights. [1] | Graphics, Sound, >16K |
 
 ## Graphics (`graphics/`)
