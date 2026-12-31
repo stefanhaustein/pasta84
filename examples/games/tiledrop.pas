@@ -35,9 +35,18 @@ const
   MAPY       = 20;
   MAPX       = 11;
   MAX_BLOCKS = 6;     // 0 to 6
-  TILE_EMPTY = 0;
-  TILE_WALL  = 1;
-  TILE_FLASH = 9;
+  TILE_EMPTY   = 0;
+  TILE_WALL    = 1;
+  TILE_FLASH   = 9;
+  TILE_WALL_B  = 10;
+  TILE_WALL_BL = 11;
+  TILE_WALL_BR = 12;
+
+  EDGE_L   = 1;
+  EDGE_R   = 2;
+  EDGE_T   = 4;
+  EDGE_B   = 8;
+  EDGE_ALL = 15;
 
   COL_BG     = 0;
   COL_HI     = 1;
@@ -110,73 +119,72 @@ begin
   if gOriginY < 0 then gOriginY := 0;
 end;
 
-procedure InitTileset;
+procedure DefineBevel(tileId, bodyCol, hiCol, shadCol, edges : Integer);
 var
-  buf              : array[0..63] of byte;
-  id, x, y, idx, c : Integer;
+  buf       : array[0..63] of byte;
+  x, y, idx : Integer;
+  c         : byte;
 begin
-  // Tile 0: empty background
-  FillChar(buf, SizeOf(buf), COL_BG);
-  DefineTile(TILE_EMPTY, buf);
-  DefineTileGlyph(TILE_EMPTY, ' ', ' ', COL_BG, COL_BG);
-
-  // Tile 1: staggered brick wall
   idx := 0;
   for y := 0 to 7 do
     for x := 0 to 7 do
     begin
-      if (y = 3) or (y = 7) then
-        c := COL_SHAD
-      else if ((y < 3) and (x = 7)) or ((y > 3) and (x = 3)) then
+      if (((edges and EDGE_R) <> 0) and (x = 7)) or
+         (((edges and EDGE_B) <> 0) and (y = 7)) then
         c := COL_BG
-      else if ((y < 3) and (x = 6)) or ((y > 3) and (x = 2)) then
-        c := COL_SHAD
+      else if (((edges and EDGE_R) <> 0) and (x = 6)) or
+              (((edges and EDGE_B) <> 0) and (y = 6)) then
+        c := shadCol
+      else if (((edges and EDGE_L) <> 0) and (x = 0)) or
+              (((edges and EDGE_T) <> 0) and (y = 0)) then
+        c := hiCol
+      else if (edges = (EDGE_R or EDGE_B)) and (x = 0) and (y = 0) then
+        c := hiCol
+      else if (edges = (EDGE_L or EDGE_B)) and (y = 0) and (x = 7) then
+        c := hiCol
+      else if (edges = (EDGE_L or EDGE_B)) and (y = 0) and (x = 6) then
+        c := shadCol
       else
-        c := COL_HI;
+        c := bodyCol;
       buf[idx] := c;
       Inc(idx);
     end;
-  DefineTile(TILE_WALL, buf);
-  DefineTileGlyph(TILE_WALL, '#', '#', COL_HI, COL_SHAD);
+  DefineTile(tileId, buf, 0);
+end;
+
+procedure InitTileset;
+var
+  buf : array[0..63] of byte;
+  id  : Integer;
+begin
+  // Tile 0: empty background
+  FillChar(buf, SizeOf(buf), COL_BG);
+  DefineTile(TILE_EMPTY, buf, 0);
+  DefineTileGlyph(TILE_EMPTY, ' ', ' ', COL_BG, COL_BG);
+
+  // Continuous beveled silver playfield rail (vertical walls, bottom bar, BL/BR corners)
+  DefineBevel(TILE_WALL,    COL_HI, COL_WHITE, COL_SHAD, EDGE_L or EDGE_R);
+  DefineTileGlyph(TILE_WALL,    '|', '|', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_B,  COL_HI, COL_WHITE, COL_SHAD, EDGE_T or EDGE_B);
+  DefineTileGlyph(TILE_WALL_B,  '=', '=', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_BL, COL_HI, COL_WHITE, COL_SHAD, EDGE_L or EDGE_B);
+  DefineTileGlyph(TILE_WALL_BL, '+', '+', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_BR, COL_HI, COL_WHITE, COL_SHAD, EDGE_R or EDGE_B);
+  DefineTileGlyph(TILE_WALL_BR, '+', '+', COL_HI, COL_BG);
 
   // Tiles 2..8: 7 beveled tetromino blocks
   for id := 2 to 8 do
   begin
-    c := id + 1;
-    idx := 0;
-    for y := 0 to 7 do
-      for x := 0 to 7 do
-      begin
-        if (x = 7) or (y = 7) then
-          buf[idx] := COL_BG
-        else if (x = 6) or (y = 6) then
-          buf[idx] := COL_SHAD
-        else if (x = 0) or (y = 0) then
-          buf[idx] := COL_HI
-        else
-          buf[idx] := c;
-        Inc(idx);
-      end;
-    DefineTile(id, buf);
+    DefineBevel(id, id + 1, COL_HI, COL_SHAD, EDGE_ALL);
     case id of
-      3, 5: DefineTileGlyph(id, '[', ']', COL_BG, c);
-      4, 6: DefineTileGlyph(id, '(', ')', COL_BG, c);
-      else  DefineTileGlyph(id, '{', '}', COL_BG, c);
+      3, 5: DefineTileGlyph(id, '[', ']', COL_BG, id + 1);
+      4, 6: DefineTileGlyph(id, '(', ')', COL_BG, id + 1);
+      else  DefineTileGlyph(id, '{', '}', COL_BG, id + 1);
     end;
   end;
 
   // Tile 9: bright white completed-line flash
-  idx := 0;
-  for y := 0 to 7 do
-    for x := 0 to 7 do
-    begin
-      if (x = 7) or (y = 7) then
-        buf[idx] := COL_BG
-      else
-        buf[idx] := COL_WHITE;
-      Inc(idx);
-    end;
-  DefineTile(TILE_FLASH, buf);
+  DefineBevel(TILE_FLASH, COL_WHITE, COL_WHITE, COL_WHITE, EDGE_ALL);
   DefineTileGlyph(TILE_FLASH, '*', '*', COL_BG, COL_WHITE);
 end;
 
@@ -379,10 +387,11 @@ begin
   end;
 
   for x := 0 to MAPX do
-  begin
     gMap[MAPY, x] := TILE_WALL;
-    PutTile(x, MAPY, TILE_WALL);
-  end;
+  PutTile(0, MAPY, TILE_WALL_BL);
+  PutTile(MAPX, MAPY, TILE_WALL_BR);
+  for x := 1 to MAPX - 1 do
+    PutTile(x, MAPY, TILE_WALL_B);
 end;
 
 function IsEmpty(X, Y : Byte; var Block : tBlockArray) : Boolean;
