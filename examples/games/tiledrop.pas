@@ -28,6 +28,7 @@
 // ****************************************************************************************************************
 program TileDrop;
 
+{$I graph.pas}
 {$I tiles.pas}
 {$I joystick.pas}
 
@@ -35,15 +36,27 @@ const
   MAPY       = 20;
   MAPX       = 11;
   MAX_BLOCKS = 6;     // 0 to 6
-  TILE_EMPTY = 0;
-  TILE_WALL  = 1;
-  TILE_FLASH = 9;
+  TILE_EMPTY   = 0;
+  TILE_WALL    = 1;
+  TILE_FLASH   = 9;
+  TILE_WALL_B  = 10;
+  TILE_WALL_BL = 11;
+  TILE_WALL_BR = 12;
 
-  COL_BG     = 0;
-  COL_HI     = 1;
-  COL_SHAD   = 2;
-  COL_TEXT   = 3;
-  COL_WHITE  = 7;
+  EDGE_L   = 1;
+  EDGE_R   = 2;
+  EDGE_T   = 4;
+  EDGE_B   = 8;
+  EDGE_ALL = 15;
+
+  COL_BG       = 0;
+  COL_HI       = 1;
+  COL_SHAD     = 2;
+  COL_TEXT     = 3;
+  COL_WHITE    = 7;
+  COL_GOLD_HI  = 10;
+  COL_GOLD_MID = 11;
+  COL_GOLD_LO  = 12;
 
 type
   eAction      = (ActNone, ActLeft, ActRight, ActDown, ActUp, ActFire, ActStart);
@@ -61,19 +74,22 @@ const
     0,0,0,0, 8,8,0,0, 0,8,8,0, 0,0,0,0
   );
 
-  // 10-entry RGB palette: slots 0..2 are background + shared brick/bevel greys (C64 $D021..$D023);
-  // slots 3..9 map to 7 distinct piece colors across C64 VIC-II 1..7, ANSI 16-color, and 4/8/24-bpp.
-  gTilePal : array[0..29] of byte = (
+  // 13-entry RGB palette: slots 0..2 are background + shared bevel greys (C64 $D021..$D023);
+  // slots 3..9 map to 7 distinct piece colors; slots 10..12 form the metallic gold font ramp.
+  gTilePal : array[0..38] of byte = (
       0,   0,   0,  // 0: background (black)
     180, 180, 180,  // 1: highlight / brick (light grey)
      72,  72,  72,  // 2: shadow / mortar (dark grey)
-    248, 240,  88,  // 3: yellow (T-piece & HUD text)
+    248, 240,  88,  // 3: yellow (T-piece & gold mid-high)
      80, 224, 224,  // 4: cyan (O-piece)
     192,  32,  32,  // 5: red (J-piece)
      64, 200,  64,  // 6: green (I-piece)
     255, 255, 255,  // 7: white (L-piece & line flash)
     196,  68, 208,  // 8: purple (S-piece)
-     56,  68, 200   // 9: blue (Z-piece)
+     56,  68, 200,  // 9: blue (Z-piece)
+    255, 248, 176,  // 10: pale bright gold (font specular highlight)
+    240, 176,  32,  // 11: rich gold (font top/lower-mid)
+    208, 104,  16   // 12: deep amber-orange (font bottom shade)
   );
 
 var
@@ -110,74 +126,110 @@ begin
   if gOriginY < 0 then gOriginY := 0;
 end;
 
-procedure InitTileset;
+procedure DefineBevel(tileId, bodyCol, hiCol, shadCol, edges : Integer);
 var
-  buf              : array[0..63] of byte;
-  id, x, y, idx, c : Integer;
+  buf       : array[0..63] of byte;
+  x, y, idx : Integer;
+  c         : byte;
 begin
-  // Tile 0: empty background
-  FillChar(buf, SizeOf(buf), COL_BG);
-  DefineTile(TILE_EMPTY, buf);
-  DefineTileGlyph(TILE_EMPTY, ' ', ' ', COL_BG, COL_BG);
-
-  // Tile 1: staggered brick wall
   idx := 0;
   for y := 0 to 7 do
     for x := 0 to 7 do
     begin
-      if (y = 3) or (y = 7) then
-        c := COL_SHAD
-      else if ((y < 3) and (x = 7)) or ((y > 3) and (x = 3)) then
+      if (((edges and EDGE_R) <> 0) and (x = 7)) or
+         (((edges and EDGE_B) <> 0) and (y = 7)) then
         c := COL_BG
-      else if ((y < 3) and (x = 6)) or ((y > 3) and (x = 2)) then
-        c := COL_SHAD
+      else if (((edges and EDGE_R) <> 0) and (x = 6)) or
+              (((edges and EDGE_B) <> 0) and (y = 6)) then
+        c := shadCol
+      else if (((edges and EDGE_L) <> 0) and (x = 0)) or
+              (((edges and EDGE_T) <> 0) and (y = 0)) then
+        c := hiCol
+      else if (edges = (EDGE_R or EDGE_B)) and (x = 0) and (y = 0) then
+        c := hiCol
+      else if (edges = (EDGE_L or EDGE_B)) and (y = 0) and (x = 7) then
+        c := hiCol
+      else if (edges = (EDGE_L or EDGE_B)) and (y = 0) and (x = 6) then
+        c := shadCol
       else
-        c := COL_HI;
+        c := bodyCol;
       buf[idx] := c;
       Inc(idx);
     end;
-  DefineTile(TILE_WALL, buf);
-  DefineTileGlyph(TILE_WALL, '#', '#', COL_HI, COL_SHAD);
+  DefineTile(tileId, buf, 0);
+end;
+
+procedure InitFont;
+const
+  kGoldRamp : array[0..7] of byte = (
+    COL_GOLD_MID, COL_GOLD_HI, COL_TEXT, COL_TEXT,
+    COL_GOLD_MID, COL_GOLD_LO, COL_GOLD_LO, COL_GOLD_LO
+  );
+var
+  bits     : array[0..7] of byte;
+  buf      : array[0..63] of byte;
+  ch, x, y : Integer;
+  row, idx : Integer;
+  col      : byte;
+begin
+  // Shade ASCII 32..90 (' '..'Z') from system glyphs with a metallic gold vertical gradient;
+  // TileFlagHiRes preserves crisp 8x8 hires yellow on C64 while keeping full shading on 4/8/24-bpp.
+  for ch := 32 to 90 do
+  begin
+    if GetGlyph(Chr(ch), bits) then
+    begin
+      idx := 0;
+      for y := 0 to 7 do
+      begin
+        row := bits[y];
+        col := kGoldRamp[y];
+        for x := 0 to 7 do
+        begin
+          if (row and $80) <> 0 then
+            buf[idx] := col
+          else
+            buf[idx] := COL_BG;
+          row := row shl 1;
+          Inc(idx);
+        end;
+      end;
+      DefineTile(ch, buf, TileFlagHiRes);
+      DefineTileGlyph(ch, Chr(ch), ' ', COL_TEXT, COL_BG);
+    end;
+  end;
+end;
+
+procedure InitTileset;
+var
+  id : Integer;
+begin
+  // Tile 0 (TILE_EMPTY) is cleared to blank pal[0] by InitTiles.
+  // Continuous beveled silver playfield rail (vertical walls, bottom bar, BL/BR corners)
+  DefineBevel(TILE_WALL,    COL_HI, COL_WHITE, COL_SHAD, EDGE_L or EDGE_R);
+  DefineTileGlyph(TILE_WALL,    '|', '|', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_B,  COL_HI, COL_WHITE, COL_SHAD, EDGE_T or EDGE_B);
+  DefineTileGlyph(TILE_WALL_B,  '=', '=', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_BL, COL_HI, COL_WHITE, COL_SHAD, EDGE_L or EDGE_B);
+  DefineTileGlyph(TILE_WALL_BL, '+', '+', COL_HI, COL_BG);
+  DefineBevel(TILE_WALL_BR, COL_HI, COL_WHITE, COL_SHAD, EDGE_R or EDGE_B);
+  DefineTileGlyph(TILE_WALL_BR, '+', '+', COL_HI, COL_BG);
 
   // Tiles 2..8: 7 beveled tetromino blocks
   for id := 2 to 8 do
   begin
-    c := id + 1;
-    idx := 0;
-    for y := 0 to 7 do
-      for x := 0 to 7 do
-      begin
-        if (x = 7) or (y = 7) then
-          buf[idx] := COL_BG
-        else if (x = 6) or (y = 6) then
-          buf[idx] := COL_SHAD
-        else if (x = 0) or (y = 0) then
-          buf[idx] := COL_HI
-        else
-          buf[idx] := c;
-        Inc(idx);
-      end;
-    DefineTile(id, buf);
+    DefineBevel(id, id + 1, COL_HI, COL_SHAD, EDGE_ALL);
     case id of
-      3, 5: DefineTileGlyph(id, '[', ']', COL_BG, c);
-      4, 6: DefineTileGlyph(id, '(', ')', COL_BG, c);
-      else  DefineTileGlyph(id, '{', '}', COL_BG, c);
+      3, 5: DefineTileGlyph(id, '[', ']', COL_BG, id + 1);
+      4, 6: DefineTileGlyph(id, '(', ')', COL_BG, id + 1);
+      else  DefineTileGlyph(id, '{', '}', COL_BG, id + 1);
     end;
   end;
 
   // Tile 9: bright white completed-line flash
-  idx := 0;
-  for y := 0 to 7 do
-    for x := 0 to 7 do
-    begin
-      if (x = 7) or (y = 7) then
-        buf[idx] := COL_BG
-      else
-        buf[idx] := COL_WHITE;
-      Inc(idx);
-    end;
-  DefineTile(TILE_FLASH, buf);
+  DefineBevel(TILE_FLASH, COL_WHITE, COL_WHITE, COL_WHITE, EDGE_ALL);
   DefineTileGlyph(TILE_FLASH, '*', '*', COL_BG, COL_WHITE);
+
+  InitFont;
 end;
 
 procedure InitDisplay;
@@ -189,7 +241,7 @@ begin
     gFps := 50;
   gPrevJoy := 0;
 
-  SetTilePalette(gTilePal, 10);
+  SetTilePalette(gTilePal, 13);
   SetTileBorder(COL_BG);
   InitTileset;
 end;
@@ -209,7 +261,8 @@ end;
 
 procedure Print(x, y : byte; const txt : string);
 begin
-  TileText(gOriginX + x, gOriginY + y, txt, COL_TEXT);
+  if Length(txt) > 0 then
+    WriteTiles(gOriginX + x, gOriginY + y, txt[1], Length(txt));
 end;
 
 procedure PrintNum(x, y, width : byte; n : Integer);
@@ -223,7 +276,8 @@ begin
   if pad < 0 then pad := 0;
   for i := 0 to pad - 1 do
     PutTile(x + i, y, TILE_EMPTY);
-  TileText(gOriginX + x + pad, gOriginY + y, s, COL_TEXT);
+  if Length(s) > 0 then
+    WriteTiles(gOriginX + x + pad, gOriginY + y, s[1], Length(s));
 end;
 
 function ReadInput : eAction;
@@ -379,10 +433,11 @@ begin
   end;
 
   for x := 0 to MAPX do
-  begin
     gMap[MAPY, x] := TILE_WALL;
-    PutTile(x, MAPY, TILE_WALL);
-  end;
+  PutTile(0, MAPY, TILE_WALL_BL);
+  PutTile(MAPX, MAPY, TILE_WALL_BR);
+  for x := 1 to MAPX - 1 do
+    PutTile(x, MAPY, TILE_WALL_B);
 end;
 
 function IsEmpty(X, Y : Byte; var Block : tBlockArray) : Boolean;

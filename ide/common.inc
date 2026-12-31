@@ -60,14 +60,14 @@ begin
   else if HasSystemTarget(SystemTargetZxNext) then
   begin
     TargetName := 'ZX Next';
-    TargetArg := 'zxnext';
+    TargetArg := 'zxnext_24';
     RootDir := '';
     ToolDir := '';
   end
   else if HasSystemTarget(SystemTargetMsx2) then
   begin
     TargetName := 'MSX2';
-    TargetArg := 'msx2';
+    TargetArg := 'msx2_24';
     RootDir := '';
     ToolDir := '';
   end;
