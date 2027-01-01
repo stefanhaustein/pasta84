@@ -1,4 +1,4 @@
-\ ants_art.ir4 - Embedded TGA tileset, glyph fallbacks, and ASCII caves for Ants
+\ ants_art.ir4 - Embedded TGA tileset, generated liquid levels/blobs, glyph fallbacks, and caves
 
 require "tile.ir4"
 require "memory.ir4"
@@ -13,60 +13,97 @@ data __ants_levels_txt
 end
 
 \ Pairs (ascii, material_id), 0-terminated; unmapped chars -> 0 (M_EMPTY)
+\ Material IDs are 8-aligned by kind (M and $F8) while keeping F_ACTIVE/F_SOLID/F_DEADLY bits.
 data __ants_chmap
-  46:i8  1:i8    \ '.' M_DIRT ($01)
+  46:i8  8:i8    \ '.' M_DIRT ($08)
+  49:i8  16:i8   \ '1' M_ANT ($10, spawn marker)
+  50:i8  16:i8   \ '2' M_ANT ($10, spawn marker)
+  51:i8  16:i8   \ '3' M_ANT ($10, spawn marker)
   61:i8  64:i8   \ '=' M_WALL ($40)
-  49:i8  65:i8   \ '1' M_ANT ($41)
-  50:i8  65:i8   \ '2' M_ANT ($41)
-  51:i8  65:i8   \ '3' M_ANT ($41)
-  69:i8  66:i8   \ 'E' M_EXIT ($42)
-  35:i8  67:i8   \ '#' M_STEEL ($43)
-  103:i8 128:i8  \ 'g' M_GAS ($80)
-  79:i8  129:i8  \ 'O' M_BOULDER ($81)
-  42:i8  130:i8  \ '*' M_SUGAR ($82)
-  126:i8 132:i8  \ '~' M_WATER ($84)
-  94:i8  160:i8  \ '^' M_LAVA ($A0)
+  88:i8  72:i8   \ 'X' M_OBSIDIAN ($48)
+  69:i8  80:i8   \ 'E' M_EXIT ($50)
+  35:i8  88:i8   \ '#' M_ROCK ($58)
+  79:i8  136:i8  \ 'O' M_BOULDER ($88)
+  42:i8  144:i8  \ '*' M_SUGAR ($90)
+  126:i8 155:i8  \ '~' M_WATER ($9B, full settled)
+  94:i8  163:i8  \ '^' M_LAVA ($A3, full settled)
+  97:i8  171:i8  \ 'a' M_ACID ($AB, full settled)
+  103:i8 176:i8  \ 'g' M_GAS ($B0)
   0:i8
 end
 
-\ Pairs (material_id, tile_id), 0-terminated; unmapped -> 0 (T_EMPTY)
+\ Pairs (material_id, tile_id), 0-terminated; liquids map directly in ants_mat_tile
 data __ants_mtile
-  1:i8   1:i8   \ M_DIRT       -> T_DIRT
-  64:i8  3:i8   \ M_WALL       -> T_WALL
-  65:i8  15:i8  \ M_ANT        -> T_ANT_IDLE
-  66:i8  11:i8  \ M_EXIT       -> T_EXIT_CLOSED
-  67:i8  2:i8   \ M_STEEL      -> T_STEEL
-  128:i8 10:i8  \ M_GAS        -> T_GAS
-  129:i8 4:i8   \ M_BOULDER    -> T_BOULDER
-  130:i8 5:i8   \ M_SUGAR      -> T_SUGAR
-  132:i8 6:i8   \ M_WATER      -> T_WATER
-  133:i8 7:i8   \ M_WATER_HALF -> T_WATER_HALF
-  160:i8 8:i8   \ M_LAVA       -> T_LAVA
-  161:i8 9:i8   \ M_LAVA_HALF  -> T_LAVA_HALF
-  162:i8 13:i8  \ M_BLAST1     -> T_BLAST
-  163:i8 13:i8  \ M_BLAST2     -> T_BLAST
-  164:i8 13:i8  \ M_BLAST3     -> T_BLAST
+  8:i8   16:i8  \ M_DIRT     -> T_DIRT_VAR
+  64:i8  3:i8   \ M_WALL     -> T_WALL
+  72:i8  28:i8  \ M_OBSIDIAN -> T_OBSIDIAN_VAR
+  80:i8  11:i8  \ M_EXIT     -> T_EXIT_CLOSED
+  88:i8  20:i8  \ M_ROCK     -> T_ROCK_VAR
+  136:i8 4:i8   \ M_BOULDER  -> T_BOULDER
+  144:i8 5:i8   \ M_SUGAR    -> T_SUGAR
+  176:i8 24:i8  \ M_GAS      -> T_GAS_VAR
+  184:i8 13:i8  \ M_BLAST1   -> T_BLAST
+  185:i8 13:i8  \ M_BLAST2   -> T_BLAST
+  186:i8 13:i8  \ M_BLAST3   -> T_BLAST
   0:i8
 end
 
-\ 16 x 4 bytes: c0, c1, fg, bg (matches T_EMPTY..T_ANT_IDLE and tiles.tga palette)
+\ 16 x 4 bytes: c0, c1, fg, bg (matches tiles.tga frames 0..15)
 data __ants_glyphs
   32:i8  32:i8  0:i8 0:i8   \ 0: T_EMPTY
   58:i8  58:i8  2:i8 0:i8   \ 1: T_DIRT
-  35:i8  35:i8  3:i8 1:i8   \ 2: T_STEEL
+  35:i8  35:i8  3:i8 1:i8   \ 2: T_ROCK
   37:i8  37:i8  1:i8 2:i8   \ 3: T_WALL
   40:i8  41:i8  3:i8 1:i8   \ 4: T_BOULDER
   42:i8  42:i8  3:i8 0:i8   \ 5: T_SUGAR
-  126:i8 126:i8 5:i8 8:i8   \ 6: T_WATER
-  95:i8  95:i8  5:i8 0:i8   \ 7: T_WATER_HALF
-  94:i8  94:i8  9:i8 4:i8   \ 8: T_LAVA
-  95:i8  95:i8  4:i8 0:i8   \ 9: T_LAVA_HALF
-  46:i8  44:i8  7:i8 0:i8   \ 10: T_GAS
+  126:i8 126:i8 5:i8 8:i8   \ 6: T_WATER (source frame)
+  95:i8  95:i8  5:i8 0:i8   \ 7: T_WATER_HALF (unused)
+  94:i8  94:i8  9:i8 4:i8   \ 8: T_LAVA (source frame)
+  95:i8  95:i8  4:i8 0:i8   \ 9: T_LAVA_HALF (unused)
+  46:i8  44:i8  6:i8 0:i8   \ 10: T_GAS (purple)
   124:i8 124:i8 2:i8 1:i8   \ 11: T_EXIT_CLOSED
   79:i8  79:i8  0:i8 9:i8   \ 12: T_EXIT_OPEN
   42:i8  42:i8  9:i8 4:i8   \ 13: T_BLAST
   64:i8  64:i8  0:i8 9:i8   \ 14: T_ANT_ACT
   111:i8 111:i8 3:i8 4:i8   \ 15: T_ANT_IDLE
+end
+
+\ 4 x 8 MSB-first masks for falling liquid blobs (levels 1..4: droplet -> stream)
+data __ants_blob_masks
+  $00:i8 $00:i8 $18:i8 $3C:i8 $3C:i8 $18:i8 $00:i8 $00:i8
+  $00:i8 $18:i8 $3C:i8 $7E:i8 $7E:i8 $3C:i8 $18:i8 $00:i8
+  $18:i8 $3C:i8 $7E:i8 $7E:i8 $7E:i8 $7E:i8 $3C:i8 $18:i8
+  $3C:i8 $7E:i8 $7E:i8 $7E:i8 $7E:i8 $7E:i8 $7E:i8 $3C:i8
+end
+
+\ Text-terminal fallback chars for settled levels 1..3 and falling blobs 1..4
+data __ants_liq_s_ch
+  95:i8 45:i8 61:i8         \ '_', '-', '='
+end
+
+data __ants_liq_f_ch
+  46:i8 32:i8               \ '. '
+  111:i8 32:i8              \ 'o '
+  58:i8 124:i8              \ ':|'
+  124:i8 124:i8             \ '||'
+end
+
+\ Top-down 3-segment ant (facing UP): 1 body mask + 2 detail masks (stride A & B)
+data __ants_ant_body
+  $00:i8 $18:i8 $18:i8 $00:i8 $00:i8 $3C:i8 $3C:i8 $18:i8
+end
+
+data __ants_ant_det0
+  $24:i8 $42:i8 $24:i8 $18:i8 $7E:i8 $00:i8 $42:i8 $81:i8
+end
+
+data __ants_ant_det1
+  $42:i8 $24:i8 $42:i8 $7E:i8 $18:i8 $42:i8 $00:i8 $00:i8
+end
+
+\ Text-terminal fallback directional chars for UP, RIGHT, DOWN, LEFT
+data __ants_dir_ch
+  94:i8 62:i8 118:i8 60:i8  \ '^', '>', 'v', '<'
 end
 
 fn __ants_lookup ( tbl :a key :i -> :i )
@@ -79,6 +116,10 @@ fn __ants_lookup ( tbl :a key :i -> :i )
 end
 
 fn ants_mat_tile ( mat :i -> :i )
+  mat $98 >= mat $B0 < and if
+    mat $98 - -> var off :i
+    96 off $18 and 1 << + off 7 and + return
+  then
   __ants_mtile mat __ants_lookup
 end
 
@@ -137,9 +178,170 @@ fn __ants_tga_copy_frame ( px :a h :i f :i topdown :i dst :a )
   repeat
 end
 
+\ Generate 12 tiles in a uniform 16-slot liquid block at *base_id* from 64-byte *src64*:
+\ +0..+3 = settled depths (2, 4, 6, 8 rows), +4..+7 = falling blobs (droplet -> stream),
+\ +8..+11 = 4 shimmer frames for 100% settled (0 = unshifted, 1..3 = 2-px counter-rolled).
+fn __ants_gen_liquid ( base_id :i src64 :a body :i full_ch :i fg :i bg :i )
+  var tmp :bytes 64
+  0 -> var lvl :i
+  begin lvl 4 < while
+    \ Settled depth: (lvl+1)*2 rows copied from top of src64 to bottom of tile
+    lvl 1 + 2 * -> var rows :i
+    8 rows - -> var pad :i
+    tmp pad 3 << 0 memfill
+    tmp pad 3 << a+ src64 rows 3 << memcpy
+    base_id lvl + tmp 0 tiledef drop
+    lvl 3 = if
+      base_id 3 + full_ch full_ch fg bg tileglyph
+    else
+      __ants_liq_s_ch lvl a+ u8@ -> var sc :i
+      base_id lvl + sc sc fg 0 tileglyph
+    then
+
+    \ Falling blob: mask src64 by __ants_blob_masks[lvl], filling masked-in 0s with body
+    __ants_blob_masks lvl 3 << a+ -> var mptr :a
+    0 -> var y :i
+    begin y 8 < while
+      mptr y a+ u8@ -> var mb :i
+      0 -> var x :i
+      begin x 8 < while
+        y 3 << x + -> var o :i
+        mb $80 and 0 <> if
+          src64 o a+ u8@ -> var c :i
+          c 0 = if body -> c then
+          c tmp o a+ i8!
+        else
+          0 tmp o a+ i8!
+        then
+        mb 1 << -> mb
+        1 +-> x
+      repeat
+      1 +-> y
+    repeat
+    base_id 4 + lvl + tmp 0 tiledef drop
+    __ants_liq_f_ch lvl 1 << a+ -> var fp :a
+    base_id 4 + lvl + fp u8@ fp 1 a+ u8@ fg 0 tileglyph
+
+    \ Shimmer variant *lvl* (0..3) at +8..+11: counter-roll even/odd rows by 2*lvl px
+    lvl 1 << -> var sh :i
+    0 -> y
+    begin y 8 < while
+      y 1 and 0 = if sh else 8 sh - 7 and then -> var off :i
+      0 -> x
+      begin x 8 < while
+        src64 y 3 << x off + 7 and + a+ u8@ tmp y 3 << x + a+ i8!
+        1 +-> x
+      repeat
+      1 +-> y
+    repeat
+    base_id 8 + lvl + tmp 0 tiledef drop
+    base_id 8 + lvl + full_ch full_ch fg bg tileglyph
+
+    1 +-> lvl
+  repeat
+end
+
+\ Render 8x8 UP ant into *dst* from body+detail masks using colors *cbody* and *cdet*.
+fn __ants_render_up ( det :a cbody :i cdet :i dst :a )
+  0 -> var y :i
+  begin y 8 < while
+    __ants_ant_body y a+ u8@ -> var bm :i
+    det y a+ u8@ -> var dm :i
+    0 -> var x :i
+    begin x 8 < while
+      0 -> var c :i
+      bm $80 and 0 <> if cbody -> c
+      else dm $80 and 0 <> if cdet -> c then then
+      c dst y 3 << x + a+ i8!
+      bm 1 << -> bm
+      dm 1 << -> dm
+      1 +-> x
+    repeat
+    1 +-> y
+  repeat
+end
+
+\ Rotate 8x8 tile *src* clockwise by *dir* (0=0, 1=90, 2=180, 3=270) into *dst*.
+fn __ants_rot_tile ( src :a dir :i dst :a )
+  var sy :i
+  var sx :i
+  0 -> var y :i
+  begin y 8 < while
+    0 -> var x :i
+    begin x 8 < while
+      dir 0 = if y -> sy x -> sx
+      else dir 1 = if 7 x - -> sy y -> sx
+      else dir 2 = if 7 y - -> sy 7 x - -> sx
+      else x -> sy 7 y - -> sx
+      then then then
+      src sy 3 << sx + a+ u8@ dst y 3 << x + a+ i8!
+      1 +-> x
+    repeat
+    1 +-> y
+  repeat
+end
+
+\ Flip/shift removed: Dirt (16..19), Rock (20..23), and Gas (24..27) are stored
+\ directly as hand-drawn 8x8 frames in tiles.tga and loaded by ants_load_tiles.
+
+\ Generate 20 directional/animated ant tiles at slots 144..163 (and update HUD slot 14):
+\   144..151: active ant (4 dirs x 2 stride frames)
+\   152..159: active ant 2-cell half-step (4 dirs x [trailing, leading])
+\   160..163: idle ant (4 dirs)
+fn __ants_gen_ants ( )
+  var up0 :bytes 64
+  var up1 :bytes 64
+  var up_tr :bytes 64
+  var up_ld :bytes 64
+  var up_id :bytes 64
+  var rot :bytes 64
+
+  __ants_ant_det0 9 2 up0 __ants_render_up
+  __ants_ant_det1 9 2 up1 __ants_render_up
+  __ants_ant_det0 4 2 up_id __ants_render_up
+
+  \ Half-step UP split from stride B: trailing = rows 0..3 <- up1[4..7], leading = rows 4..7 <- up1[0..3]
+  up_tr 64 0 memfill
+  up_tr up1 32 a+ 32 memcpy
+  up_ld 64 0 memfill
+  up_ld 32 a+ up1 32 memcpy
+
+  0 -> var d :i
+  begin d 4 < while
+    __ants_dir_ch d a+ u8@ -> var dc :i
+
+    up0 d rot __ants_rot_tile
+    144 d 1 << + rot tileflag_hires tiledef drop
+    144 d 1 << + dc dc 0 9 tileglyph
+
+    up1 d rot __ants_rot_tile
+    145 d 1 << + rot tileflag_hires tiledef drop
+    145 d 1 << + dc dc 0 9 tileglyph
+
+    up_tr d rot __ants_rot_tile
+    152 d 1 << + rot tileflag_hires tiledef drop
+    152 d 1 << + 46 46 9 0 tileglyph
+
+    up_ld d rot __ants_rot_tile
+    153 d 1 << + rot tileflag_hires tiledef drop
+    153 d 1 << + dc dc 0 9 tileglyph
+
+    up_id d rot __ants_rot_tile
+    160 d + rot tileflag_hires tiledef drop
+    160 d + dc dc 3 4 tileglyph
+
+    1 +-> d
+  repeat
+
+  \ Also update legacy HUD slot 14 with facing-UP active ant
+  14 up0 tileflag_hires tiledef drop
+  14 94 94 0 9 tileglyph
+end
+
 fn ants_load_tiles ( )
   var pal :bytes 48
   var buf :bytes 64
+  var acid_tex :bytes 64
   __ants_tiles_tga -> var hdr :a
   hdr u8@ -> var id_len :i
   hdr 5 a+ u8@ hdr 6 a+ u8@ 8 << or -> var cmap_len :i
@@ -160,19 +362,16 @@ fn ants_load_tiles ( )
   repeat
   pal ncols tilepal
 
+  \ Loads frames 0..31 directly from tiles.tga (0..15 base, 16..19 dirt, 20..23 rock, 24..27 gas, 28..31 obsidian)
   h 3 u>> -> var nframes :i
   0 -> i
   begin i nframes < while
-    topdown 0 <> if
-      i px i 6 << a+ tiledef drop
-    else
-      px h i 0 buf __ants_tga_copy_frame
-      i buf tiledef drop
-    then
+    px h i topdown buf __ants_tga_copy_frame
+    i buf 0 tiledef drop
     1 +-> i
   repeat
 
-  \ Register text-mode glyph fallbacks for ANSI / CP/M
+  \ Register text-mode glyph fallbacks for base tiles 0..15 and variant tiles 16..31
   __ants_glyphs -> var g :a
   0 -> i
   begin i 16 < while
@@ -180,4 +379,32 @@ fn ants_load_tiles ( )
     4 +-> g
     1 +-> i
   repeat
+  0 -> i
+  begin i 4 < while
+    16 i + 58 58 2 0 tileglyph
+    20 i + 35 35 3 1 tileglyph
+    24 i + 46 44 6 0 tileglyph
+    28 i + 35 35 1 0 tileglyph
+    1 +-> i
+  repeat
+
+  \ Generate uniform 16-slot liquid blocks (settled, falling, shimmer):
+  \ Water (96..111), Lava (112..127), Acid (128..143)
+  px h 6 topdown buf __ants_tga_copy_frame
+  96 buf 8 126 5 8 __ants_gen_liquid
+
+  \ Acid reuses the wavy water texture with body color 8 (blue) remapped to 7 (green)
+  0 -> i
+  begin i 64 < while
+    buf i a+ u8@ -> var ac :i
+    ac 8 = if 7 -> ac then
+    ac acid_tex i a+ i8!
+    1 +-> i
+  repeat
+  128 acid_tex 7 126 3 7 __ants_gen_liquid
+
+  px h 8 topdown buf __ants_tga_copy_frame
+  112 buf 12 94 9 4 __ants_gen_liquid
+
+  __ants_gen_ants
 end
