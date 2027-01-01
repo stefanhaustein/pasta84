@@ -28,10 +28,10 @@ const
   MAP_MAX_IDX = 767;
   SCAN_LAST   = 734;
   BOT_ROW_OFF = 736;
-  MAX_LEVEL   = 0;
+  MAX_LEVEL   = 1;
 
-  LevelNeedSugar: array[0..MAX_LEVEL] of Byte = (4);
-  LevelNeedAnts : array[0..MAX_LEVEL] of Byte = (1);
+  LevelNeedSugar: array[0..MAX_LEVEL] of Byte = (1, 1);
+  LevelNeedAnts : array[0..MAX_LEVEL] of Byte = (1, 1);
 
   // Palette indices matching tiles.tga
   COL_BG      = 0;
@@ -75,38 +75,40 @@ const
   STEP_FRAMES  = 4;
   DEATH_FRAMES = 24;
 
-  // Material flag bits (high bits) + 8-aligned kind base (M and $F8) + 3 sub-state bits
+  // Material flag bits (high nibble) + subtype bit ($08) + 3 sub-state bits ($07)
   F_ACTIVE  = $80;  // stepped in SimBudget (M < F_ACTIVE skips static)
   F_SOLID   = $40;  // blocks ant movement
   F_DEADLY  = $20;  // kills ant on contact
+  F_LIQUID  = $10;  // fluid (sub-state bits 0..1 = amt-1, bit 2 = LIQ_FALL)
 
-  // Static soft ($00..$1F)
+  // Static soft ($00..$0F)
   M_EMPTY      = $00;
+  M_ANT        = $01;  // level-load spawn marker only (cleared to M_EMPTY in LoadLevel)
   M_DIRT       = $08;
-  M_ANT        = $10;  // level-load spawn marker only (cleared to M_EMPTY in LoadLevel)
 
-  // Static solid ($40..$5F)
-  M_OBSIDIAN   = $48;  // indestructible (also used for the invisible perimeter)
-  M_EXIT       = $50;
-  M_ROCK       = $58;
+  // Static solid ($40..$4F)
+  M_OBSIDIAN   = $40;  // indestructible (also used for the invisible perimeter)
+  M_EXIT       = $41;  // shares KindTbl slot 8 (no active React rules)
+  M_ROCK       = $48;
 
   // Active non-deadly ($80..$9F)
-  M_BOULDER    = $88;
-  M_SUGAR      = $90;
-  // Liquids: base + (amt-1) for settled (amt=1..4), + LIQ_FALL ($04) for falling blobs
+  M_BOULDER    = $80;
+  M_SUGAR      = $88;
+  // Liquids (F_LIQUID = $10): base + (amt-1) settled, + LIQ_FALL ($04) falling
   LIQ_FALL     = $04;
-  M_WATER_BASE = $98;
-  M_WATER      = $9B;
+  M_WATER_BASE = $90;
+  M_WATER      = $93;
 
-  // Active deadly ($A0..$BF); blasts stay at top ($B8..$BA) so M < ChildMat holds in BlastCross
-  M_LAVA_BASE  = $A0;
-  M_LAVA       = $A3;
-  M_ACID_BASE  = $A8;
-  M_ACID       = $AB;
-  M_GAS        = $B0;
-  M_BLAST1     = $B8;
-  M_BLAST2     = $B9;
-  M_BLAST3     = $BA;
+  // Active deadly ($A0..$BF)
+  M_GAS        = $A0;
+  M_BLAST_BASE = $A8;
+  M_BLAST1     = $A8;
+  M_BLAST2     = $A9;
+  M_BLAST3     = $AA;
+  M_LAVA_BASE  = $B0;
+  M_LAVA       = $B3;
+  M_ACID_BASE  = $B8;
+  M_ACID       = $BB;
 
   // Material kinds (0..5 = active movers, 6..11 = static/blast targets)
   K_GAS      = 0;
@@ -125,16 +127,16 @@ const
   // Map (M shr 3) -> material kind
   KindTbl: array[0..31] of Byte = (
     K_EMPTY, K_DIRT, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
-    K_EMPTY, K_OBSIDIAN, K_EXIT, K_ROCK, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
-    K_EMPTY, K_BOULDER, K_SUGAR, K_WATER, K_LAVA, K_ACID, K_GAS, K_BLAST,
+    K_OBSIDIAN, K_ROCK, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
+    K_BOULDER, K_SUGAR, K_WATER, K_EMPTY, K_GAS, K_BLAST, K_LAVA, K_ACID,
     K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY
   );
 
-  // Map (M shr 3) -> base tile ID (liquids map directly in MatTile)
+  // Map (M shr 3) -> base tile ID (liquids add sub-state 0..7 in MatTile)
   MatTileTbl: array[0..31] of Byte = (
     T_EMPTY, T_DIRT_VAR, 0, 0, 0, 0, 0, 0,
-    0, T_OBSIDIAN_VAR, T_EXIT_CLOSED, T_ROCK_VAR, 0, 0, 0, 0,
-    0, T_BOULDER, T_SUGAR, 0, 0, 0, T_GAS_VAR, T_BLAST,
+    T_OBSIDIAN_VAR, T_ROCK_VAR, 0, 0, 0, 0, 0, 0,
+    T_BOULDER, T_SUGAR, 96, 0, T_GAS_VAR, T_BLAST, 112, 128,
     0, 0, 0, 0, 0, 0, 0, 0
   );
 
@@ -162,7 +164,7 @@ const
     94,  94,  9, 4,   // 8: T_LAVA
     95,  95,  4, 0,   // 9: unused
     46,  44,  6, 0,   // 10: T_GAS
-    124, 124, 2, 1,   // 11: T_EXIT_CLOSED
+    88,  88,  4, 2,   // 11: T_EXIT_CLOSED ('XX' red on dirt)
     79,  79,  0, 9,   // 12: T_EXIT_OPEN
     42,  42,  9, 4,   // 13: T_BLAST
     64,  64,  0, 9,   // 14: T_ANT_ACT
@@ -289,14 +291,9 @@ var
 // ****************************************************************************
 
 function MatTile(Mat: Integer): Integer;
-var
-  Off: Integer;
 begin
-  if (Mat >= M_WATER_BASE) and (Mat < M_GAS) then
-  begin
-    Off := Mat - M_WATER_BASE;
-    MatTile := T_LIQ_BASE + ((Off and $18) shl 1) + (Off and 7);
-  end
+  if (Mat and F_LIQUID) <> 0 then
+    MatTile := Integer(MatTileTbl[Mat shr 3]) + (Mat and 7)
   else
     MatTile := MatTileTbl[Mat shr 3];
 end;
@@ -537,11 +534,6 @@ begin
   CellHash := (H xor (H shr 4)) and 3;
 end;
 
-function IsLiquid(M: Integer): Boolean;
-begin
-  IsLiquid := (M >= M_WATER_BASE) and (M < M_GAS);
-end;
-
 function AntAt(Idx: Integer): Integer;
 var
   A: Integer;
@@ -582,8 +574,10 @@ begin
   end;
 
   M := gMap[Idx];
-  if (M = M_EXIT) and gExitOpen then
-    T := T_EXIT_OPEN
+  if M = M_EXIT then
+  begin
+    if gExitOpen then T := T_EXIT_OPEN else T := T_EXIT_CLOSED;
+  end
   else if M = M_DIRT then
     T := T_DIRT_VAR + CellHash(Idx)
   else if M = M_ROCK then
@@ -592,8 +586,8 @@ begin
     T := T_OBSIDIAN_VAR + CellHash(Idx)
   else if M = M_GAS then
     T := T_GAS_VAR + CellHash(Idx)
-  else if IsLiquid(M) and ((M and 7) = 3) then
-    T := T_LIQ_BASE + ((Integer(KindTbl[M shr 3]) - K_WATER) shl 4) + 8 + CellHash(Idx)
+  else if (M and (F_LIQUID or 7)) = (F_LIQUID or 3) then
+    T := Integer(MatTileTbl[M shr 3]) + 8 + CellHash(Idx)
   else
     T := MatTile(M);
   DrawTile(gMapOX + (Idx and 31), gMapOY + (Idx shr 5), T);
@@ -902,7 +896,7 @@ begin
       TryReact := False;
       Exit;
     end;
-    if IsLiquid(NM) then NM := NM and (not LIQ_FALL);
+    if (NM and F_LIQUID) <> 0 then NM := NM and (not LIQ_FALL);
     SetCell(Idx, NM);
     SetCell(NIdx, Mover);
     TryReact := True;
@@ -990,7 +984,7 @@ begin
     else if K = 2 then NIdx := Idx - 1
     else NIdx := Idx + 1;
     M := gMap[NIdx];
-    if (M <> M_OBSIDIAN) and (M < ChildMat) then
+    if (M <> M_OBSIDIAN) and (((M and $F8) <> M_BLAST_BASE) or (M < ChildMat)) then
       SetCell(NIdx, ChildMat);
   end;
 end;
@@ -1032,6 +1026,11 @@ function FallLiquidInto(Idx, NIdx, Base, Amt: Integer): Boolean;
 var
   NM, NAmt, Room: Integer;
 begin
+  if (gStepTimer > 0) and (NIdx = gStepTo) and ((Base and F_DEADLY) <> 0) then
+  begin
+    FallLiquidInto := False;
+    Exit;
+  end;
   NM := gMap[NIdx];
   if (NM and $F8) = Base then
   begin
@@ -1067,6 +1066,7 @@ begin
   StepGas := 0;
   if (gSweep and 1) <> 0 then Exit;
   NIdx := Idx - 32;
+  if (gStepTimer > 0) and (NIdx = gStepTo) then Exit;
   if TryReact(Idx, NIdx, M_GAS, True) then
   begin
     StepGas := 3;
@@ -1078,7 +1078,8 @@ begin
   D := DirPref;
   for K := 0 to 1 do
   begin
-    if TryReact(Idx, Idx + D, M_GAS, False) then
+    if ((gStepTimer = 0) or ((Idx + D) <> gStepTo)) and
+       TryReact(Idx, Idx + D, M_GAS, False) then
     begin
       StepGas := 1;
       Exit;
@@ -1161,6 +1162,11 @@ begin
   begin
     NIdx := Idx + D;
     NM := gMap[NIdx];
+    if (NM = M_EMPTY) and (gStepTimer > 0) and (NIdx = gStepTo) and ((Base and F_DEADLY) <> 0) then
+    begin
+      D := -D;
+      Continue;
+    end;
     if (NM = M_EMPTY) or ((NM and $F8) = Base) then
     begin
       if NM = M_EMPTY then NAmt := 0 else NAmt := LiqAmt(NM);
@@ -1279,7 +1285,7 @@ begin
         Lo := Lo or gDirty[RowW - 2];
         Hi := Hi or gDirty[RowW - 1];
       end
-      else if M < M_BLAST1 then
+      else if (M and $F8) <> M_BLAST_BASE then
       begin
         Lo := Lo or gDirty[RowW + 2];
         Hi := Hi or gDirty[RowW + 3];
@@ -1290,12 +1296,12 @@ begin
       else
       begin
         Act := 0;
-        if M = M_GAS then
+        if (M and F_LIQUID) <> 0 then
+          Act := StepLiquid(Idx, M, DirPref)
+        else if M = M_GAS then
           Act := StepGas(Idx, DirPref)
         else if M <= M_SUGAR then
           Act := StepBoulderOrSugar(Idx, M, DirPref)
-        else if M < M_BLAST1 then
-          Act := StepLiquid(Idx, M, DirPref)
         else if M = M_BLAST1 then
         begin
           gMap[Idx] := M_EMPTY;
