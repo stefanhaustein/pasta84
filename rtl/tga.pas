@@ -8,6 +8,6 @@ function TgaFrames: Integer; external 'tgaframes';
 function TgaColors: Integer; external 'tgacolors';
 function TgaTrans: Integer; external 'tgatrans';
 function TgaPal(var Dst): Integer; external 'tgapal';
-function TgaNext(var Dst): Boolean; external 'tganext';
-function TgaSkip(N: Integer): Integer; external 'tgaskip';
+procedure TgaRead(var Dst); external 'tgaread';
+procedure TgaSkip(N: Integer); external 'tgaskip';
 procedure TgaRewind; external 'tgarewind';

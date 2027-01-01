@@ -561,7 +561,7 @@ begin
   ClearAllPixels;
   FBytes := W * FH;
   for I := 0 to NF - 1 do
-    if not TgaNext(Pixels[I * FBytes]) then Break;
+    TgaRead(Pixels[I * FBytes]);
   for I := 0 to TotalPx - 1 do
     if Pixels[I] >= CMapLen then Pixels[I] := 0;
 
