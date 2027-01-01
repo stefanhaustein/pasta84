@@ -4,10 +4,13 @@ program Tela;
 {$i graph.pas}
 {$i mouse.pas}
 {$i sysutils.pas}
+{$i pix8.pas}
+{$i tga.pas}
 
 const
-  MaxPixels = 8192;
-  MaxDim    = 64;
+  MaxPixels   = 8192;
+  MaxTgaBytes = 9500;
+  MaxDim      = 64;
   DefPalR: array[0..15] of Byte = (
       0, 170,   0, 170,   0, 170,   0, 170,
      85, 255,  85, 255,  85, 255,  85, 255
@@ -20,22 +23,34 @@ const
       0,   0,   0,   0, 170, 170, 170, 170,
      85,  85,  85,  85, 255, 255, 255, 255
   );
+  C64PalR: array[0..15] of Byte = (
+      0, 255, 136,  80, 184,  68,  44, 238,
+    180, 100, 224,  68, 120, 128, 108, 180
+  );
+  C64PalG: array[0..15] of Byte = (
+      0, 255,  24, 210,  60, 180,  44, 238,
+    104,  64, 108,  68, 120, 255, 108, 180
+  );
+  C64PalB: array[0..15] of Byte = (
+      0, 255,  24, 204, 192,  68, 168, 119,
+     40,   0, 108,  68, 120, 128, 240, 180
+  );
 
 var
   PalR, PalG, PalB: array[0..15] of Byte;
-  DispCol: array[0..15] of Integer;
+  DispCol, C64DispCol, SpecDispCol: array[0..15] of Integer;
   PalDepth: Integer;
-  DirectColor, CanEditPal, IsolatedUi: Boolean;
+  DirectColor, CanEditPal, IsolatedUi, HaveTargetPal: Boolean;
   UiBg, UiMid, UiFg: Integer;
   Pixels: array[0..8191] of Byte;
-  TempBuf: array[0..8191] of Byte;
+  TempBuf: array[0..9499] of Byte;
   FileName: String[64];
   StatusMsg: String[40];
   ScrW, ScrH: Integer;
   GridX, GridY, CellSize: Integer;
-  PrevX, PrevY, PalX, PalY, PalCell: Integer;
+  PrevX, PrevY, PrevPad, PalX, PalY, PalCell: Integer;
   StatusY, BtnX, BtnY: Integer;
-  ShowPreview: Boolean;
+  ShowPreview, ShowC64, ShowSpec: Boolean;
   FrameW, FrameH, NumFrames, CurFrame: Integer;
   CurX, CurY, CurColor, BgColor, TransCol, PrevBtn: Integer;
   Dirty, Playing, HasMouse, Running, EditingColor, UndoWasDirty, PalFocus: Boolean;
@@ -261,6 +276,110 @@ begin
   ClosestPalColor := Byte(BestI);
 end;
 
+procedure SpecGetRGB(Idx: Integer; var R, G, B: Integer);
+var
+  V: Integer;
+begin
+  if (Idx and 8) <> 0 then V := 255 else V := 205;
+  if (Idx and 2) <> 0 then R := V else R := 0;
+  if (Idx and 4) <> 0 then G := V else G := 0;
+  if (Idx and 1) <> 0 then B := V else B := 0;
+end;
+
+function SpecMatchRGB(R, G, B: Integer): Integer;
+var
+  I, SR, SG, SB, DR, DG, DB, Dist, BestDist, BestI: Integer;
+begin
+  BestI := 0;
+  BestDist := 32767;
+  for I := 0 to 15 do
+  begin
+    SpecGetRGB(I, SR, SG, SB);
+    DR := R - SR; if DR < 0 then DR := -DR;
+    DG := G - SG; if DG < 0 then DG := -DG;
+    DB := B - SB; if DB < 0 then DB := -DB;
+    Dist := DR + DG + DB;
+    if Dist < BestDist then
+    begin
+      BestDist := Dist;
+      BestI := I;
+    end;
+  end;
+  SpecMatchRGB := BestI;
+end;
+
+function C64MatchRGB(R, G, B: Integer): Integer;
+var
+  I, DR, DG, DB, Dist, BestDist, BestI: Integer;
+begin
+  BestI := 0;
+  BestDist := 32767;
+  for I := 0 to 15 do
+  begin
+    DR := R - Integer(C64PalR[I]); if DR < 0 then DR := -DR;
+    DG := G - Integer(C64PalG[I]); if DG < 0 then DG := -DG;
+    DB := B - Integer(C64PalB[I]); if DB < 0 then DB := -DB;
+    Dist := DR + DG + DB;
+    if Dist < BestDist then
+    begin
+      BestDist := Dist;
+      BestI := I;
+    end;
+  end;
+  C64MatchRGB := BestI;
+end;
+
+function C64RgbDist(C1, C2: Integer): Integer;
+var
+  DR, DG, DB: Integer;
+begin
+  DR := Integer(C64PalR[C1 and 15]) - Integer(C64PalR[C2 and 15]); if DR < 0 then DR := -DR;
+  DG := Integer(C64PalG[C1 and 15]) - Integer(C64PalG[C2 and 15]); if DG < 0 then DG := -DG;
+  DB := Integer(C64PalB[C1 and 15]) - Integer(C64PalB[C2 and 15]); if DB < 0 then DB := -DB;
+  C64RgbDist := DR + DG + DB;
+end;
+
+function C64NearLow8(C: Integer): Integer;
+var
+  I, D, BestD, BestI: Integer;
+begin
+  C := C and 15;
+  if C < 8 then begin C64NearLow8 := C; Exit; end;
+  BestI := 0;
+  BestD := 32767;
+  for I := 0 to 7 do
+  begin
+    D := C64RgbDist(C, I);
+    if D < BestD then begin BestD := D; BestI := I; end;
+  end;
+  C64NearLow8 := BestI;
+end;
+
+function SpecRgbDist(C1, C2: Integer): Integer;
+var
+  R1, G1, B1, R2, G2, B2, DR, DG, DB: Integer;
+begin
+  SpecGetRGB(C1, R1, G1, B1);
+  SpecGetRGB(C2, R2, G2, B2);
+  DR := R1 - R2; if DR < 0 then DR := -DR;
+  DG := G1 - G2; if DG < 0 then DG := -DG;
+  DB := B1 - B2; if DB < 0 then DB := -DB;
+  SpecRgbDist := DR + DG + DB;
+end;
+
+procedure UpdateTargetPreviewCols;
+var
+  I, R, G, B: Integer;
+begin
+  if HaveTargetPal then Exit;
+  for I := 0 to 15 do
+  begin
+    C64DispCol[I] := DispCol[ClosestPalColor(C64PalR[I], C64PalG[I], C64PalB[I])];
+    SpecGetRGB(I, R, G, B);
+    SpecDispCol[I] := DispCol[ClosestPalColor(R, G, B)];
+  end;
+end;
+
 procedure InitPalette;
 var
   I, R, G, B: Integer;
@@ -269,6 +388,7 @@ begin
   DirectColor := (PalDepth = 0) and (GetMaxColor > 15);
   CanEditPal := (PalDepth > 0) or DirectColor;
   IsolatedUi := ((GetMaxColor >= 18) and (PalDepth > 0)) or DirectColor;
+  HaveTargetPal := DirectColor or (IsolatedUi and (GetMaxColor >= 63));
   if DirectColor then
   begin
     for I := 0 to 15 do
@@ -277,6 +397,9 @@ begin
       PalG[I] := DefPalG[I];
       PalB[I] := DefPalB[I];
       DispCol[I] := RGBToColor(PalR[I], PalG[I], PalB[I]);
+      C64DispCol[I] := RGBToColor(C64PalR[I], C64PalG[I], C64PalB[I]);
+      SpecGetRGB(I, R, G, B);
+      SpecDispCol[I] := RGBToColor(R, G, B);
     end;
     UiBg := RGBToColor(0, 0, 0);
     UiMid := RGBToColor(120, 120, 120);
@@ -299,6 +422,19 @@ begin
     SetRGBPalette(UiBg, 0, 0, 0);
     SetRGBPalette(UiMid, 120, 120, 120);
     SetRGBPalette(UiFg, 255, 255, 255);
+    if HaveTargetPal then
+    begin
+      for I := 0 to 15 do
+      begin
+        SetRGBPalette(32 + I, C64PalR[I], C64PalG[I], C64PalB[I]);
+        C64DispCol[I] := 32 + I;
+        SpecGetRGB(I, R, G, B);
+        SetRGBPalette(48 + I, R, G, B);
+        SpecDispCol[I] := 48 + I;
+      end;
+    end
+    else
+      UpdateTargetPreviewCols;
   end
   else
   begin
@@ -314,6 +450,7 @@ begin
     UiMid := -1;
     UiFg := -1;
     UpdateUiColors;
+    UpdateTargetPreviewCols;
   end;
 end;
 
@@ -329,14 +466,13 @@ end;
 function LoadTga(Name: String): Boolean;
 var
   F: file of Byte;
-  Hdr: array[0..17] of Byte;
-  IDBuf: array[0..7] of Byte;
-  SrcR, SrcG, SrcB, CMap: array[0..255] of Byte;
+  SrcPal: array[0..767] of Byte;
+  CMap: array[0..255] of Byte;
   Freq: array[0..255] of Integer;
-  I, J, IDLen, CMapLen, CMapBytes, W, H, TagFrames, Row, Col, SrcRow: Integer;
-  TotalPx, UsedCnt, Slot, BestIdx, BestCnt: Integer;
-  B, R, G, Bl, Desc: Byte;
-  Err: Byte;
+  I, CMapLen, W, FH, NF, H, FBytes, TotalPx: Integer;
+  FileLen, HdrSize, Pos, PxCnt, Cnt: Integer;
+  UsedCnt, Slot, BestIdx, BestCnt: Integer;
+  B, Err: Byte;
 begin
   LoadTga := False;
   {$I-}
@@ -346,108 +482,103 @@ begin
   {$I+}
   if Err <> 0 then Exit;
 
+  FileLen := 0;
   {$I-}
-  for I := 0 to 17 do
+  while not Eof(F) do
   begin
-    if Eof(F) then begin Close(F); Err := IOResult; Exit; end;
-    Read(F, Hdr[I]);
-  end;
-  Err := IOResult;
-  {$I+}
-  if Err <> 0 then begin Close(F); Exit; end;
-
-  if (Hdr[1] <> 1) or (Hdr[2] <> 1) or (Hdr[16] <> 8) then
-  begin
-    {$I-} Close(F); Err := IOResult; {$I+}
-    StatusMsg := 'Need 8-bit indexed TGA';
-    Exit;
-  end;
-
-  IDLen := Hdr[0];
-  CMapLen := Hdr[5] + Integer(Hdr[6]) * 256;
-  CMapBytes := Hdr[7] div 8;
-  W := Hdr[12] + Integer(Hdr[13]) * 256;
-  H := Hdr[14] + Integer(Hdr[15]) * 256;
-  Desc := Hdr[17];
-
-  if (W < 1) or (W > MaxDim) or (H < 1) or (H > (MaxPixels div W)) or
-     (CMapLen < 1) or (CMapLen > 256) or (CMapBytes < 3) then
-  begin
-    {$I-} Close(F); Err := IOResult; {$I+}
-    StatusMsg := 'Unsupported TGA size';
-    Exit;
-  end;
-
-  for I := 0 to 7 do IDBuf[I] := 0;
-  {$I-}
-  for I := 0 to IDLen - 1 do
-  begin
-    if Eof(F) then Break;
-    Read(F, B);
-    if I < 8 then IDBuf[I] := B;
-  end;
-
-  for I := 0 to CMapLen - 1 do
-  begin
-    Read(F, Bl);
-    Read(F, G);
-    Read(F, R);
-    for J := 4 to CMapBytes do
-      Read(F, B);
-    SrcR[I] := R;
-    SrcG[I] := G;
-    SrcB[I] := Bl;
-  end;
-
-  ClearAllPixels;
-  for Row := 0 to H - 1 do
-  begin
-    if (Desc and $20) <> 0 then
-      SrcRow := Row
-    else
-      SrcRow := H - 1 - Row;
-    for Col := 0 to W - 1 do
+    if FileLen >= MaxTgaBytes then
     begin
-      if Eof(F) then Break;
-      Read(F, B);
-      if B < CMapLen then
-        Pixels[SrcRow * W + Col] := B
-      else
-        Pixels[SrcRow * W + Col] := 0;
+      Close(F);
+      Err := IOResult;
+      StatusMsg := 'TGA file too large';
+      Exit;
     end;
+    Read(F, B);
+    TempBuf[FileLen] := B;
+    Inc(FileLen);
   end;
   Close(F);
   Err := IOResult;
   {$I+}
+  if (Err <> 0) or (FileLen < 18) then Exit;
 
-  FrameW := W;
-  FrameH := H;
-  NumFrames := 1;
-  TransCol := -1;
-  if (IDLen >= 6) and (IDBuf[0] = Ord('T')) and (IDBuf[1] = Ord('E')) and
-     (IDBuf[2] = Ord('L')) and (IDBuf[3] = Ord('A')) then
+  if not TgaOpen(TempBuf) then
   begin
-    TagFrames := IDBuf[4] + Integer(IDBuf[5]) * 256;
-    if (TagFrames > 0) and ((H mod TagFrames) = 0) and
-       ((H div TagFrames) > 0) then
-    begin
-      NumFrames := TagFrames;
-      FrameH := H div NumFrames;
-    end;
-    if IDLen >= 7 then
-      TransCol := IDBuf[6];
+    StatusMsg := 'Need 8-bit indexed TGA';
+    Exit;
+  end;
+
+  W := TgaWidth;
+  FH := TgaHeight;
+  NF := TgaFrames;
+  H := FH * NF;
+  CMapLen := TgaColors;
+
+  if (W < 1) or (W > MaxDim) or (H < 1) or (H > (MaxPixels div W)) then
+  begin
+    StatusMsg := 'Unsupported TGA size';
+    Exit;
   end;
 
   TotalPx := W * H;
+  HdrSize := 18 + Integer(TempBuf[0]) + CMapLen * (TempBuf[7] div 8);
+  if FileLen < HdrSize then
+  begin
+    StatusMsg := 'Truncated TGA';
+    Exit;
+  end;
+  if TempBuf[2] = 1 then
+  begin
+    if FileLen < HdrSize + TotalPx then
+    begin
+      StatusMsg := 'Truncated TGA';
+      Exit;
+    end;
+  end
+  else
+  begin
+    Pos := HdrSize;
+    PxCnt := 0;
+    while (Pos < FileLen) and (PxCnt < TotalPx) do
+    begin
+      B := TempBuf[Pos];
+      Inc(Pos);
+      Cnt := (B and 127) + 1;
+      if (B and 128) <> 0 then
+        Inc(Pos)
+      else
+        Inc(Pos, Cnt);
+      Inc(PxCnt, Cnt);
+    end;
+    if (Pos > FileLen) or (PxCnt < TotalPx) then
+    begin
+      StatusMsg := 'Truncated TGA';
+      Exit;
+    end;
+  end;
+
+  TgaPal(SrcPal);
+  ClearAllPixels;
+  FBytes := W * FH;
+  for I := 0 to NF - 1 do
+    if not TgaNext(Pixels[I * FBytes]) then Break;
+  for I := 0 to TotalPx - 1 do
+    if Pixels[I] >= CMapLen then Pixels[I] := 0;
+
+  FrameW := W;
+  FrameH := FH;
+  NumFrames := NF;
+  TransCol := TgaTrans;
+
   if CanEditPal then
   begin
     if CMapLen <= 16 then
     begin
       for I := 0 to CMapLen - 1 do
       begin
-        PalR[I] := SrcR[I];
-        PalG[I] := SrcG[I];
-        PalB[I] := SrcB[I];
+        PalR[I] := SrcPal[I * 3];
+        PalG[I] := SrcPal[I * 3 + 1];
+        PalB[I] := SrcPal[I * 3 + 2];
       end;
       ApplyPalette;
     end
@@ -468,9 +599,9 @@ begin
           if Freq[I] > 0 then
           begin
             CMap[I] := Byte(Slot);
-            PalR[Slot] := SrcR[I];
-            PalG[Slot] := SrcG[I];
-            PalB[Slot] := SrcB[I];
+            PalR[Slot] := SrcPal[I * 3];
+            PalG[Slot] := SrcPal[I * 3 + 1];
+            PalB[Slot] := SrcPal[I * 3 + 2];
             Inc(Slot);
           end
           else
@@ -482,9 +613,9 @@ begin
         Slot := 0;
         if (TransCol >= 0) and (TransCol < CMapLen) then
         begin
-          PalR[0] := SrcR[TransCol];
-          PalG[0] := SrcG[TransCol];
-          PalB[0] := SrcB[TransCol];
+          PalR[0] := SrcPal[TransCol * 3];
+          PalG[0] := SrcPal[TransCol * 3 + 1];
+          PalB[0] := SrcPal[TransCol * 3 + 2];
           Freq[TransCol] := -1;
           Slot := 1;
         end;
@@ -499,21 +630,20 @@ begin
               BestIdx := I;
             end;
           if BestIdx < 0 then Break;
-          PalR[Slot] := SrcR[BestIdx];
-          PalG[Slot] := SrcG[BestIdx];
-          PalB[Slot] := SrcB[BestIdx];
+          PalR[Slot] := SrcPal[BestIdx * 3];
+          PalG[Slot] := SrcPal[BestIdx * 3 + 1];
+          PalB[Slot] := SrcPal[BestIdx * 3 + 2];
           Freq[BestIdx] := -1;
           Inc(Slot);
         end;
         ApplyPalette;
         for I := 0 to CMapLen - 1 do
-          CMap[I] := ClosestPalColor(SrcR[I], SrcG[I], SrcB[I]);
+          CMap[I] := ClosestPalColor(SrcPal[I * 3], SrcPal[I * 3 + 1], SrcPal[I * 3 + 2]);
         if (TransCol >= 0) and (TransCol < CMapLen) then
           CMap[TransCol] := 0;
         StatusMsg := 'Reduced to 16 colors';
       end;
-      for I := 0 to TotalPx - 1 do
-        Pixels[I] := CMap[Pixels[I]];
+      Pix8Remap(Pixels, TotalPx, CMap);
       if (TransCol >= 0) and (TransCol < CMapLen) then
         TransCol := CMap[TransCol];
     end;
@@ -521,26 +651,78 @@ begin
   else
   begin
     for I := 0 to CMapLen - 1 do
-      CMap[I] := ClosestPalColor(SrcR[I], SrcG[I], SrcB[I]);
-    for I := 0 to TotalPx - 1 do
-      Pixels[I] := CMap[Pixels[I]];
+      CMap[I] := ClosestPalColor(SrcPal[I * 3], SrcPal[I * 3 + 1], SrcPal[I * 3 + 2]);
+    Pix8Remap(Pixels, TotalPx, CMap);
     if (TransCol >= 0) and (TransCol < CMapLen) then
       TransCol := CMap[TransCol];
   end;
 
   if (TransCol >= 16) then TransCol := -1;
+  UpdateTargetPreviewCols;
   CurFrame := 0;
   CurX := 0;
   CurY := 0;
   Dirty := False;
-  LoadTga := Err = 0;
+  LoadTga := True;
+end;
+
+function EncodeTgaRle(TotalH: Integer): Integer;
+var
+  Row, X, Base, Run, RawStart, RawLen, OutLen, MaxOut: Integer;
+  C: Byte;
+begin
+  MaxOut := FrameW * TotalH;
+  OutLen := 0;
+  for Row := 0 to TotalH - 1 do
+  begin
+    Base := Row * FrameW;
+    X := 0;
+    while X < FrameW do
+    begin
+      C := Pixels[Base + X];
+      Run := 1;
+      while (X + Run < FrameW) and (Run < 128) and
+            (Pixels[Base + X + Run] = C) do
+        Inc(Run);
+      if Run >= 3 then
+      begin
+        if OutLen + 2 >= MaxOut then begin EncodeTgaRle := MaxOut; Exit; end;
+        TempBuf[OutLen] := Byte($80 or (Run - 1));
+        TempBuf[OutLen + 1] := C;
+        Inc(OutLen, 2);
+        Inc(X, Run);
+      end
+      else
+      begin
+        RawStart := X;
+        RawLen := 0;
+        while (X < FrameW) and (RawLen < 128) do
+        begin
+          if (X + 2 < FrameW) and (Pixels[Base + X] = Pixels[Base + X + 1]) and
+             (Pixels[Base + X] = Pixels[Base + X + 2]) then
+            Break;
+          Inc(X);
+          Inc(RawLen);
+        end;
+        if OutLen + 1 + RawLen >= MaxOut then begin EncodeTgaRle := MaxOut; Exit; end;
+        TempBuf[OutLen] := Byte(RawLen - 1);
+        Inc(OutLen);
+        for Run := 0 to RawLen - 1 do
+        begin
+          TempBuf[OutLen] := Pixels[Base + RawStart + Run];
+          Inc(OutLen);
+        end;
+      end;
+    end;
+  end;
+  EncodeTgaRle := OutLen;
 end;
 
 function SaveTga(Name: String): Boolean;
 var
   F: file of Byte;
   Hdr: array[0..17] of Byte;
-  I, TotalH, TotalPx: Integer;
+  I, TotalH, TotalPx, RleLen: Integer;
   B, Err: Byte;
 begin
   SaveTga := False;
@@ -548,12 +730,18 @@ begin
 
   for I := 0 to 17 do Hdr[I] := 0;
   TotalH := FrameH * NumFrames;
+  TotalPx := FrameW * TotalH;
+  RleLen := EncodeTgaRle(TotalH);
+
   if TransCol >= 0 then
     Hdr[0] := 7
   else if NumFrames > 1 then
     Hdr[0] := 6;
   Hdr[1] := 1;            { ColorMapType = 1 }
-  Hdr[2] := 1;            { ImageType = uncompressed color-mapped }
+  if RleLen < TotalPx then
+    Hdr[2] := 9           { ImageType = RLE color-mapped }
+  else
+    Hdr[2] := 1;          { ImageType = uncompressed color-mapped }
   Hdr[5] := 16;           { CMapLength = 16 }
   Hdr[7] := 24;           { CMapDepth = 24-bit BGR }
   Hdr[12] := FrameW and 255;
@@ -593,9 +781,16 @@ begin
     B := PalG[I]; Write(F, B);
     B := PalR[I]; Write(F, B);
   end;
-  TotalPx := FrameW * TotalH;
-  for I := 0 to TotalPx - 1 do
-    Write(F, Pixels[I]);
+  if RleLen < TotalPx then
+  begin
+    for I := 0 to RleLen - 1 do
+      Write(F, TempBuf[I]);
+  end
+  else
+  begin
+    for I := 0 to TotalPx - 1 do
+      Write(F, Pixels[I]);
+  end;
   Close(F);
   Err := IOResult;
   {$I+}
@@ -633,9 +828,15 @@ begin
   PalX := RightX;
   PalCell := 12;
   PalY := 2;
-  ShowPreview := (FrameW <= 32) and (FrameH <= 32);
   PrevX := RightX + 56;
   PrevY := 2;
+  ShowPreview := (FrameW <= 32) and (FrameH <= 32);
+  ShowC64 := (FrameW <= 24) and (FrameH <= 21);
+  ShowSpec := (FrameW = 8) and (FrameH = 8);
+  if ShowC64 and (FrameH > 18) then
+    PrevPad := 1
+  else
+    PrevPad := 2;
   StatusY := 56;
   BtnX := RightX;
   BtnY := 68;
@@ -683,6 +884,340 @@ begin
   DrawRect(Px, Py, CellSize + 1, CellSize + 1, Col);
 end;
 
+procedure DrawC64SpritePreview(FrameIdx, PX, PY: Integer);
+var
+  Base, X, Y, I, TransIdx, Col, BgVic, BgDisp, NUsed, Cnt, BestD, BestJ, D, C2: Integer;
+  CL, CR, Code: Integer;
+  VicPal: array[0..15] of Byte;
+  Used: array[0..15] of Byte;
+  Pal3: array[0..2] of Byte;
+  SlotOf: array[0..15] of Byte;
+begin
+  for I := 0 to 15 do
+  begin
+    VicPal[I] := Byte(C64MatchRGB(PalR[I], PalG[I], PalB[I]));
+    Used[I] := 0;
+    SlotOf[I] := 0;
+  end;
+  if TransCol >= 0 then TransIdx := TransCol else TransIdx := 0;
+  BgVic := VicPal[BgColor and 15];
+  BgDisp := C64DispCol[BgVic];
+  FillBox(PX, PY, FrameW + PrevPad * 2, FrameH + PrevPad * 2, BgDisp);
+
+  Base := FrameIdx * FrameBytes;
+  for I := 0 to FrameBytes - 1 do
+  begin
+    Col := Pixels[Base + I] and 15;
+    if Col <> TransIdx then
+      Used[Col] := 1;
+  end;
+
+  { Pick up to 3 used non-transparent palette slots in ascending index order (1 > 2 > ... > 15) }
+  Cnt := 0;
+  NUsed := 0;
+  for I := 0 to 15 do
+    if Used[I] <> 0 then
+    begin
+      Inc(NUsed);
+      if Cnt < 3 then
+      begin
+        Pal3[Cnt] := VicPal[I];
+        Inc(Cnt);
+      end;
+    end;
+
+  if NUsed <= 1 then
+  begin
+    for Y := 0 to FrameH - 1 do
+      for X := 0 to FrameW - 1 do
+      begin
+        Col := Pixels[Base + Y * FrameW + X] and 15;
+        if Col <> TransIdx then
+          PutPixel(PX + PrevPad + X, PY + PrevPad + Y, C64DispCol[VicPal[Col]]);
+      end;
+    Exit;
+  end;
+
+  { Map every non-transparent palette index to sprite slot 1..Cnt (lower slot = higher priority) }
+  for I := 0 to 15 do
+    if Used[I] <> 0 then
+    begin
+      BestJ := 0;
+      BestD := 32767;
+      for C2 := 0 to Cnt - 1 do
+      begin
+        D := C64RgbDist(VicPal[I], Pal3[C2]);
+        if D < BestD then
+        begin
+          BestD := D;
+          BestJ := C2;
+        end;
+      end;
+      SlotOf[I] := Byte(BestJ + 1);
+    end;
+
+  { Multicolor 2:1 horizontal pairs: higher logical slot wins (3 > 2 > 1 > 0), symmetric }
+  for Y := 0 to FrameH - 1 do
+  begin
+    X := 0;
+    while X < FrameW do
+    begin
+      CL := SlotOf[Pixels[Base + Y * FrameW + X] and 15];
+      if X + 1 < FrameW then
+        CR := SlotOf[Pixels[Base + Y * FrameW + X + 1] and 15]
+      else
+        CR := 0;
+      if CL >= CR then Code := CL else Code := CR;
+      if Code <> 0 then
+      begin
+        PutPixel(PX + PrevPad + X, PY + PrevPad + Y, C64DispCol[Pal3[Code - 1]]);
+        if X + 1 < FrameW then
+          PutPixel(PX + PrevPad + X + 1, PY + PrevPad + Y, C64DispCol[Pal3[Code - 1]]);
+      end;
+      Inc(X, 2);
+    end;
+  end;
+end;
+
+procedure DrawC64TilePreview(FrameIdx, PX, PY: Integer);
+var
+  Base, X, Y, I, TBg, TC1, TC2, HiresFg, Acc, BestCnt, N, V: Integer;
+  BCode, BDist, D, Code, CLeft, CRight: Integer;
+  HiresOk: Boolean;
+  TPal: array[0..15] of Byte;
+  TilePx: array[0..63] of Byte;
+  Cnt: array[0..15] of Byte;
+  CMap: array[0..15] of Byte;
+  SlotCol: array[0..3] of Byte;
+begin
+  for I := 0 to 15 do
+  begin
+    TPal[I] := Byte(C64MatchRGB(PalR[I], PalG[I], PalB[I]));
+    Cnt[I] := 0;
+  end;
+  TBg := TPal[0];
+  TC1 := TPal[1];
+  TC2 := TPal[2];
+  FillBox(PX, PY, 8 + PrevPad * 2, 8 + PrevPad * 2, C64DispCol[TBg]);
+
+  Base := FrameIdx * FrameBytes;
+  for I := 0 to 63 do
+  begin
+    N := TPal[Pixels[Base + I] and 15];
+    TilePx[I] := Byte(N);
+    Inc(Cnt[N]);
+  end;
+
+  HiresOk := True;
+  HiresFg := -1;
+  for I := 0 to 15 do
+    if (Cnt[I] > 0) and (I <> TBg) then
+    begin
+      if I >= 8 then
+        HiresOk := False
+      else if HiresFg < 0 then
+        HiresFg := I
+      else
+        HiresOk := False;
+    end;
+  if HiresOk then
+  begin
+    if HiresFg < 0 then HiresFg := 0;
+    for Y := 0 to 7 do
+      for X := 0 to 7 do
+        if TilePx[Y * 8 + X] <> TBg then
+          PutPixel(PX + PrevPad + X, PY + PrevPad + Y, C64DispCol[HiresFg]);
+    Exit;
+  end;
+
+  { Pick dominant non-shared low-8 accent, breaking ties toward lower palette index }
+  Acc := 0;
+  BestCnt := 0;
+  for I := 3 to 15 do
+  begin
+    V := TPal[I];
+    if (V < 8) and (V <> TBg) and (V <> TC1) and (V <> TC2) and (Cnt[V] > BestCnt) then
+    begin
+      BestCnt := Cnt[V];
+      Acc := V;
+    end;
+  end;
+  if BestCnt = 0 then
+    for I := 3 to 15 do
+    begin
+      V := TPal[I];
+      if (V >= 8) and (V <> TBg) and (V <> TC1) and (V <> TC2) and (Cnt[V] > BestCnt) then
+      begin
+        BestCnt := Cnt[V];
+        Acc := C64NearLow8(V);
+      end;
+    end;
+
+  SlotCol[0] := Byte(TBg);
+  SlotCol[1] := Byte(TC1);
+  SlotCol[2] := Byte(TC2);
+  SlotCol[3] := Byte(Acc);
+  for I := 0 to 15 do
+  begin
+    if Cnt[I] > 0 then
+    begin
+      if I = TBg then CMap[I] := 0
+      else if I = TC1 then CMap[I] := 1
+      else if I = TC2 then CMap[I] := 2
+      else if I = Acc then CMap[I] := 3
+      else
+      begin
+        BCode := 0;
+        BDist := C64RgbDist(I, TBg);
+        D := C64RgbDist(I, TC1);
+        if D < BDist then begin BDist := D; BCode := 1; end;
+        D := C64RgbDist(I, TC2);
+        if D < BDist then begin BDist := D; BCode := 2; end;
+        D := C64RgbDist(I, Acc);
+        if D < BDist then BCode := 3;
+        CMap[I] := Byte(BCode);
+      end;
+    end
+    else
+      CMap[I] := 0;
+  end;
+
+  { Multicolor 2:1 horizontal pairs: higher code wins (3 accent > 2 > 1 > 0 bg), symmetric }
+  for Y := 0 to 7 do
+  begin
+    X := 0;
+    while X < 8 do
+    begin
+      CLeft := CMap[TilePx[Y * 8 + X]];
+      CRight := CMap[TilePx[Y * 8 + X + 1]];
+      if CLeft >= CRight then Code := CLeft else Code := CRight;
+      PutPixel(PX + PrevPad + X, PY + PrevPad + Y, C64DispCol[SlotCol[Code]]);
+      PutPixel(PX + PrevPad + X + 1, PY + PrevPad + Y, C64DispCol[SlotCol[Code]]);
+      Inc(X, 2);
+    end;
+  end;
+end;
+
+procedure DrawSpecTilePreview(FrameIdx, PX, PY: Integer);
+var
+  Base, X, Y, I, C0, N0, C1, N1, N, V, Bg, Paper, Ink, Br, EP, EI: Integer;
+  TPal: array[0..15] of Byte;
+  TilePx: array[0..63] of Byte;
+  Cnt: array[0..15] of Byte;
+  BMap: array[0..15] of Byte;
+begin
+  for I := 0 to 15 do
+  begin
+    TPal[I] := Byte(SpecMatchRGB(PalR[I], PalG[I], PalB[I]));
+    Cnt[I] := 0;
+    BMap[I] := 0;
+  end;
+  Base := FrameIdx * FrameBytes;
+  for I := 0 to 63 do
+  begin
+    N := TPal[Pixels[Base + I] and 15];
+    TilePx[I] := Byte(N);
+    Inc(Cnt[N]);
+  end;
+
+  { Pick two dominant distinct 3-bit hues, breaking ties toward lower palette index }
+  C0 := TPal[0]; N0 := 0;
+  for I := 0 to 15 do
+  begin
+    V := TPal[I];
+    if Cnt[V] > N0 then begin N0 := Cnt[V]; C0 := V; end;
+  end;
+
+  C1 := -1; N1 := 0;
+  for I := 0 to 15 do
+  begin
+    V := TPal[I];
+    if ((V and 7) <> (C0 and 7)) and (Cnt[V] > N1) then
+    begin
+      N1 := Cnt[V];
+      C1 := V;
+    end;
+  end;
+
+  if C1 < 0 then
+  begin
+    FillBox(PX, PY, 8 + PrevPad * 2, 8 + PrevPad * 2, SpecDispCol[C0]);
+    Exit;
+  end;
+
+  Bg := TPal[0];
+  if ((C1 and 7) = (Bg and 7)) and ((C0 and 7) <> (Bg and 7)) then
+  begin
+    Paper := C1;
+    Ink := C0;
+  end
+  else
+  begin
+    Paper := C0;
+    Ink := C1;
+  end;
+
+  if (Paper and 7) = 0 then
+    Br := Ord(Ink >= 8)
+  else if (Ink and 7) = 0 then
+    Br := Ord(Paper >= 8)
+  else
+    Br := Ord(C0 >= 8);
+
+  EP := Paper and 7;
+  if (EP <> 0) and (Br <> 0) then EP := EP or 8;
+  EI := Ink and 7;
+  if (EI <> 0) and (Br <> 0) then EI := EI or 8;
+
+  for I := 0 to 15 do
+    if Cnt[I] > 0 then
+    begin
+      if I = EP then BMap[I] := 0
+      else if I = EI then BMap[I] := 1
+      else if SpecRgbDist(I, EI) < SpecRgbDist(I, EP) then BMap[I] := 1
+      else BMap[I] := 0;
+    end;
+
+  FillBox(PX, PY, 8 + PrevPad * 2, 8 + PrevPad * 2, SpecDispCol[EP]);
+  for Y := 0 to 7 do
+    for X := 0 to 7 do
+      if BMap[TilePx[Y * 8 + X]] <> 0 then
+        PutPixel(PX + PrevPad + X, PY + PrevPad + Y, SpecDispCol[EI]);
+end;
+
+procedure DrawTargetPreviews(FrameIdx: Integer);
+var
+  CY, LblX, LblY: Integer;
+begin
+  if ShowSpec then
+  begin
+    SetColor(UiMid);
+    OutTextXY(PrevX + 14, PrevY + 2, 'Ori');
+    if TransCol >= 0 then
+      DrawC64SpritePreview(FrameIdx, PrevX, PrevY + 16)
+    else
+      DrawC64TilePreview(FrameIdx, PrevX, PrevY + 16);
+    SetColor(UiMid);
+    OutTextXY(PrevX + 14, PrevY + 18, 'C64');
+    DrawSpecTilePreview(FrameIdx, PrevX, PrevY + 32);
+    SetColor(UiMid);
+    OutTextXY(PrevX + 14, PrevY + 34, 'ZX');
+  end
+  else if ShowC64 then
+  begin
+    CY := PrevY + FrameH + PrevPad * 2 + 2;
+    DrawC64SpritePreview(FrameIdx, PrevX, CY);
+    LblX := PrevX + FrameW + PrevPad * 2 + 2;
+    LblY := CY + PrevPad + (FrameH - 8) div 2;
+    if LblY < CY then LblY := CY;
+    if LblX + 16 <= ScrW then
+    begin
+      SetColor(UiMid);
+      OutTextXY(LblX, LblY, '64');
+    end;
+  end;
+end;
+
 procedure DrawPreview(FrameIdx: Integer);
 var
   X, Y, Base, BgDisp: Integer;
@@ -693,12 +1228,13 @@ begin
     FillBox(PrevX, PrevY, 36, 36, BgDisp);
     Exit;
   end;
-  FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, BgDisp);
+  FillBox(PrevX, PrevY, FrameW + PrevPad * 2, FrameH + PrevPad * 2, BgDisp);
   Base := FrameIdx * FrameBytes;
   for Y := 0 to FrameH - 1 do
     for X := 0 to FrameW - 1 do
-      PutPixel(PrevX + 2 + X, PrevY + 2 + Y,
+      PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y,
                PreviewPixelCol(Pixels[Base + Y * FrameW + X]));
+  DrawTargetPreviews(FrameIdx);
 end;
 
 procedure DrawPaletteSwatch(I: Integer);
@@ -753,7 +1289,8 @@ begin
     for Y := 0 to FrameH - 1 do
       for X := 0 to FrameW - 1 do
         if Pixels[Base + Y * FrameW + X] = Idx then
-          PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(Idx));
+          PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y, PreviewPixelCol(Idx));
+    DrawTargetPreviews(PF);
   end;
 end;
 
@@ -844,11 +1381,16 @@ begin
   DrawButtonOpt(BtnX + 58, BtnY, 18, '+', 0, True, NumFrames < MaxFrames);
   DrawButtonOpt(BtnX + 78, BtnY, 18, '-', 0, True, Multi);
 
-  DrawButtonOpt(BtnX, BtnY + 18, 96, 'Color', 1, False, CanEditPal);
-  DrawButtonOpt(BtnX, BtnY + 34, 96, 'Transparent', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 50, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
-  DrawButtonOpt(BtnX, BtnY + 68, 96, 'Save', 1, False, True);
-  DrawButtonOpt(BtnX, BtnY + 84, 96, 'Quit', 1, False, True);
+  DrawButtonOpt(BtnX - 2,  BtnY + 16, 31, 'FlH', 3, True, True);
+  DrawButtonOpt(BtnX + 31, BtnY + 16, 31, 'FlV', 3, True, True);
+  DrawButtonOpt(BtnX + 64, BtnY + 16, 32, 'Rot', 1, True,
+                (FrameW = FrameH) or ((NumFrames = 1) and (FrameW <= MaxFrameH) and (FrameH <= MaxDim)));
+
+  DrawButtonOpt(BtnX, BtnY + 34, 96, 'Color', 1, False, CanEditPal);
+  DrawButtonOpt(BtnX, BtnY + 50, 96, 'Transparent', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 66, 96, 'Size:' + WS + 'x' + HS, 3, False, True);
+  DrawButtonOpt(BtnX, BtnY + 84, 96, 'Save', 1, False, True);
+  DrawButtonOpt(BtnX, BtnY + 100, 96, 'Quit', 1, False, True);
 end;
 
 procedure DrawFrameLabel;
@@ -908,8 +1450,9 @@ begin
       Off := Y * FrameW + X;
       NewCol := Pixels[NewBase + Off];
       if Pixels[OldBase + Off] <> NewCol then
-        PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(NewCol));
+        PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y, PreviewPixelCol(NewCol));
     end;
+  DrawTargetPreviews(NewF);
 end;
 
 procedure SwitchFrameDiff(OldF, NewF: Integer);
@@ -929,9 +1472,11 @@ begin
         DrawGridCell(X, Y);
         if (X = CurX) and (Y = CurY) then DrawCursorBox(True);
         if ShowPreview and (not Playing) then
-          PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(NewCol));
+          PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y, PreviewPixelCol(NewCol));
       end;
     end;
+  if ShowPreview and (not Playing) then
+    DrawTargetPreviews(NewF);
   DrawFrameLabel;
 end;
 
@@ -965,7 +1510,10 @@ begin
   DrawGridCell(X, Y);
   if (X = CurX) and (Y = CurY) then DrawCursorBox(True);
   if ShowPreview and (not Playing) then
-    PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(Col));
+  begin
+    PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y, PreviewPixelCol(Col));
+    DrawTargetPreviews(CurFrame);
+  end;
   if not WasDirty then DrawBottomBar;
 end;
 
@@ -1122,9 +1670,11 @@ begin
         DrawGridCell(X, Y);
         if (X = CurX) and (Y = CurY) then DrawCursorBox(True);
         if ShowPreview and (not Playing) then
-          PutPixel(PrevX + 2 + X, PrevY + 2 + Y, PreviewPixelCol(NewCol));
+          PutPixel(PrevX + PrevPad + X, PrevY + PrevPad + Y, PreviewPixelCol(NewCol));
       end;
     end;
+  if ShowPreview and (not Playing) then
+    DrawTargetPreviews(CurFrame);
   DrawFrameLabel;
   DrawButtons;
   if not WasDirty then DrawBottomBar;
@@ -1176,6 +1726,55 @@ begin
   DrawPalette;
 end;
 
+procedure DoTransform(Mode: Integer);
+var
+  Tmp: Integer;
+  WasDirty: Boolean;
+begin
+  if ((Mode and 1) <> 0) and (FrameW <> FrameH) then
+  begin
+    if (NumFrames = 1) and (FrameW <= MaxFrameH) and (FrameH <= MaxDim) then
+    begin
+      Pix8Transform(Pixels[0], FrameW, FrameH, Mode);
+      Tmp := FrameW;
+      FrameW := FrameH;
+      FrameH := Tmp;
+      if CurX >= FrameW then CurX := FrameW - 1;
+      if CurY >= FrameH then CurY := FrameH - 1;
+      Dirty := True;
+      UndoWasDirty := True;
+      StatusMsg := '';
+      RedrawAll;
+    end
+    else
+    begin
+      StatusMsg := 'Need square frame';
+      DrawBottomBar;
+    end;
+    Exit;
+  end;
+  Pix8Transform(Pixels[CurFrame * FrameBytes], FrameW, FrameH, Mode);
+  WasDirty := Dirty;
+  Dirty := True;
+  UndoWasDirty := True;
+  StatusMsg := '';
+  DrawFullFrame;
+  if not WasDirty then DrawBottomBar;
+end;
+
+procedure DoRoll(DX, DY: Integer);
+var
+  WasDirty: Boolean;
+begin
+  Pix8Roll(Pixels[CurFrame * FrameBytes], FrameW, FrameH, DX, DY);
+  WasDirty := Dirty;
+  Dirty := True;
+  UndoWasDirty := True;
+  StatusMsg := '';
+  DrawFullFrame;
+  if not WasDirty then DrawBottomBar;
+end;
+
 procedure SetBgColor(NewBg: Integer);
 begin
   if NewBg = BgColor then Exit;
@@ -1219,10 +1818,7 @@ begin
       TempBuf[Y * NW + X] := Pixels[Base + Y * FrameW + X];
 
   FillBox(GridX, GridY, FrameW * CellSize + 1, FrameH * CellSize + 1, UiBg);
-  if ShowPreview then
-    FillBox(PrevX, PrevY, FrameW + 4, FrameH + 4, UiBg)
-  else
-    FillBox(PrevX, PrevY, 36, 36, UiBg);
+  FillBox(PrevX, PrevY, ScrW - PrevX, StatusY - PrevY, UiBg);
 
   ClearAllPixels;
   for I := 0 to NW * NH - 1 do
@@ -1326,7 +1922,7 @@ begin
   EditingColor := True;
   DrawCursorBox(False);
   DrawPalette;
-  FillBox(BtnX - 2, BtnY - 2, 98, 98, UiBg);
+  FillBox(BtnX - 2, BtnY - 2, 98, 114, UiBg);
   DrawColorPanel;
 end;
 
@@ -1337,7 +1933,7 @@ begin
   PalFocus := False;
   DrawCursorBox(True);
   DrawPalette;
-  FillBox(BtnX - 2, BtnY - 2, 98, 98, UiBg);
+  FillBox(BtnX - 2, BtnY - 2, 98, 114, UiBg);
   DrawButtons;
 end;
 
@@ -1375,12 +1971,17 @@ begin
   else
   begin
     if Switched then DrawPalette;
+    UpdateTargetPreviewCols;
     if DispChanged then
       RepaintColor(Idx)
     else if (Idx = TransCol) and (ContrastDot(Idx) <> OldDot) then
     begin
       DrawFullFrame;
       DrawPalette;
+    end
+    else if ShowPreview then
+    begin
+      if Playing then DrawTargetPreviews(PlayFrame) else DrawTargetPreviews(CurFrame);
     end;
     if Dirty <> WasDirty then DrawBottomBar;
     DrawColorPanel;
@@ -1445,12 +2046,17 @@ begin
     RedrawAll
   else
   begin
+    UpdateTargetPreviewCols;
     if DispChanged then
       RepaintColor(CurColor)
     else if (CurColor = TransCol) and (ContrastDot(CurColor) <> OldDot) then
     begin
       DrawFullFrame;
       DrawPalette;
+    end
+    else if ShowPreview then
+    begin
+      if Playing then DrawTargetPreviews(PlayFrame) else DrawTargetPreviews(CurFrame);
     end;
     if Dirty <> WasDirty then DrawBottomBar;
     DrawColorPanel;
@@ -1501,7 +2107,7 @@ begin
       end;
     end;
   end
-  else if Clicked and InBox(MX, MY, PrevX, PrevY, 36, 36) then
+  else if Clicked and InBox(MX, MY, PrevX, PrevY, ScrW - PrevX, StatusY - PrevY) then
     SetBgColor(CurColor)
   else if Clicked and (MY >= ScrH - 11) and (MY < ScrH) then
     DoSave(True)
@@ -1539,15 +2145,21 @@ begin
     AddFrame
   else if Clicked and InBox(MX, MY, BtnX + 78, BtnY - 2, 18, 12) then
     DeleteFrame
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 16, 98, 12) then
-    StartEditColor
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 14, 31, 12) then
+    DoTransform(Pix8TransformFlipX)
+  else if Clicked and InBox(MX, MY, BtnX + 31, BtnY + 14, 31, 12) then
+    DoTransform(Pix8TransformFlipY)
+  else if Clicked and InBox(MX, MY, BtnX + 64, BtnY + 14, 32, 12) then
+    DoTransform(Pix8TransformRot90)
   else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 32, 98, 12) then
-    ToggleTransp
+    StartEditColor
   else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 48, 98, 12) then
+    ToggleTransp
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 64, 98, 12) then
     DoResize
-  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 66, 98, 12) then
-    DoSave(False)
   else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 82, 98, 12) then
+    DoSave(False)
+  else if Clicked and InBox(MX, MY, BtnX - 2, BtnY + 98, 98, 12) then
     DoQuit;
 end;
 
@@ -1661,6 +2273,13 @@ begin
     '+', '=': AddFrame;
     '-', '_': DeleteFrame;
     'p', 'P', 'o', 'O': TogglePlay;
+    'h', 'H': DoTransform(Pix8TransformFlipX);
+    'v', 'V': DoTransform(Pix8TransformFlipY);
+    'r', 'R': DoTransform(Pix8TransformRot90);
+    ',': DoRoll(-1, 0);
+    '.': DoRoll(1, 0);
+    '<': DoRoll(0, -1);
+    '>': DoRoll(0, 1);
     't', 'T': ToggleTransp;
     'c', 'C': StartEditColor;
     'z', 'Z': DoResize;
