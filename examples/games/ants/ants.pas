@@ -10,14 +10,15 @@ program Ants;
 
 {$I tiles.pas}
 {$I joystick.pas}
-{$I tga.pas}
 {$I pix8.pas}
-{$incbin TilesTga tiles.tga}
-{$incbin LevelTga level.tga}
+{$incbin TilesBin tiles.bin}
+{$incbin LevelsBin levels.bin}
 
 type
   TTileBuf = array[0..63] of Byte;
   TLut16   = array[0..15] of Byte;
+  TByteArr = array[0..4095] of Byte;
+  PByteArr = ^TByteArr;
 
 const
   // Runtime tile slots (32..90 reserved for LoadTileFont)
@@ -187,6 +188,7 @@ var
   gDeathIdx     : Integer;
   gDeathAntTile : Integer;
 
+  gLvPtr     : PByteArr;
   gNumLevels : Integer;
   gCurLevel  : Integer;
   gSugar     : Integer;
@@ -272,20 +274,52 @@ begin
 end;
 
 // ****************************************************************************
-// Asset loading (pre-baked TGA + Pix8Remap)
+// Asset loading (4-bpp RLE packs + Pix8Remap)
 // ****************************************************************************
+
+procedure Unpack4(Src: PByteArr; var Off: Integer; Count: Integer);
+var
+  OutI, H, N: Integer;
+  V: Byte;
+begin
+  OutI := 0;
+  while OutI < Count do
+  begin
+    H := Src^[Off];
+    Off := Off + 1;
+    if (H and $80) <> 0 then
+    begin
+      N := (H and $7F) + 1;
+      V := Src^[Off];
+      Off := Off + 1;
+      FillChar(gMap[OutI], N, V);
+      OutI := OutI + N;
+    end
+    else
+    begin
+      N := H + 1;
+      while N > 0 do
+      begin
+        V := Src^[Off];
+        Off := Off + 1;
+        gMap[OutI] := V shr 4;
+        gMap[OutI + 1] := V and 15;
+        OutI := OutI + 2;
+        N := N - 1;
+      end;
+    end;
+  end;
+end;
 
 procedure ReadLevelMap(Lv: Integer);
 var
-  Y: Integer;
+  Off, I, Y: Integer;
 begin
-  if TgaOpen(LevelTga^) and (Lv < TgaFrames) then
-  begin
-    if Lv > 0 then TgaSkip(Lv);
-    TgaRead(gMap);
-    for Y := VIS_H - 1 downto 0 do
-      Move(gMap[Y * VIS_W], gMap[((Y + 1) shl 5) + 1], VIS_W);
-  end;
+  Off := 1;
+  for I := 0 to Lv do
+    Unpack4(LevelsBin, Off, VIS_W * VIS_H);
+  for Y := VIS_H - 1 downto 0 do
+    Move(gMap[Y * VIS_W], gMap[((Y + 1) shl 5) + 1], VIS_W);
 end;
 
 procedure DefRemap(Slot: Integer; const Src: TTileBuf; const Lut: TLut16);
@@ -335,38 +369,36 @@ begin
     DefineTileGlyph(Base + 8 + I, FullCh, FullCh, Fg, Bg);
 end;
 
-procedure LoadAntsTiles;
+procedure LoadTiles;
 const
   DirCh: String[4] = '^>v<';
 var
-  Pal: array[0..47] of Byte;
   Buf, Tmp: TTileBuf;
-  NCols, I, D, S: Integer;
+  Off, I, D, S: Integer;
   DC: Char;
 begin
-  if (not TgaOpen(TilesTga^)) or (TgaFrames < 40) then Exit;
-  NCols := TgaPal(Pal);
-  if NCols > 16 then NCols := 16;
-  SetTilePalette(Pal, NCols);
+  SetTilePalette(TilesBin^, 16);
+  Off := 48;
 
   // Block 1 (0..19): 20 hires ant frames -> slots 1..20
   for I := T_HIRES_START to T_HIRES_END do
   begin
-    TgaRead(Buf);
-    DefineTile(I, Buf, TileFlagHiRes);
+    Unpack4(TilesBin, Off, 64);
+    DefineTile(I, gMap, TileFlagHiRes);
   end;
 
   // Block 2 (20..30): 11 lores map frames -> slots 96..106
   for I := T_LORES_START to T_LORES_END do
   begin
-    TgaRead(Buf);
-    DefineTile(I, Buf, 0);
+    Unpack4(TilesBin, Off, 64);
+    DefineTile(I, gMap, 0);
   end;
 
   // Block 3 (31..39): 9 base liquid/speckle frames -> Water, Lava, Acid + Dirt, Obsidian, Gas
   for I := 0 to 8 do
   begin
-    TgaRead(Buf);
+    Unpack4(TilesBin, Off, 64);
+    Move(gMap, Buf, 64);
     DefLiqFrame(T_WATER_BASE, I, Buf);
     Move(Buf, Tmp, 64);
     Pix8Remap(Tmp, 64, LavaLut);
@@ -710,22 +742,22 @@ end;
 // Cellular-automata physics (budgeted linear cursor + touched bitmask)
 // ****************************************************************************
 
-function LiqAmt(M: Integer): Integer;
+function LiquidAmount(M: Integer): Integer;
 begin
-  LiqAmt := ((M shr 4) and 3) + 1;
+  LiquidAmount := ((M shr 4) and 3) + 1;
 end;
 
-function MakeLiq(Kind, Amt: Integer; Falling: Boolean): Integer;
+function MakeLiquid(Kind, Amt: Integer; Falling: Boolean): Integer;
 begin
   if Amt <= 0 then
-    MakeLiq := M_EMPTY
+    MakeLiquid := M_EMPTY
   else
   begin
     if Amt > 4 then Amt := 4;
     if Falling then
-      MakeLiq := Kind or ((Amt - 1) shl 4) or LIQ_FALL
+      MakeLiquid := Kind or ((Amt - 1) shl 4) or LIQ_FALL
     else
-      MakeLiq := Kind or ((Amt - 1) shl 4);
+      MakeLiquid := Kind or ((Amt - 1) shl 4);
   end;
 end;
 
@@ -811,13 +843,13 @@ begin
   end;
   if R = R_NEUTRAL then
   begin
-    Diff := LiqAmt(Mover) - LiqAmt(NM);
+    Diff := LiquidAmount(Mover) - LiquidAmount(NM);
     gMap[Idx] := M_EMPTY;
     DrawCell(Idx);
     if Diff > 0 then
-      SetCell(NIdx, MakeLiq(MK, Diff, (Mover and LIQ_FALL) <> 0))
+      SetCell(NIdx, MakeLiquid(MK, Diff, (Mover and LIQ_FALL) <> 0))
     else if Diff < 0 then
-      SetCell(NIdx, MakeLiq(NK, -Diff, False))
+      SetCell(NIdx, MakeLiquid(NK, -Diff, False))
     else
       SetCell(NIdx, M_EMPTY);
     TryReact := True;
@@ -827,7 +859,7 @@ begin
   begin
     if MK = M_ACID then
     begin
-      Amt := LiqAmt(Mover);
+      Amt := LiquidAmount(Mover);
       if (Amt < 2) or ((NextRand and 3) <> 0) then
       begin
         TryReact := False;
@@ -835,11 +867,11 @@ begin
       end;
       gMap[Idx] := M_EMPTY;
       DrawCell(Idx);
-      SetCell(NIdx, MakeLiq(M_ACID, Amt - 2, (Mover and LIQ_FALL) <> 0));
+      SetCell(NIdx, MakeLiquid(M_ACID, Amt - 2, (Mover and LIQ_FALL) <> 0));
     end
     else
     begin
-      Amt := LiqAmt(NM);
+      Amt := LiquidAmount(NM);
       if Amt >= 2 then
       begin
         if (NextRand and 3) <> 0 then
@@ -849,11 +881,11 @@ begin
         end;
         gMap[Idx] := M_EMPTY;
         DrawCell(Idx);
-        SetCell(NIdx, MakeLiq(M_ACID, Amt - 2, False));
+        SetCell(NIdx, MakeLiquid(M_ACID, Amt - 2, False));
       end
       else
       begin
-        SetCell(Idx, MakeLiq(M_ACID, Amt, False));
+        SetCell(Idx, MakeLiquid(M_ACID, Amt, False));
         SetCell(NIdx, Mover);
       end;
     end;
@@ -862,13 +894,13 @@ begin
   end;
   if R = R_ETCH then
   begin
-    Amt := LiqAmt(Mover);
+    Amt := LiquidAmount(Mover);
     if (Amt < 2) or ((NextRand and 3) <> 0) then
     begin
       TryReact := False;
       Exit;
     end;
-    SetCell(Idx, MakeLiq(M_ACID, Amt - 2, False));
+    SetCell(Idx, MakeLiquid(M_ACID, Amt - 2, False));
     SetCell(NIdx, M_BOULDER);
     TryReact := True;
     Exit;
@@ -942,7 +974,7 @@ begin
   NM := gMap[NIdx];
   if (NM and $0F) = Kind then
   begin
-    NAmt := LiqAmt(NM);
+    NAmt := LiquidAmount(NM);
     if NAmt < 4 then
     begin
       Room := 4 - NAmt;
@@ -950,12 +982,12 @@ begin
       begin
         gMap[Idx] := M_EMPTY;
         DrawCell(Idx);
-        SetCell(NIdx, MakeLiq(Kind, NAmt + Amt, (NM and LIQ_FALL) <> 0));
+        SetCell(NIdx, MakeLiquid(Kind, NAmt + Amt, (NM and LIQ_FALL) <> 0));
       end
       else
       begin
-        SetCell(Idx, MakeLiq(Kind, Amt - Room, False));
-        SetCell(NIdx, MakeLiq(Kind, 4, (NM and LIQ_FALL) <> 0));
+        SetCell(Idx, MakeLiquid(Kind, Amt - Room, False));
+        SetCell(NIdx, MakeLiquid(Kind, 4, (NM and LIQ_FALL) <> 0));
       end;
       FallLiquidInto := True;
       Exit;
@@ -963,7 +995,7 @@ begin
     FallLiquidInto := False;
     Exit;
   end;
-  FallLiquidInto := TryReact(Idx, NIdx, MakeLiq(Kind, Amt, True), False);
+  FallLiquidInto := TryReact(Idx, NIdx, MakeLiquid(Kind, Amt, True), False);
 end;
 
 // Returns 0=none, 1=same row, 3=up row (-32)
@@ -1013,7 +1045,7 @@ begin
   Flags := MatFlags[Kind];
   if ((Flags and MF_VISCOUS) <> 0) and ((gSweep and 1) <> 0) then Exit;
 
-  Amt := LiqAmt(M);
+  Amt := LiquidAmount(M);
   WasFall := (M and LIQ_FALL) <> 0;
 
   // 1. Vertical fall / merge / contact reaction (defer boulder contact until flow-around fails)
@@ -1050,7 +1082,7 @@ begin
   begin
     if not WasFall then
     begin
-      gMap[Idx] := Byte(MakeLiq(Kind, Amt, True));
+      gMap[Idx] := Byte(MakeLiquid(Kind, Amt, True));
       DrawCell(Idx);
     end;
     Exit;
@@ -1059,7 +1091,7 @@ begin
   // Just landed: flatten from falling blob to settled pool tile
   if WasFall then
   begin
-    gMap[Idx] := Byte(MakeLiq(Kind, Amt, False));
+    gMap[Idx] := Byte(MakeLiquid(Kind, Amt, False));
     DrawCell(Idx);
   end;
 
@@ -1076,24 +1108,24 @@ begin
     end;
     if (NM = M_EMPTY) or ((NM and $0F) = Kind) then
     begin
-      if NM = M_EMPTY then NAmt := 0 else NAmt := LiqAmt(NM);
+      if NM = M_EMPTY then NAmt := 0 else NAmt := LiquidAmount(NM);
       if Amt >= NAmt + 2 then
       begin
         Give := (Amt - NAmt) shr 1;
-        SetCell(Idx, MakeLiq(Kind, Amt - Give, False));
-        SetCell(NIdx, MakeLiq(Kind, NAmt + Give, False));
+        SetCell(Idx, MakeLiquid(Kind, Amt - Give, False));
+        SetCell(NIdx, MakeLiquid(Kind, NAmt + Give, False));
         StepLiquid := 1;
         Exit;
       end;
       // 1-unit puddle steps orthogonally off a ledge (falls straight down next sweep)
       if (Amt = 1) and (NM = M_EMPTY) and (gMap[NIdx + 32] = M_EMPTY) then
       begin
-        MoveTo(Idx, NIdx, MakeLiq(Kind, 1, False));
+        MoveTo(Idx, NIdx, MakeLiquid(Kind, 1, False));
         StepLiquid := 1;
         Exit;
       end;
     end
-    else if TryReact(Idx, NIdx, MakeLiq(Kind, Amt, False), False) then
+    else if TryReact(Idx, NIdx, MakeLiquid(Kind, Amt, False), False) then
     begin
       StepLiquid := 1;
       Exit;
@@ -1108,7 +1140,7 @@ begin
     begin
       if (Amt >= 2) and ((NextRand and 1) = 0) then
       begin
-        SetCell(Idx, MakeLiq(M_LAVA, Amt - 2, False));
+        SetCell(Idx, MakeLiquid(M_LAVA, Amt - 2, False));
         SetCell(Idx + 32, M_ROCK);
         StepLiquid := 2;
         Exit;
@@ -1116,7 +1148,7 @@ begin
     end
     else if Kind = M_ACID then
     begin
-      if TryReact(Idx, Idx + 32, MakeLiq(Kind, Amt, False), False) then
+      if TryReact(Idx, Idx + 32, MakeLiquid(Kind, Amt, False), False) then
       begin
         StepLiquid := 2;
         Exit;
@@ -1133,10 +1165,10 @@ begin
       if (R and 2) <> 0 then D := 1 else D := -1;
       NIdx := Idx + D;
       NM := gMap[NIdx];
-      if ((NM and $0F) = Kind) and (LiqAmt(NM) = Amt - 1) then
+      if ((NM and $0F) = Kind) and (LiquidAmount(NM) = Amt - 1) then
       begin
-        SetCell(Idx, MakeLiq(Kind, Amt - 1, False));
-        SetCell(NIdx, MakeLiq(Kind, Amt, False));
+        SetCell(Idx, MakeLiquid(Kind, Amt - 1, False));
+        SetCell(NIdx, MakeLiquid(Kind, Amt, False));
         StepLiquid := 1;
         Exit;
       end;
@@ -1416,7 +1448,7 @@ begin
   InitTiles;
   gHasVSync := GetRefreshRate > 0;
   gPrevJoy := 0;
-  LoadAntsTiles;
+  LoadTiles;
   LoadTileFont(32, 32, 59, COL_WHITE);
   SetTileBorder(COL_BG);
 
@@ -1430,10 +1462,9 @@ begin
   gMapOX := gOriginX - 1;
   if gSideHud then gMapOY := gOriginY - 1 else gMapOY := gOriginY;
 
-  if TgaOpen(LevelTga^) and (TgaFrames > 0) then
-    gNumLevels := TgaFrames
-  else
-    gNumLevels := 1;
+  gLvPtr := LevelsBin;
+  gNumLevels := gLvPtr^[0];
+  if gNumLevels < 1 then gNumLevels := 1;
 
   LoadLevel(0);
 

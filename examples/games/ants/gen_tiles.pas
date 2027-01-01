@@ -1,10 +1,16 @@
 // ****************************************************************************
 //
-//  gen_tiles.pas - Offline tile generator for ANTS (PASTA/84)
+//  gen_tiles.pas - Offline asset packer for ANTS (PASTA/84)
 //
-//  Reads hand-drawn 12-frame art.tga (editable in tela) and writes
-//  tiles.tga (40 RLE-compressed 8x8 frames in 3 blocks: 20 hires ants,
-//  11 lores map tiles, 9 base liquid/speckle frames).
+//  Reads hand-drawn tela TGAs (art.tga, level.tga) and writes compact 4-bpp
+//  RLE binary packs for {$incbin}:
+//    tiles.bin  : 48-byte RGB palette + 40 packed 8x8 frames (20 hires ants,
+//                 11 lores map tiles, 9 base liquid/speckle frames)
+//    levels.bin : 1-byte level count + N packed 30x22 level frames
+//
+//  4-bpp RLE packet format (stream of nibbles 0..15):
+//    H >= $80 : repeat next byte (0..15) (H and $7F) + 1 times
+//    H <  $80 : next (H + 1) bytes each carry 2 nibbles (hi shl 4 or lo)
 //
 //  Usage: gen_tiles [dir]   (defaults to current directory)
 //
@@ -33,65 +39,69 @@ const
   );
 
 var
-  SrcBuf : array[0..4095] of Byte;
+  SrcBuf : array[0..8191] of Byte;
   Pal    : array[0..47] of Byte;
   Art    : array[0..11] of TTileBuf;
   OutPx  : array[0..39] of TTileBuf;
-  RleBuf : array[0..3583] of Byte;
-  RleLen : Integer;
+  LvBuf  : array[0..767] of Byte;
+  PackBuf: array[0..4095] of Byte;
+  PackLen: Integer;
   Prefix : String;
 
-procedure PutRleByte(B: Byte);
+procedure PutPackByte(B: Byte);
 begin
-  RleBuf[RleLen] := B;
-  RleLen := RleLen + 1;
+  PackBuf[PackLen] := B;
+  PackLen := PackLen + 1;
 end;
 
-procedure EncodeRle;
+procedure Pack4Rle(Len: Integer);
 var
-  F, Y, X, Run, RawSt, RawCnt: Integer;
-  RowOff: Integer;
-  B: Byte;
+  I, Run, Start, Pairs, P, R: Integer;
+  V: Byte;
 begin
-  RleLen := 0;
-  for F := 0 to OUT_FRAMES - 1 do
-    for Y := 0 to 7 do
+  I := 0;
+  while I < Len do
+  begin
+    V := LvBuf[I] and 15;
+    Run := 1;
+    while (I + Run < Len) and ((LvBuf[I + Run] and 15) = V) and (Run < 128) do
+      Run := Run + 1;
+    if Run >= 4 then
     begin
-      RowOff := Y shl 3;
-      X := 0;
-      while X < 8 do
+      PutPackByte(Byte($80 or (Run - 1)));
+      PutPackByte(V);
+      I := I + Run;
+    end
+    else
+    begin
+      Start := I;
+      Pairs := 0;
+      while (I + 1 < Len) and (Pairs < 128) do
       begin
-        B := OutPx[F][RowOff + X];
-        Run := 1;
-        while (X + Run < 8) and (OutPx[F][RowOff + X + Run] = B) do
-          Run := Run + 1;
-        if Run >= 2 then
-        begin
-          PutRleByte(Byte($80 or (Run - 1)));
-          PutRleByte(B);
-          X := X + Run;
-        end
-        else
-        begin
-          RawSt := X;
-          RawCnt := 0;
-          while X < 8 do
-          begin
-            if (X + 1 < 8) and (OutPx[F][RowOff + X + 1] = OutPx[F][RowOff + X]) then
-              Break;
-            X := X + 1;
-            RawCnt := RawCnt + 1;
-          end;
-          PutRleByte(Byte(RawCnt - 1));
-          while RawCnt > 0 do
-          begin
-            PutRleByte(OutPx[F][RowOff + RawSt]);
-            RawSt := RawSt + 1;
-            RawCnt := RawCnt - 1;
-          end;
-        end;
+        V := LvBuf[I] and 15;
+        R := 1;
+        while (I + R < Len) and ((LvBuf[I + R] and 15) = V) and (R < 6) do
+          R := R + 1;
+        if (R >= 6) or ((R >= 4) and (I + R = Len)) then
+          Break;
+        I := I + 2;
+        Pairs := Pairs + 1;
+      end;
+      if Pairs > 0 then
+      begin
+        PutPackByte(Byte(Pairs - 1));
+        for P := 0 to Pairs - 1 do
+          PutPackByte(Byte(((LvBuf[Start + (P shl 1)] and 15) shl 4) or
+                           (LvBuf[Start + (P shl 1) + 1] and 15)));
+      end
+      else
+      begin
+        PutPackByte($80);
+        PutPackByte(LvBuf[I] and 15);
+        I := I + 1;
       end;
     end;
+  end;
 end;
 
 procedure BuildLiquidFrames(BaseOut: Integer; const Src: TTileBuf);
@@ -187,86 +197,41 @@ begin
   end;
 end;
 
-procedure WriteTilesTga(const Path: String);
+procedure LoadFileOrDie(const Path: String);
 var
   F: File;
-  Hdr: array[0..71] of Byte;
-  TotalH, TotalPx, Actual, I: Integer;
-  UseRle: Boolean;
+  NRead: Integer;
 begin
-  TotalH := OUT_FRAMES * 8;
-  TotalPx := OUT_FRAMES * 64;
-  EncodeRle;
-  UseRle := RleLen < TotalPx;
-
-  FillChar(Hdr, SizeOf(Hdr), 0);
-  Hdr[0] := 6;
-  Hdr[1] := 1;
-  if UseRle then Hdr[2] := 9 else Hdr[2] := 1;
-  Hdr[5] := 16;
-  Hdr[7] := 24;
-  Hdr[12] := 8;
-  Hdr[14] := Byte(TotalH and 255);
-  Hdr[15] := Byte(TotalH shr 8);
-  Hdr[16] := 8;
-  Hdr[17] := $20;
-
-  // TELA multi-frame ID tag
-  Hdr[18] := Ord('T');
-  Hdr[19] := Ord('E');
-  Hdr[20] := Ord('L');
-  Hdr[21] := Ord('A');
-  Hdr[22] := Byte(OUT_FRAMES and 255);
-  Hdr[23] := Byte(OUT_FRAMES shr 8);
-
-  // 16-entry 24-bit BGR colormap
-  for I := 0 to 15 do
-  begin
-    Hdr[24 + I * 3]     := Pal[I * 3 + 2];
-    Hdr[24 + I * 3 + 1] := Pal[I * 3 + 1];
-    Hdr[24 + I * 3 + 2] := Pal[I * 3];
-  end;
-
-  Assign(F, Path);
-  Rewrite(F, 1);
-  BlockWrite(F, Hdr, 72, Actual);
-  if UseRle then
-    BlockWrite(F, RleBuf, RleLen, Actual)
-  else
-    BlockWrite(F, OutPx, TotalPx, Actual);
-  Close(F);
-
-  if UseRle then
-    WriteLn('Wrote ', Path, ' (', OUT_FRAMES, ' frames, RLE, ', 72 + RleLen, ' bytes)')
-  else
-    WriteLn('Wrote ', Path, ' (', OUT_FRAMES, ' frames, raw, ', 72 + TotalPx, ' bytes)');
-end;
-
-var
-  F: File;
-  NRead, I: Integer;
-begin
-  if ParamCount >= 1 then
-  begin
-    Prefix := ParamStr(1);
-    if (Length(Prefix) > 0) and (Prefix[Length(Prefix)] <> '/') then
-      Prefix := Prefix + '/';
-  end
-  else
-    Prefix := '';
-
   {$I-}
-  Assign(F, Prefix + 'art.tga');
+  Assign(F, Path);
   Reset(F, 1);
   {$I+}
   if IOResult <> 0 then
   begin
-    WriteLn('Error: cannot open ', Prefix, 'art.tga');
+    WriteLn('Error: cannot open ', Path);
     Halt(1);
   end;
   BlockRead(F, SrcBuf, SizeOf(SrcBuf), NRead);
   Close(F);
+end;
 
+procedure WritePackFile(const Path: String; Frames: Integer);
+var
+  F: File;
+  Actual: Integer;
+begin
+  Assign(F, Path);
+  Rewrite(F, 1);
+  BlockWrite(F, PackBuf, PackLen, Actual);
+  Close(F);
+  WriteLn('Wrote ', Path, ' (', Frames, ' frames, ', PackLen, ' bytes)');
+end;
+
+procedure PackTiles;
+var
+  I: Integer;
+begin
+  LoadFileOrDie(Prefix + 'art.tga');
   if (not TgaOpen(SrcBuf)) or (TgaWidth <> 8) or (TgaHeight <> 8) or
      (TgaFrames < SRC_FRAMES) or (TgaColors <> 16) then
   begin
@@ -292,5 +257,53 @@ begin
   // Block 3 (31..39): 9 base liquid/speckle frames
   BuildLiquidFrames(31, Art[11]);
 
-  WriteTilesTga(Prefix + 'tiles.tga');
+  PackLen := 0;
+  for I := 0 to 47 do
+    PutPackByte(Pal[I]);
+  for I := 0 to OUT_FRAMES - 1 do
+  begin
+    Move(OutPx[I], LvBuf, 64);
+    Pack4Rle(64);
+  end;
+
+  WritePackFile(Prefix + 'tiles.bin', OUT_FRAMES);
+end;
+
+procedure PackLevels;
+var
+  I, NF, FramePx: Integer;
+begin
+  LoadFileOrDie(Prefix + 'level.tga');
+  if (not TgaOpen(SrcBuf)) or (TgaWidth <> 30) or (TgaHeight <> 22) or
+     (TgaFrames < 1) or (TgaColors > 16) then
+  begin
+    WriteLn('Error: invalid level.tga (need 30x22, <=16 colors)');
+    Halt(1);
+  end;
+
+  NF := TgaFrames;
+  FramePx := TgaWidth * TgaHeight;
+  PackLen := 0;
+  PutPackByte(Byte(NF));
+  for I := 0 to NF - 1 do
+  begin
+    TgaRead(LvBuf);
+    Pack4Rle(FramePx);
+  end;
+
+  WritePackFile(Prefix + 'levels.bin', NF);
+end;
+
+begin
+  if ParamCount >= 1 then
+  begin
+    Prefix := ParamStr(1);
+    if (Length(Prefix) > 0) and (Prefix[Length(Prefix)] <> '/') then
+      Prefix := Prefix + '/';
+  end
+  else
+    Prefix := '';
+
+  PackTiles;
+  PackLevels;
 end.
