@@ -10,11 +10,14 @@ program Ants;
 
 {$I tiles.pas}
 {$I joystick.pas}
-{$L ants_art.ir4}
+{$I tga.pas}
+{$I pix8.pas}
+{$incbin TilesTga tiles.tga}
+{$incbin LevelTga level.tga}
 
-procedure LoadAntsTiles; external 'ants_load_tiles';
-procedure ReadLevelMap(Lv: Integer; var Dst); external 'ants_read_level';
-function MatTile(Mat: Integer): Integer; external 'ants_mat_tile';
+type
+  TTileBuf = array[0..63] of Byte;
+  TMask8   = array[0..7] of Byte;
 
 const
   MAP_W       = 32;
@@ -22,7 +25,6 @@ const
   VIS_W       = 30;
   VIS_H       = 20;
   MAP_MAX_IDX = 703;
-  NUM_LEVELS  = 1;
   MAX_LEVEL   = 0;
 
   LevelNeedSugar: array[0..MAX_LEVEL] of Byte = (4);
@@ -45,7 +47,6 @@ const
   T_EMPTY         = 0;
   T_DIRT          = 1;
   T_ROCK          = 2;
-  T_WALL          = 3;
   T_BOULDER       = 4;
   T_SUGAR         = 5;
   T_GAS           = 10;
@@ -82,7 +83,6 @@ const
   M_ANT        = $10;  // level-load spawn marker only (cleared to M_EMPTY in LoadLevel)
 
   // Static solid ($40..$5F)
-  M_WALL       = $40;
   M_OBSIDIAN   = $48;  // indestructible (also used for the invisible perimeter)
   M_EXIT       = $50;
   M_ROCK       = $58;
@@ -105,7 +105,7 @@ const
   M_BLAST2     = $B9;
   M_BLAST3     = $BA;
 
-  // Material kinds (0..5 = active movers, 6..12 = static/blast targets)
+  // Material kinds (0..5 = active movers, 6..11 = static/blast targets)
   K_GAS      = 0;
   K_BOULDER  = 1;
   K_SUGAR    = 2;
@@ -114,19 +114,70 @@ const
   K_ACID     = 5;
   K_EMPTY    = 6;
   K_DIRT     = 7;
-  K_WALL     = 8;
-  K_EXIT     = 9;
-  K_ROCK     = 10;
-  K_BLAST    = 11;
-  K_OBSIDIAN = 12;
+  K_EXIT     = 8;
+  K_ROCK     = 9;
+  K_BLAST    = 10;
+  K_OBSIDIAN = 11;
 
   // Map (M shr 3) -> material kind
   KindTbl: array[0..31] of Byte = (
     K_EMPTY, K_DIRT, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
-    K_WALL, K_OBSIDIAN, K_EXIT, K_ROCK, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
+    K_EMPTY, K_OBSIDIAN, K_EXIT, K_ROCK, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY,
     K_EMPTY, K_BOULDER, K_SUGAR, K_WATER, K_LAVA, K_ACID, K_GAS, K_BLAST,
     K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY, K_EMPTY
   );
+
+  // Map (M shr 3) -> base tile ID (liquids map directly in MatTile)
+  MatTileTbl: array[0..31] of Byte = (
+    T_EMPTY, T_DIRT_VAR, 0, 0, 0, 0, 0, 0,
+    0, T_OBSIDIAN_VAR, T_EXIT_CLOSED, T_ROCK_VAR, 0, 0, 0, 0,
+    0, T_BOULDER, T_SUGAR, 0, 0, 0, T_GAS_VAR, T_BLAST,
+    0, 0, 0, 0, 0, 0, 0, 0
+  );
+
+  // level.tga CGA/EGA palette index (0..15) -> material ID
+  PalToMat: array[0..15] of Byte = (
+    M_EMPTY, M_LAVA, M_ACID, M_DIRT, M_WATER, M_GAS, M_BOULDER, M_ROCK,
+    M_OBSIDIAN, M_EMPTY, M_EXIT, M_ANT, M_EMPTY, M_EMPTY, M_EMPTY, M_SUGAR
+  );
+
+  // Acid texture recolor LUT (replaces water blue 8 with green 7)
+  AcidLut: array[0..15] of Byte = (
+    0, 1, 2, 3, 4, 5, 6, 7, 7, 9, 10, 11, 12, 13, 14, 15
+  );
+
+  // Text-terminal glyph fallbacks for tiles.tga frames 0..15 (c0, c1, fg, bg)
+  BaseGlyphs: array[0..63] of Byte = (
+    32,  32,  0, 0,   // 0: T_EMPTY
+    58,  58,  2, 0,   // 1: T_DIRT
+    35,  35,  3, 1,   // 2: T_ROCK
+    37,  37,  1, 2,   // 3: unused
+    40,  41,  3, 1,   // 4: T_BOULDER
+    42,  42,  3, 0,   // 5: T_SUGAR
+    126, 126, 5, 8,   // 6: T_WATER
+    95,  95,  5, 0,   // 7: unused
+    94,  94,  9, 4,   // 8: T_LAVA
+    95,  95,  4, 0,   // 9: unused
+    46,  44,  6, 0,   // 10: T_GAS
+    124, 124, 2, 1,   // 11: T_EXIT_CLOSED
+    79,  79,  0, 9,   // 12: T_EXIT_OPEN
+    42,  42,  9, 4,   // 13: T_BLAST
+    64,  64,  0, 9,   // 14: T_ANT_ACT
+    111, 111, 3, 4    // 15: T_ANT_IDLE
+  );
+
+  // 4 x 8 MSB-first masks for falling liquid blobs (droplet -> stream)
+  BlobMasks: array[0..31] of Byte = (
+    $00, $00, $18, $3C, $3C, $18, $00, $00,
+    $00, $18, $3C, $7E, $7E, $3C, $18, $00,
+    $18, $3C, $7E, $7E, $7E, $7E, $3C, $18,
+    $3C, $7E, $7E, $7E, $7E, $7E, $7E, $3C
+  );
+
+  // Top-down 3-segment ant (facing UP): body mask + 2 stride detail masks
+  AntBody: TMask8 = ($00, $18, $18, $00, $00, $3C, $3C, $18);
+  AntDet0: TMask8 = ($24, $42, $24, $18, $7E, $00, $42, $81);
+  AntDet1: TMask8 = ($42, $24, $42, $7E, $18, $42, $00, $00);
 
   // Directed contact outcomes in React[MoverKind * 16 + TargetKind]; >= $40 is direct target mat
   R_BLOCK   = 0;
@@ -136,7 +187,7 @@ const
   R_CORRODE = 4;  // acid dissolves boulder (cost 2, randomized)
   R_ETCH    = 5;  // acid loosens rock -> boulder (cost 2, randomized)
 
-  // Columns: GAS, BOULD, SUGAR, WATER, LAVA, ACID, EMPTY, DIRT, WALL, EXIT, ROCK, BLAST, OBSID, _, _, _
+  // Columns: GAS, BOULD, SUGAR, WATER, LAVA, ACID, EMPTY, DIRT, EXIT, ROCK, BLAST, OBSID, _, _, _, _
   React: array[0..95] of Byte = (
     // K_GAS
     0, 0, 0, R_SWAP, M_BLAST3, M_SUGAR, R_MOVE, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -149,7 +200,7 @@ const
     // K_LAVA
     M_BLAST3, 0, M_BLAST1, M_ROCK, 0, M_BLAST1, R_MOVE, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     // K_ACID
-    M_SUGAR, R_CORRODE, 0, R_NEUTRAL, M_BLAST1, 0, R_MOVE, 0, 0, 0, R_ETCH, 0, 0, 0, 0, 0
+    M_SUGAR, R_CORRODE, 0, R_NEUTRAL, M_BLAST1, 0, R_MOVE, 0, 0, R_ETCH, 0, 0, 0, 0, 0, 0
   );
 
   // Per-liquid behavioral flags (indexed by Kind - K_WATER: 0=Water, 1=Lava, 2=Acid)
@@ -210,6 +261,7 @@ var
   gDeathIdx     : Integer;
   gDeathAntTile : Integer;
 
+  gNumLevels : Integer;
   gCurLevel  : Integer;
   gSugar     : Integer;
   gNeedSugar : Integer;
@@ -228,6 +280,208 @@ var
   gW         : Integer;
   gH         : Integer;
   gRng       : Integer;
+
+// ****************************************************************************
+// Asset loading & procedural tiles (TGA + Pix8)
+// ****************************************************************************
+
+function MatTile(Mat: Integer): Integer;
+var
+  Off: Integer;
+begin
+  if (Mat >= M_WATER_BASE) and (Mat < M_GAS) then
+  begin
+    Off := Mat - M_WATER_BASE;
+    MatTile := T_LIQ_BASE + ((Off and $18) shl 1) + (Off and 7);
+  end
+  else
+    MatTile := MatTileTbl[Mat shr 3];
+end;
+
+procedure ReadLevelMap(Lv: Integer);
+begin
+  if TgaOpen(LevelTga^) then
+  begin
+    if Lv > 0 then TgaSkip(Lv);
+    if TgaNext(gMap) then
+      Pix8Remap(gMap, MAP_MAX_IDX + 1, PalToMat);
+  end;
+end;
+
+procedure GenLiquid(BaseId: Integer; const Src: TTileBuf; Body: Byte;
+                    FullCh: Char; Fg, Bg: Integer);
+const
+  LiqSCh: String[3] = '_-=';
+  LiqFCh: String[8] = '. o :|||';
+var
+  Tmp: TTileBuf;
+  Lvl, Rows, Pad, Y, X, O, Sh, DX: Integer;
+  MB, C: Byte;
+  SC: Char;
+begin
+  for Lvl := 0 to 3 do
+  begin
+    // Settled depth: (Lvl+1)*2 rows copied from top of Src to bottom of tile
+    Rows := (Lvl + 1) shl 1;
+    Pad := 8 - Rows;
+    FillChar(Tmp, Pad shl 3, 0);
+    Move(Src[0], Tmp[Pad shl 3], Rows shl 3);
+    DefineTile(BaseId + Lvl, Tmp, 0);
+    if Lvl = 3 then
+      DefineTileGlyph(BaseId + 3, FullCh, FullCh, Fg, Bg)
+    else
+    begin
+      SC := LiqSCh[Lvl + 1];
+      DefineTileGlyph(BaseId + Lvl, SC, SC, Fg, 0);
+    end;
+
+    // Falling blob: mask Src by BlobMasks[Lvl], filling masked-in 0s with Body
+    for Y := 0 to 7 do
+    begin
+      MB := BlobMasks[(Lvl shl 3) + Y];
+      for X := 0 to 7 do
+      begin
+        O := (Y shl 3) + X;
+        if (MB and $80) <> 0 then
+        begin
+          C := Src[O];
+          if C = 0 then C := Body;
+          Tmp[O] := C;
+        end
+        else
+          Tmp[O] := 0;
+        MB := MB shl 1;
+      end;
+    end;
+    DefineTile(BaseId + 4 + Lvl, Tmp, 0);
+    DefineTileGlyph(BaseId + 4 + Lvl, LiqFCh[(Lvl shl 1) + 1], LiqFCh[(Lvl shl 1) + 2], Fg, 0);
+
+    // Shimmer variant Lvl (0..3) at +8..+11: counter-roll even/odd rows by 2*Lvl px
+    Move(Src, Tmp, 64);
+    if Lvl > 0 then
+    begin
+      Sh := Lvl shl 1;
+      for Y := 0 to 7 do
+      begin
+        if (Y and 1) = 0 then DX := -Sh else DX := Sh;
+        Pix8Roll(Tmp[Y shl 3], 8, 1, DX, 0);
+      end;
+    end;
+    DefineTile(BaseId + 8 + Lvl, Tmp, 0);
+    DefineTileGlyph(BaseId + 8 + Lvl, FullCh, FullCh, Fg, Bg);
+  end;
+end;
+
+procedure RenderUpAnt(const Det: TMask8; CBody, CDet: Byte; var Dst: TTileBuf);
+var
+  Y, X: Integer;
+  BM, DM, C: Byte;
+begin
+  for Y := 0 to 7 do
+  begin
+    BM := AntBody[Y];
+    DM := Det[Y];
+    for X := 0 to 7 do
+    begin
+      if (BM and $80) <> 0 then C := CBody
+      else if (DM and $80) <> 0 then C := CDet
+      else C := 0;
+      Dst[(Y shl 3) + X] := C;
+      BM := BM shl 1;
+      DM := DM shl 1;
+    end;
+  end;
+end;
+
+procedure DefRotAnt(Slot: Integer; const Src: TTileBuf; Dir: Integer;
+                    Ch: Char; Fg, Bg: Integer);
+var
+  Rot: TTileBuf;
+begin
+  Move(Src, Rot, 64);
+  if Dir > 0 then
+    Pix8Transform(Rot, 8, 8, Dir);
+  DefineTile(Slot, Rot, TileFlagHiRes);
+  DefineTileGlyph(Slot, Ch, Ch, Fg, Bg);
+end;
+
+procedure GenAnts;
+const
+  DirCh: String[4] = '^>v<';
+var
+  Up0, Up1, UpTr, UpLd, UpId: TTileBuf;
+  D: Integer;
+  DC: Char;
+begin
+  RenderUpAnt(AntDet0, 9, 2, Up0);
+  RenderUpAnt(AntDet1, 9, 2, Up1);
+  RenderUpAnt(AntDet0, 4, 2, UpId);
+
+  // Half-step UP split from stride B: trailing = rows 0..3 <- Up1[4..7], leading = rows 4..7 <- Up1[0..3]
+  FillChar(UpTr, 64, 0);
+  Move(Up1[32], UpTr[0], 32);
+  FillChar(UpLd, 64, 0);
+  Move(Up1[0], UpLd[32], 32);
+
+  for D := 0 to 3 do
+  begin
+    DC := DirCh[D + 1];
+    DefRotAnt(T_ANT_ACT_BASE + (D shl 1), Up0, D, DC, 0, 9);
+    DefRotAnt(T_ANT_ACT_BASE + (D shl 1) + 1, Up1, D, DC, 0, 9);
+    DefRotAnt(T_ANT_STEP_BASE + (D shl 1), UpTr, D, '.', 9, 0);
+    DefRotAnt(T_ANT_STEP_BASE + (D shl 1) + 1, UpLd, D, DC, 0, 9);
+    DefRotAnt(T_ANT_IDLE_BASE + D, UpId, D, DC, 3, 4);
+  end;
+
+  // Also update legacy HUD slot 14 with facing-UP active ant
+  DefineTile(T_ANT_ACT, Up0, TileFlagHiRes);
+  DefineTileGlyph(T_ANT_ACT, '^', '^', 0, 9);
+end;
+
+procedure LoadAntsTiles;
+var
+  Pal: array[0..47] of Byte;
+  Buf, WaterTex, LavaTex, AcidTex: TTileBuf;
+  NCols, NFrames, I, O: Integer;
+begin
+  if not TgaOpen(TilesTga^) then Exit;
+  NCols := TgaPal(Pal);
+  if NCols > 16 then NCols := 16;
+  SetTilePalette(Pal, NCols);
+
+  NFrames := TgaFrames;
+  for I := 0 to NFrames - 1 do
+  begin
+    if TgaNext(Buf) then
+    begin
+      DefineTile(I, Buf, 0);
+      if I = 6 then Move(Buf, WaterTex, 64);
+      if I = 8 then Move(Buf, LavaTex, 64);
+    end;
+  end;
+
+  for I := 0 to 15 do
+  begin
+    O := I shl 2;
+    DefineTileGlyph(I, Chr(BaseGlyphs[O]), Chr(BaseGlyphs[O + 1]),
+                    BaseGlyphs[O + 2], BaseGlyphs[O + 3]);
+  end;
+  for I := 0 to 3 do
+  begin
+    DefineTileGlyph(T_DIRT_VAR + I, ':', ':', 2, 0);
+    DefineTileGlyph(T_ROCK_VAR + I, '#', '#', 3, 1);
+    DefineTileGlyph(T_GAS_VAR + I, '.', ',', 6, 0);
+    DefineTileGlyph(T_OBSIDIAN_VAR + I, '#', '#', 1, 0);
+  end;
+
+  GenLiquid(96, WaterTex, 8, '~', 5, 8);
+  Move(WaterTex, AcidTex, 64);
+  Pix8Remap(AcidTex, 64, AcidLut);
+  GenLiquid(128, AcidTex, 7, '~', 3, 7);
+  GenLiquid(112, LavaTex, 12, '^', 9, 4);
+
+  GenAnts;
+end;
 
 // ****************************************************************************
 // Rendering & HUD
@@ -469,8 +723,16 @@ var
   Idx, X, Y, A, M: Integer;
 begin
   gCurLevel := Lv;
-  gNeedSugar := LevelNeedSugar[Lv];
-  gNeedAnts := LevelNeedAnts[Lv];
+  if Lv <= MAX_LEVEL then
+  begin
+    gNeedSugar := LevelNeedSugar[Lv];
+    gNeedAnts := LevelNeedAnts[Lv];
+  end
+  else
+  begin
+    gNeedSugar := 4;
+    gNeedAnts := 1;
+  end;
   gSugar := 0;
   gSavedAnts := 0;
   gExitIdx := -1;
@@ -494,7 +756,7 @@ begin
     gAntDir[A] := DIR_RIGHT;
   end;
 
-  ReadLevelMap(Lv, gMap);
+  ReadLevelMap(Lv);
   for X := 0 to 31 do
   begin
     gMap[X] := M_OBSIDIAN;
@@ -715,7 +977,7 @@ begin
     else if K = 2 then NIdx := Idx - 1
     else NIdx := Idx + 1;
     M := gMap[NIdx];
-    if (M <> M_ROCK) and (M <> M_OBSIDIAN) and (M < ChildMat) then
+    if (M <> M_OBSIDIAN) and (M < ChildMat) then
       SetCell(NIdx, ChildMat);
   end;
 end;
@@ -1196,6 +1458,11 @@ begin
   gMapOX := gOriginX - 1;
   if gSideHud then gMapOY := gOriginY - 1 else gMapOY := gOriginY;
 
+  if TgaOpen(LevelTga^) and (TgaFrames > 0) then
+    gNumLevels := TgaFrames
+  else
+    gNumLevels := 1;
+
   LoadLevel(0);
 
   while True do
@@ -1231,20 +1498,20 @@ begin
     if gState = ST_WON then
     begin
       if (gAct = ACT_SWITCH) or (gAct = ACT_NEXT) then
-        LoadLevel((gCurLevel + 1) mod NUM_LEVELS)
+        LoadLevel((gCurLevel + 1) mod gNumLevels)
       else if gAct = ACT_RETRY then
         LoadLevel(gCurLevel)
       else if gAct = ACT_PREV then
-        LoadLevel((gCurLevel + NUM_LEVELS - 1) mod NUM_LEVELS);
+        LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
     end
     else if gState = ST_LOST then
     begin
       if (gAct = ACT_RETRY) or (gAct = ACT_SWITCH) then
         LoadLevel(gCurLevel)
       else if gAct = ACT_NEXT then
-        LoadLevel((gCurLevel + 1) mod NUM_LEVELS)
+        LoadLevel((gCurLevel + 1) mod gNumLevels)
       else if gAct = ACT_PREV then
-        LoadLevel((gCurLevel + NUM_LEVELS - 1) mod NUM_LEVELS);
+        LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
     end
     else
       case gAct of
@@ -1259,8 +1526,8 @@ begin
             DrawHud;
           end;
         ACT_RETRY:  LoadLevel(gCurLevel);
-        ACT_NEXT:   LoadLevel((gCurLevel + 1) mod NUM_LEVELS);
-        ACT_PREV:   LoadLevel((gCurLevel + NUM_LEVELS - 1) mod NUM_LEVELS);
+        ACT_NEXT:   LoadLevel((gCurLevel + 1) mod gNumLevels);
+        ACT_PREV:   LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
       end;
 
     SimBudget(SIM_BUDGET);
