@@ -3,7 +3,7 @@
 //  ANTS - Subterranean tile puzzle MVP for PASTA/84 (IR4th)
 //
 //  Boulder Dash digging + falling-sand reactions (water, lava, acid, gas,
-//  boulders) + switchable ant squad on a 32x22 logical / 30x20 visible grid.
+//  boulders) + switchable ant squad on a 32x24 logical / 30x22 visible grid.
 //
 // ****************************************************************************
 program Ants;
@@ -21,10 +21,13 @@ type
 
 const
   MAP_W       = 32;
-  MAP_H       = 22;
+  MAP_H       = 24;
   VIS_W       = 30;
-  VIS_H       = 20;
-  MAP_MAX_IDX = 703;
+  VIS_H       = 22;
+  VIS_CELLS   = 660;
+  MAP_MAX_IDX = 767;
+  SCAN_LAST   = 734;
+  BOT_ROW_OFF = 736;
   MAX_LEVEL   = 0;
 
   LevelNeedSugar: array[0..MAX_LEVEL] of Byte = (4);
@@ -244,7 +247,7 @@ var
   gPrevJoy   : Integer;
 
   gMap       : array[0..MAP_MAX_IDX] of Byte;
-  gDirty     : array[0..43] of Integer;
+  gDirty     : array[0..47] of Integer;
 
   gAntCount  : Integer;
   gActiveAnt : Integer;
@@ -299,12 +302,18 @@ begin
 end;
 
 procedure ReadLevelMap(Lv: Integer);
+var
+  Y: Integer;
 begin
   if TgaOpen(LevelTga^) then
   begin
     if Lv > 0 then TgaSkip(Lv);
     if TgaNext(gMap) then
-      Pix8Remap(gMap, MAP_MAX_IDX + 1, PalToMat);
+    begin
+      Pix8Remap(gMap, VIS_CELLS, PalToMat);
+      for Y := VIS_H - 1 downto 0 do
+        Move(gMap[Y * VIS_W], gMap[((Y + 1) shl 5) + 1], VIS_W);
+    end;
   end;
 end;
 
@@ -314,50 +323,54 @@ const
   LiqSCh: String[3] = '_-=';
   LiqFCh: String[8] = '. o :|||';
 var
-  Tmp: TTileBuf;
+  Full, Tmp: TTileBuf;
   Lvl, Rows, Pad, Y, X, O, Sh, DX: Integer;
   MB, C: Byte;
   SC: Char;
 begin
+  // Solid full-tile texture (fills row-0 black cutouts with Body so deep pools tile seamlessly)
+  for O := 0 to 63 do
+  begin
+    C := Src[O];
+    if C = 0 then C := Body;
+    Full[O] := C;
+  end;
+
   for Lvl := 0 to 3 do
   begin
-    // Settled depth: (Lvl+1)*2 rows copied from top of Src to bottom of tile
-    Rows := (Lvl + 1) shl 1;
-    Pad := 8 - Rows;
-    FillChar(Tmp, Pad shl 3, 0);
-    Move(Src[0], Tmp[Pad shl 3], Rows shl 3);
-    DefineTile(BaseId + Lvl, Tmp, 0);
+    // Settled depth: (Lvl+1)*2 rows (partial depths keep wavy Src top; full uses solid Full)
     if Lvl = 3 then
-      DefineTileGlyph(BaseId + 3, FullCh, FullCh, Fg, Bg)
+    begin
+      DefineTile(BaseId + 3, Full, 0);
+      DefineTileGlyph(BaseId + 3, FullCh, FullCh, Fg, Bg);
+    end
     else
     begin
+      Rows := (Lvl + 1) shl 1;
+      Pad := 8 - Rows;
+      FillChar(Tmp, Pad shl 3, 0);
+      Move(Src[0], Tmp[Pad shl 3], Rows shl 3);
+      DefineTile(BaseId + Lvl, Tmp, 0);
       SC := LiqSCh[Lvl + 1];
       DefineTileGlyph(BaseId + Lvl, SC, SC, Fg, 0);
     end;
 
-    // Falling blob: mask Src by BlobMasks[Lvl], filling masked-in 0s with Body
+    // Falling blob: mask solid Full by BlobMasks[Lvl]
     for Y := 0 to 7 do
     begin
       MB := BlobMasks[(Lvl shl 3) + Y];
       for X := 0 to 7 do
       begin
         O := (Y shl 3) + X;
-        if (MB and $80) <> 0 then
-        begin
-          C := Src[O];
-          if C = 0 then C := Body;
-          Tmp[O] := C;
-        end
-        else
-          Tmp[O] := 0;
+        if (MB and $80) <> 0 then Tmp[O] := Full[O] else Tmp[O] := 0;
         MB := MB shl 1;
       end;
     end;
     DefineTile(BaseId + 4 + Lvl, Tmp, 0);
     DefineTileGlyph(BaseId + 4 + Lvl, LiqFCh[(Lvl shl 1) + 1], LiqFCh[(Lvl shl 1) + 2], Fg, 0);
 
-    // Shimmer variant Lvl (0..3) at +8..+11: counter-roll even/odd rows by 2*Lvl px
-    Move(Src, Tmp, 64);
+    // Shimmer variant Lvl (0..3) at +8..+11: counter-roll even/odd rows of Full by 2*Lvl px
+    Move(Full, Tmp, 64);
     if Lvl > 0 then
     begin
       Sh := Lvl shl 1;
@@ -760,14 +773,14 @@ begin
   for X := 0 to 31 do
   begin
     gMap[X] := M_OBSIDIAN;
-    gMap[672 + X] := M_OBSIDIAN;
+    gMap[BOT_ROW_OFF + X] := M_OBSIDIAN;
   end;
-  for Y := 1 to 20 do
+  for Y := 1 to VIS_H do
   begin
     gMap[Y shl 5] := M_OBSIDIAN;
     gMap[(Y shl 5) + 31] := M_OBSIDIAN;
   end;
-  for Idx := 33 to 670 do
+  for Idx := 33 to SCAN_LAST do
   begin
     M := gMap[Idx];
     if M = M_EXIT then
@@ -1084,7 +1097,7 @@ end;
 function StepLiquid(Idx, M, DirPref: Integer): Integer;
 var
   Base, LiqIdx, Flags, Amt, K, D, NIdx, NM, NAmt, Give, R: Integer;
-  WasFall: Boolean;
+  WasFall, OnBoulder: Boolean;
 begin
   StepLiquid := 0;
   Base := M and $F8;
@@ -1095,12 +1108,32 @@ begin
   Amt := LiqAmt(M);
   WasFall := (M and LIQ_FALL) <> 0;
 
-  // 1. Vertical fall / merge / contact reaction
+  // 1. Vertical fall / merge / contact reaction (defer boulder contact until flow-around fails)
   NIdx := Idx + 32;
-  if FallLiquidInto(Idx, NIdx, Base, Amt) then
+  OnBoulder := gMap[NIdx] = M_BOULDER;
+  if (not OnBoulder) and FallLiquidInto(Idx, NIdx, Base, Amt) then
   begin
     StepLiquid := 2;
     Exit;
+  end;
+
+  // 1b. Spill diagonally off a boulder's shoulder into open/same-liquid space
+  if OnBoulder then
+  begin
+    D := DirPref;
+    for K := 0 to 1 do
+    begin
+      NIdx := Idx + 32 + D;
+      NM := gMap[NIdx];
+      if ((NM = M_EMPTY) or ((NM and $F8) = Base)) and
+         FallLiquidInto(Idx, NIdx, Base, Amt) then
+      begin
+        StepLiquid := 2;
+        Exit;
+      end;
+      D := -D;
+    end;
+    NIdx := Idx + 32;
   end;
 
   // Stay in waterfall stream while cell directly below is still falling
@@ -1153,6 +1186,29 @@ begin
       Exit;
     end;
     D := -D;
+  end;
+
+  // 2b. Trapped on top of a boulder (couldn't flow around): lava welds -> rock, acid corrodes
+  if OnBoulder then
+  begin
+    if Base = M_LAVA_BASE then
+    begin
+      if (Amt >= 2) and ((NextRand and 1) = 0) then
+      begin
+        SetCell(Idx, MakeLiq(M_LAVA_BASE, Amt - 2, False));
+        SetCell(Idx + 32, M_ROCK);
+        StepLiquid := 2;
+        Exit;
+      end;
+    end
+    else if Base = M_ACID_BASE then
+    begin
+      if TryReact(Idx, Idx + 32, MakeLiq(Base, Amt, False), False) then
+      begin
+        StepLiquid := 2;
+        Exit;
+      end;
+    end;
   end;
 
   // 3. Random 1-step swap for non-viscous liquids so shallow pools diffuse flat
@@ -1282,7 +1338,7 @@ begin
       RowW := RowW + 2;
       MaskLo := 7;
       MaskHi := 0;
-      if Idx > 670 then
+      if Idx > SCAN_LAST then
       begin
         Idx := 33;
         RowW := 2;
