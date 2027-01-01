@@ -128,18 +128,18 @@ def main():
     add_dir(vfs_map, "/lib", os.path.join(root_dir, "lib"))
     add_dir(vfs_map, "/pasta84/rtl", rtl_dir, exts=(".ir4", ".pas", ".inc"))
 
-    # Skip upstream hardware-specific examples under platform/.
-    skip_dirs = {"platform"}
+    # Skip upstream hardware-specific examples under platform/ and WIP projects.
+    skip_dirs = {"platform", "games/ants"}
     project_exts = (".pas", ".inc", ".tga", ".hlp", ".mcs", ".txt", ".md")
     with tempfile.TemporaryDirectory() as tmpdir:
         for root, dirs, files in os.walk(examples_dir):
+            rel_root = os.path.relpath(root, examples_dir).replace("\\", "/")
             dirs[:] = sorted(
                 d for d in dirs
                 if not d.startswith(".") and d != "__pycache__"
-                and not (root == examples_dir and d in skip_dirs)
+                and (d if rel_root == "." else f"{rel_root}/{d}") not in skip_dirs
             )
-            rel_root = os.path.relpath(root, examples_dir)
-            vfs_dir = "/examples" if rel_root == "." else f"/examples/{rel_root}".replace("\\", "/")
+            vfs_dir = "/examples" if rel_root == "." else f"/examples/{rel_root}"
             sub_tmp = tmpdir if rel_root == "." else os.path.join(tmpdir, rel_root)
             os.makedirs(sub_tmp, exist_ok=True)
 

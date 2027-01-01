@@ -481,6 +481,7 @@ procedure Emit(const Tag, Instruction, Comment: String); forward;
 procedure EmitI(const S: String); forward;
 procedure Error(const Message: String); forward;
 procedure SetLibrary(const FileName: String); forward;
+procedure AddIncBin(const Spec: String); forward;
 
 (* -------------------------------------------------------------------------- *)
 (* --- Input ---------------------------------------------------------------- *)
@@ -1925,6 +1926,8 @@ begin
       OpenInput(NativeToPosix(T))
     else if S = '$l' then
       SetLibrary(NativeToPosix(T))
+    else if S = '$incbin' then
+      AddIncBin(T)
     else if S = '$m' then
       begin end
     else
@@ -3039,6 +3042,88 @@ begin
     Exit;
   end;
   Error('Assembly include not supported in IR4 mode: ' + FileName);
+end;
+
+procedure AddIncBin; (* (const Spec: String) *)
+var
+  P, I: Integer;
+  H: Byte;
+  Name, Path, Tag: String;
+  Sym, Cur: PSymbol;
+begin
+  P := 1;
+  while (P <= Length(Spec)) and (Spec[P] <> ' ') and (Spec[P] <> #9) and (Spec[P] <> ',') do
+    Inc(P);
+
+  Name := Copy(Spec, 1, P - 1);
+  Path := TrimStr(Copy(Spec, P, 255));
+  if (Length(Path) > 0) and (Path[1] = ',') then
+    Path := TrimStr(Copy(Path, 2, 255));
+  if (Length(Path) >= 2) and
+     (((Path[1] = '''') and (Path[Length(Path)] = '''')) or
+      ((Path[1] = '"') and (Path[Length(Path)] = '"'))) then
+    Path := Copy(Path, 2, Length(Path) - 2);
+  Path := NativeToPosix(Path);
+
+  if (Length(Name) = 0) or not IsIdentHead(Name[1]) then
+    Error('Invalid $incbin identifier: ' + Name);
+  for I := 2 to Length(Name) do
+    if not IsIdentTail(Name[I]) then
+      Error('Invalid $incbin identifier: ' + Name);
+  if (Length(Path) = 0) or (Pos('"', Path) <> 0) then
+    Error('Invalid $incbin path: ' + Path);
+
+  H := CalcSymHash(Name);
+  Cur := SymBuckets[H];
+  while Cur <> nil do
+  begin
+    if (Cur^.Level = 0) and (LowerStr(Cur^.Name) = LowerStr(Name)) then
+      Error('Duplicate symbol "' + Name + '"');
+    Cur := Cur^.HashNext;
+  end;
+
+  Tag := GetLabel('__incbin_');
+  New(Sym);
+  FillChar(Sym^, SizeOf(TSymbol), 0);
+  Sym^.Kind := scConst;
+  Sym^.Name := Name;
+  Sym^.DataType := dtPointer;
+  Sym^.Tag := Tag;
+  Sym^.Level := 0;
+  Sym^.NameHash := H;
+  Sym^.OwnerScope := LastBuiltIn^.OwnerScope;
+  Sym^.InHash := True;
+
+  Sym^.Prev := LastBuiltIn;
+  Sym^.Next := LastBuiltIn^.Next;
+  if LastBuiltIn^.Next <> nil then
+    LastBuiltIn^.Next^.Prev := Sym
+  else
+    SymbolTable := Sym;
+  LastBuiltIn^.Next := Sym;
+  LastBuiltIn := Sym;
+
+  if SymBuckets[H] = nil then
+    SymBuckets[H] := Sym
+  else
+  begin
+    Cur := SymBuckets[H];
+    while Cur^.HashNext <> nil do
+      Cur := Cur^.HashNext;
+    Cur^.HashNext := Sym;
+  end;
+
+  if Muted = 0 then
+  begin
+    if (not IR4Buffering) and IR4LineOpen then
+    begin
+      WriteLn(Target);
+      IR4LineOpen := False;
+    end;
+    WriteLn(Target, 'data ', Tag);
+    WriteLn(Target, '  incbin "', Path, '" 0:i8');
+    WriteLn(Target, 'end');
+  end;
 end;
 
 procedure EmitI; (* (const S: String) *)
