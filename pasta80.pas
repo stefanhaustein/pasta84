@@ -3593,6 +3593,8 @@ begin
       IR4OutLn('  var _lv' + IntToStr(IR4PromotedSyms[I]^.IrPromoted - 1) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
+  if IR4MaxForDepth > 0 then
+    IR4OutLn('  var _fs :i');
   for Total := 0 to IR4MaxCaseDepth - 1 do
     IR4OutLn('  var _cs' + IntToStr(Total) + ' :i');
   FlushIR4Chunks;
@@ -6512,8 +6514,7 @@ procedure ParseStatement; (* (ContTarget, BreakTarget: TLblStr) *)
 var
   Sym: PSymbol;
   Tag, Tag2, Tag3, Tag4: TLblStr;
-  StartTmp, CntTmp: String[63];
-  OldBase, SavedFrame: TIR4Tuple;
+  CntTmp: String[63];
   Delta: Integer;
   T: PSymbol;
 begin
@@ -6694,14 +6695,10 @@ begin
     NextToken; Expect(toBecomes); NextToken; TypeCheck(Sym^.DataType, ParseExpression, tcAssign);
 
     IR4Frame := IR4BaseFrame;
-    SavedFrame := IR4Frame;
-    OldBase := IR4BaseFrame;
-    StartTmp := AllocIR4TempTuple(0, 1, 0, 0);
     CntTmp := '_for' + IntToStr(IR4ForDepth);
     Inc(IR4ForDepth);
     if IR4ForDepth > IR4MaxForDepth then IR4MaxForDepth := IR4ForDepth;
-    IR4BaseFrame := IR4Frame;
-    EmitI('dup ' + StartTmp + ' !');
+    EmitI('dup -> _fs');
     if IsSimpleLocalScalar(Sym) then
       EmitIR4LocalOp(Sym, lkWrite)
     else
@@ -6715,13 +6712,13 @@ begin
     Tag := GetLabel('forloop');
     Tag3 := GetLabel('forbreak');
     Tag4 := GetLabel('fornext');
-    EmitI(StartTmp + ' @ ' + CntTmp);
+    EmitI('_fs ' + CntTmp);
     if Delta = 1 then EmitI('<=') else EmitI('>=');
     EmitJumpIf(False, Tag3);
     if Delta = 1 then
-      EmitI(CntTmp + ' ' + StartTmp + ' @ - -> ' + CntTmp)
+      EmitI(CntTmp + ' _fs - -> ' + CntTmp)
     else
-      EmitI(StartTmp + ' @ ' + CntTmp + ' - -> ' + CntTmp);
+      EmitI('_fs ' + CntTmp + ' - -> ' + CntTmp);
     Emit(Tag, '', '');
     NextToken;
     ParseStatement(Tag4, Tag3);
@@ -6747,8 +6744,6 @@ begin
     EmitJump(Tag);
     Emit(Tag3, '', '');
     Dec(IR4ForDepth);
-    IR4BaseFrame := OldBase;
-    IR4Frame := SavedFrame;
   end
   else if Scanner.Token = toCase then
   begin
