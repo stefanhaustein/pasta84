@@ -1,6 +1,6 @@
 program Wire3D;
 
-{$A+,U-}
+{$A+,B-,U-}
 {$i graph.pas}
 {$i sysutils.pas}
 

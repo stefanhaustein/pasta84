@@ -1,5 +1,6 @@
 program Empire;
 
+{$B-}
 {$ifndef FPC}
   {$ifndef SYS_IR4}
     {$ifndef SYS_CPM}

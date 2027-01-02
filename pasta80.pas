@@ -451,6 +451,7 @@ var
   IR4LineOpen: Boolean;
   IR4Buffering: Boolean;
   IR4DeferredA2I: Boolean;
+  IR4NextHot: Boolean;
   IR4Head: PIR4Chunk;
   IR4Tail: PIR4Chunk;
   IR4FnSig: String;
@@ -827,7 +828,8 @@ type
                  sfForward,             // Forward-declared procedure/function
                  sfExternal,            // External, to be resolved later
                  sfIrEscaped,           // Promoted local escaped via address-of
-                 sfConst);              // Symbol is a const (read-only) param
+                 sfConst,               // Symbol is a const (read-only) param
+                 sfHot);                // Procedure/function marked {$hot} -> @hot fn
 
   TSymbolFlags = set of TSymbolFlag;
 
@@ -1928,6 +1930,11 @@ begin
       SetLibrary(NativeToPosix(T))
     else if S = '$incbin' then
       AddIncBin(T)
+    else if S = '$hot' then
+    begin
+      if T <> '' then Invalid;
+      IR4NextHot := True;
+    end
     else if S = '$m' then
       begin end
     else
@@ -2440,6 +2447,8 @@ begin
       end;
     until Scanner.Token <> toComment;
   until not ScannerMuted;
+  if IR4NextHot and not (Scanner.Token in [toProcedure, toFunction, toOverlay]) then
+    Error('$hot is only allowed before procedure or function');
 end;
 
 (**
@@ -2712,17 +2721,24 @@ end;
 function ExpandIR4EscapedOp(P: PSymbol; Op: TIR4LocalOp): String;
 var
   RAddr, LoadTok, StoreTok: String;
+  DT: PSymbol;
 begin
   RAddr := '_locals';
   if (P^.IrC <> 0) or (P^.IrI <> 0) or (P^.IrA <> 0) or (P^.IrF <> 0) then
     RAddr := '_locals ' + IR4TupleExprStr(P^.IrC, P^.IrI, P^.IrA, P^.IrF) + ' a+';
-  if P^.DataType = dtReal then
+  DT := P^.DataType;
+  while (DT <> nil) and (DT^.Kind = scAliasType) do DT := DT^.DataType;
+  if DT = dtReal then
   begin
     LoadTok := 'f@'; StoreTok := 'f!';
   end
-  else if P^.DataType^.Kind = scPointerType then
+  else if (DT <> nil) and (DT^.Kind = scPointerType) then
   begin
     LoadTok := 'a@'; StoreTok := 'a!';
+  end
+  else if DT = dtBoolean then
+  begin
+    LoadTok := 'u8@'; StoreTok := 'i8!';
   end
   else
   begin
@@ -2732,8 +2748,8 @@ begin
     lkAddr: ExpandIR4EscapedOp := ' ' + RAddr;
     lkRead: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + LoadTok;
     lkWrite: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + StoreTok;
-    lkInc: ExpandIR4EscapedOp := ' ' + RAddr + ' dup @ 1 + swap !';
-    lkDec: ExpandIR4EscapedOp := ' ' + RAddr + ' dup @ 1 - swap !';
+    lkInc: ExpandIR4EscapedOp := ' ' + RAddr + ' dup ' + LoadTok + ' 1 + swap ' + StoreTok;
+    lkDec: ExpandIR4EscapedOp := ' ' + RAddr + ' dup ' + LoadTok + ' 1 - swap ' + StoreTok;
   end;
 end;
 
@@ -2905,6 +2921,13 @@ begin
   IsIR4ScalarType := (DataType = dtInteger) or (DataType = dtReal) or
                      (DataType^.Kind = scPointerType) or
                      ((DataType^.Kind = scSubrangeType) and (DataType^.IrI > 0));
+end;
+
+function IsIR4PromotableLocalType(DataType: PSymbol): Boolean;
+begin
+  if DataType = nil then begin IsIR4PromotableLocalType := False; Exit; end;
+  while DataType^.Kind = scAliasType do DataType := DataType^.DataType;
+  IsIR4PromotableLocalType := IsIR4ScalarType(DataType) or (DataType = dtBoolean);
 end;
 
 function IsIR4IntType(DataType: PSymbol): Boolean;
@@ -3363,7 +3386,7 @@ begin
       begin
         if (P^.Flags * [sfReference, sfIrEscaped] = []) and (P^.Value2 = 0) and
            ((P^.Tag = '') or (P^.Tag = 'RESULT')) and
-           IsIR4ScalarType(P^.DataType) and (IR4PromotedCount < 96) then
+           IsIR4PromotableLocalType(P^.DataType) and (IR4PromotedCount < 96) then
         begin
           P^.IrPromoted := IR4PromotedCount + 1;
           IR4PromotedSyms[IR4PromotedCount] := P;
@@ -3394,7 +3417,10 @@ begin
   IR4MaxFrame := IR4Frame;
   IR4ForDepth := 0;
   IR4MaxForDepth := 0;
-  Sig := 'fn ' + Sym^.Tag + ' (';
+  if sfHot in Sym^.Flags then
+    Sig := '@hot fn ' + Sym^.Tag + ' ('
+  else
+    Sig := 'fn ' + Sym^.Tag + ' (';
   for I := ParamCount - 1 downto 0 do
   begin
     ParamIdx := ParamCount - 1 - I;
@@ -7739,8 +7765,10 @@ var
   NewSym, ResVar, FwdSym, P: PSymbol;
   Token: TToken;
   S: String;
-  IsRef, IsConst: Boolean;
+  IsRef, IsConst, IsHot: Boolean;
 begin
+  IsHot := IR4NextHot;
+  IR4NextHot := False;
   Token := Scanner.Token;
   NextToken; Expect(toIdent);
 
@@ -7798,6 +7826,8 @@ begin
 
     OpenScope(True);
   end;
+
+  if IsHot then Include(NewSym^.Flags, sfHot);
 
   if FwdSym = nil then
   begin
@@ -7906,6 +7936,9 @@ begin
       Expect(toSemicolon);
       NextToken;
     end;
+
+    if (sfHot in NewSym^.Flags) and (sfExternal in NewSym^.Flags) then
+      Error('$hot is not allowed on external declarations');
 
     if sfForward in NewSym^.Flags then
     begin
@@ -8141,6 +8174,7 @@ begin
   ClearIR4Chunks;
   IR4FnSig := '';
   IR4LineOpen := False;
+  IR4NextHot := False;
   IR4Frame.C := 0; IR4Frame.I := 0; IR4Frame.A := 0; IR4Frame.F := 0;
   IR4BaseFrame := IR4Frame;
   IR4MaxFrame := IR4Frame;
@@ -8333,6 +8367,7 @@ begin
   IR4LineOpen := False;
   IR4Buffering := False;
   IR4DeferredA2I := False;
+  IR4NextHot := False;
   IR4Head := nil;
   IR4Tail := nil;
   IR4FnSig := '';

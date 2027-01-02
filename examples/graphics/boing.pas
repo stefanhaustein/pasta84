@@ -1,6 +1,6 @@
 program Boing;
 
-{$A+,U-}
+{$A+,B-,U-}
 {$i graph.pas}
 {$i sprites.pas}
 {$i sound.pas}
