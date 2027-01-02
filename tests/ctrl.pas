@@ -1282,6 +1282,95 @@ begin
   Assert(ConstOuterNested('AB') = 2 + Ord('A'));
 end;
 
+type
+  TByteAlias = Byte;
+
+procedure BumpInt(var V: Integer);
+begin
+  V := V + 10;
+end;
+
+procedure FlipBool(var V: Boolean);
+begin
+  V := not V;
+end;
+
+procedure BumpByte(var V: Byte);
+begin
+  V := V + 1;
+end;
+
+{$hot}
+function HotNestedCase(C: Char): Integer; forward;
+
+function HotNestedCase;
+begin
+  case C of
+    'A'..'Z', '_':
+      case C of
+        'A', 'E': HotNestedCase := 1;
+        '_':      HotNestedCase := 2;
+      else
+        HotNestedCase := 3;
+      end;
+    '0'..'9': HotNestedCase := 4;
+  else
+    HotNestedCase := 0;
+  end;
+end;
+
+{$hot}
+function PromotedEscape(A, B: Integer; F: Boolean; U: Byte): Integer;
+var
+  L: TByteAlias;
+begin
+  A := A + 1;
+  BumpInt(A);
+  Inc(B, 5);
+  FlipBool(F);
+  L := 255;
+  BumpByte(U);
+  BumpByte(L);
+  if F then PromotedEscape := A + B + U + L else PromotedEscape := -1;
+end;
+
+function ByteAliasWrap(U: Byte): Integer;
+var
+  L: TByteAlias;
+  Sum: Integer;
+begin
+  Sum := U;
+  for L := 254 to 257 do
+    Sum := Sum + L;
+  ByteAliasWrap := Sum;
+end;
+
+procedure TestPromotedAndHot;
+const
+  C32 = 32;
+var
+  N: Integer;
+begin
+  WriteLn('--- TestPromotedAndHot ---');
+
+  Assert(HotNestedCase('A') = 1);
+  Assert(HotNestedCase('_') = 2);
+  Assert(HotNestedCase('Z') = 3);
+  Assert(HotNestedCase('7') = 4);
+  Assert(HotNestedCase('!') = 0);
+
+  Assert(PromotedEscape(3, 4, False, 255) = 23);
+  Assert(PromotedEscape(3, 4, True, 255) = -1);
+  Assert(PromotedEscape(1, 2, False, -2) = 274);
+
+  Assert(ByteAliasWrap(-1) = 765);
+  Assert(ByteAliasWrap(257) = 511);
+
+  N := -C32;
+  Assert(N = -32);
+  Assert(-N = C32);
+end;
+
 {$i report.inc}
 
 begin
@@ -1328,6 +1417,7 @@ begin
   TestForByteLimit;
   TestIncludeDirective;
   TestConstParams;
+  TestPromotedAndHot;
 
   ReportAssertions;
 

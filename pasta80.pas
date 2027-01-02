@@ -2720,6 +2720,13 @@ begin
   IR4TupleExprStr := S;
 end;
 
+function IsIR4ByteType(DataType: PSymbol): Boolean;
+begin
+  while (DataType <> nil) and (DataType^.Kind = scAliasType) do
+    DataType := DataType^.DataType;
+  IsIR4ByteType := (DataType = dtByte) or (DataType = dtChar);
+end;
+
 function ExpandIR4EscapedOp(P: PSymbol; Op: TIR4LocalOp): String;
 var
   RAddr, LoadTok, StoreTok: String;
@@ -2738,7 +2745,7 @@ begin
   begin
     LoadTok := 'a@'; StoreTok := 'a!';
   end
-  else if (DT = dtBoolean) or (DT = dtByte) or (DT = dtChar) then
+  else if (DT = dtBoolean) or IsIR4ByteType(DT) then
   begin
     LoadTok := 'u8@'; StoreTok := 'i8!';
   end
@@ -2869,7 +2876,6 @@ procedure EmitIR4LocalOp(Sym: PSymbol; Op: TIR4LocalOp);
 var
   Fix: PIR4LocalFixup;
   VName, S: String;
-  DT: PSymbol;
   IsU8: Boolean;
   Off: Integer;
 begin
@@ -2880,9 +2886,7 @@ begin
     IR4Out('  ');
     IR4LineOpen := True;
   end;
-  DT := Sym^.DataType;
-  while (DT <> nil) and (DT^.Kind = scAliasType) do DT := DT^.DataType;
-  IsU8 := (DT = dtByte) or (DT = dtChar);
+  IsU8 := IsIR4ByteType(Sym^.DataType);
   if sfParam in Sym^.Flags then
     VName := 'p' + IntToStr(Sym^.IrPromoted - 1)
   else
@@ -2948,7 +2952,7 @@ begin
   if DataType = nil then begin IsIR4PromotableLocalType := False; Exit; end;
   while DataType^.Kind = scAliasType do DataType := DataType^.DataType;
   IsIR4PromotableLocalType := IsIR4ScalarType(DataType) or
-    (DataType = dtBoolean) or (DataType = dtByte) or (DataType = dtChar);
+    (DataType = dtBoolean) or IsIR4ByteType(DataType);
 end;
 
 function IsIR4IntType(DataType: PSymbol): Boolean;
@@ -6747,7 +6751,7 @@ begin
       else EmitI('-1 +-> ' + Sym^.Tag);
     end
     else if IsSimpleLocalScalar(Sym) and
-            (IsIR4IntType(Sym^.DataType) or (Sym^.DataType = dtByte) or (Sym^.DataType = dtChar)) then
+            (IsIR4IntType(Sym^.DataType) or IsIR4ByteType(Sym^.DataType)) then
     begin
       if Delta = 1 then EmitIR4LocalOp(Sym, lkInc)
       else EmitIR4LocalOp(Sym, lkDec);
@@ -8446,6 +8450,8 @@ begin
   IR4Tail := nil;
   IR4FnSig := '';
   IR4CaseTemp := '';
+  IR4CaseDepth := 0;
+  IR4MaxCaseDepth := 0;
   IR4UsedLibs := 0;
   IR4EmittedLibs := 0;
   SymbolTable := nil;

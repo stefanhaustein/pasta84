@@ -17,7 +17,7 @@ import time
 SUITES = [
     ("ops", 432),
     ("types", 621),
-    ("ctrl", 357),
+    ("ctrl", 369),
     ("text", 223),
     ("heap", 26),
     ("files", 194),
