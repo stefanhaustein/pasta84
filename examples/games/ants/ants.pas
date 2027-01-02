@@ -24,7 +24,7 @@ type
 const
   // Runtime tile slots (32..90 reserved for LoadTileFont)
   T_EMPTY         = 0;
-  // Block 1: hires direct (20 ant frames from tiles.tga 0..19)
+  // Block 1: hires direct (20 ant frames from tiles.bin 0..19)
   T_HIRES_START   = 1;
   T_ANT_ACT_BASE  = 1;    // 1..8: active ant (4 dirs x 2 stride; slot 1 also HUD)
   T_ANT_STEP_BASE = 9;    // 9..16: active ant half-step (4 dirs x [tr, ld])
@@ -166,7 +166,6 @@ var
 
   gStepTimer : Integer;
   gStepFrom  : Integer;
-  gStepTo    : Integer;
 
   gDeathTimer   : Integer;
   gDeathIdx     : Integer;
@@ -712,7 +711,7 @@ begin
 end;
 
 // ****************************************************************************
-// Cellular-automata physics (budgeted linear cursor + touched bitmask)
+// Cellular-automata physics (budgeted linear cursor + F_MOVED bit)
 // ****************************************************************************
 
 {$hot}
@@ -958,7 +957,7 @@ function FallLiquidInto(Idx, NIdx, Kind, Amt: Integer): Boolean;
 var
   NM, NAmt, Room: Integer;
 begin
-  if (gStepTimer > 0) and (NIdx = gStepTo) and ((MatFlags[Kind] and MF_DEADLY) <> 0) then
+  if (gStepTimer > 0) and (NIdx = gAntIdx) and ((MatFlags[Kind] and MF_DEADLY) <> 0) then
   begin
     FallLiquidInto := False;
     Exit;
@@ -997,7 +996,7 @@ var
 begin
   if (gSweep and 1) <> 0 then Exit;
   NIdx := Idx - 32;
-  if (gStepTimer > 0) and (NIdx = gStepTo) then Exit;
+  if (gStepTimer > 0) and (NIdx = gAntIdx) then Exit;
   if TryReact(Idx, NIdx, M_GAS, True) then Exit;
   NM := gMap[NIdx];
   if ((NM and $0F) = M_GAS) and (gMap[NIdx - 32] = M_EMPTY) then Exit;
@@ -1005,7 +1004,7 @@ begin
   D := DirPref;
   for K := 0 to 1 do
   begin
-    if ((gStepTimer = 0) or ((Idx + D) <> gStepTo)) and
+    if ((gStepTimer = 0) or ((Idx + D) <> gAntIdx)) and
        TryReact(Idx, Idx + D, M_GAS, False) then
       Exit;
     D := -D;
@@ -1077,7 +1076,7 @@ begin
   begin
     NIdx := Idx + D;
     NM := gMap[NIdx];
-    if (NM = M_EMPTY) and (gStepTimer > 0) and (NIdx = gStepTo) and ((Flags and MF_DEADLY) <> 0) then
+    if (NM = M_EMPTY) and (gStepTimer > 0) and (NIdx = gAntIdx) and ((Flags and MF_DEADLY) <> 0) then
     begin
       D := -D;
       Continue;
@@ -1262,7 +1261,6 @@ begin
   gAntIdx := NIdx;
   gStepTimer := STEP_FRAMES;
   gStepFrom := OldIdx;
-  gStepTo := NIdx;
   DrawTile(gMapOX + (OldIdx and 31), gMapOY + (OldIdx shr 5),
            T_ANT_STEP_BASE + (Dir shl 1));
   DrawTile(gMapOX + (NIdx and 31), gMapOY + (NIdx shr 5),
