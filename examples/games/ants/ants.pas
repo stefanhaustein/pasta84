@@ -116,6 +116,7 @@ const
   R_SWAP    = 2;
   R_CORRODE = 3;  // acid dissolves boulder (cost 2, randomized)
   R_ETCH    = 4;  // acid loosens rock -> boulder (cost 2, randomized)
+  R_VANISH  = 5;  // mover dissolves on contact; target stays intact
   R_MAT     = $80;
 
   // Recolor LUTs for base liquid/speckle frames (body=8, speckA=5, speckB=14)
@@ -239,11 +240,13 @@ begin
   SetReact2(M_WATER,   M_ACID,  R_MAT or M_GAS);
   SetReact2(M_LAVA,    M_ACID,  R_MAT or M_BLAST3);
   SetReact2(M_GAS,     M_LAVA,  R_MAT or M_SUGAR);
-  SetReact2(M_SUGAR,   M_WATER, R_MAT or M_EMPTY);
   SetReact2(M_BOULDER, M_ACID,  R_CORRODE);
 
-  // Directed swaps, etching & hazards hitting inactive ants (water stays blocked)
+  // Directed swaps, dissolving, etching & hazards hitting inactive ants (water stays blocked)
+  SetReact(M_WATER,   M_SUGAR, R_MOVE);
+  SetReact(M_SUGAR,   M_WATER, R_VANISH);
   SetReact(M_GAS,     M_WATER, R_SWAP);
+  SetReact(M_GAS,     M_ACID,  R_SWAP);
   SetReact(M_BOULDER, M_GAS,   R_SWAP);
   SetReact(M_BOULDER, M_WATER, R_SWAP);
   SetReact(M_BOULDER, M_LAVA,  R_SWAP);
@@ -878,6 +881,13 @@ begin
     end;
     SetCell(Idx, MakeLiquid(M_ACID, Amt - 2, False));
     SetCell(NIdx, M_BOULDER);
+    TryReact := True;
+    Exit;
+  end;
+  if R = R_VANISH then
+  begin
+    Map[Idx] := M_EMPTY;
+    DrawCell(Idx);
     TryReact := True;
     Exit;
   end;
