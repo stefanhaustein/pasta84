@@ -49,7 +49,7 @@ var
   LvBuf  : array[0..767] of Byte;
   PackBuf: array[0..4095] of Byte;
   PackLen: Integer;
-  gRng   : Integer;
+  Rng   : Integer;
   Prefix : String;
 
 procedure PutPackByte(B: Byte);
@@ -110,11 +110,11 @@ end;
 
 function NextRng: Integer;
 begin
-  gRng := gRng xor (gRng shl 7);
-  gRng := gRng xor ((gRng and $FFFF) shr 9);
-  gRng := gRng xor (gRng shl 8);
-  gRng := gRng and $FFFF;
-  NextRng := gRng;
+  Rng := Rng xor (Rng shl 7);
+  Rng := Rng xor ((Rng and $FFFF) shr 9);
+  Rng := Rng xor (Rng shl 8);
+  Rng := Rng and $FFFF;
+  NextRng := Rng;
 end;
 
 procedure GenSpeckleTile(var Dst: TTileBuf);
@@ -129,7 +129,7 @@ begin
   begin
     Tries := Tries + 1;
     X := NextRng and 7;
-    Y := (gRng shr 3) and 7;
+    Y := (Rng shr 3) and 7;
     Ok := True;
     for DY := -1 to 1 do
       for DX := -1 to 1 do
@@ -201,7 +201,7 @@ procedure BuildObsidianFrames(BaseOut: Integer);
 var
   V: Integer;
 begin
-  gRng := $6C29;
+  Rng := $6C29;
   for V := 0 to 3 do
     GenObsidianTile(OutPx[BaseOut + V]);
 end;
@@ -213,7 +213,7 @@ var
   MB: Byte;
 begin
   // 4 independent full shimmer/speckle frames (no 8-adjacent flecks)
-  gRng := $3B71;
+  Rng := $3B71;
   for Lvl := 0 to 3 do
     GenSpeckleTile(OutPx[BaseOut + 5 + Lvl]);
 

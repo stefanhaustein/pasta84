@@ -83,7 +83,7 @@ const
   M_OBSIDIAN = 8;   // Sub 0..3 visual variants (also invisible perimeter)
   M_BLAST    = 9;   // Sub 0..2 = M_BLAST1..3
   M_EXIT     = 10;  // Sub 0 = closed, Sub 1 = open (M_EXIT_OPEN)
-  M_ANT      = 11;  // inactive ant in gMap (Sub = Dir 0..3); active ant is in gAntIdx
+  M_ANT      = 11;  // inactive ant in Map (Sub = Dir 0..3); active ant is in AntIdx
   M_SUGAR    = 15;
 
   LIQ_FULL    = $30; // Sub = 3 (4 units settled)
@@ -110,7 +110,7 @@ const
   SK_LIQUID = 3;
   SK_BLAST  = 4;
 
-  // Directed contact outcomes in gReact[(MoverK shl 4) or TargetK]; R_MAT or Mat = transform
+  // Directed contact outcomes in React[(MoverK shl 4) or TargetK]; R_MAT or Mat = transform
   R_BLOCK   = 0;
   R_MOVE    = 1;
   R_SWAP    = 2;
@@ -145,49 +145,49 @@ const
   COST_DRAW   = 6;
 
 var
-  gOriginX   : Integer;
-  gOriginY   : Integer;
-  gMapOX     : Integer;
-  gMapOY     : Integer;
-  gSideHud   : Boolean;
-  gHasVSync  : Boolean;
-  gHasJoy    : Boolean;
-  gPrevJoy   : Integer;
+  OriginX   : Integer;
+  OriginY   : Integer;
+  MapOX     : Integer;
+  MapOY     : Integer;
+  SideHud   : Boolean;
+  HasVSync  : Boolean;
+  HasJoy    : Boolean;
+  PrevJoy   : Integer;
 
-  gMap       : array[0..MAP_MAX_IDX] of Byte;
+  Map        : array[0..MAP_MAX_IDX] of Byte;
   MatFlags   : array[0..15] of Byte;
   MatBaseTile: array[0..15] of Byte;
   MatStepKind: array[0..15] of Byte;
-  gReact     : array[0..255] of Byte;
+  React      : array[0..255] of Byte;
 
-  gAliveAnts : Integer;
-  gAntIdx    : Integer;
-  gAntDir    : Integer;
+  AliveAnts : Integer;
+  AntIdx    : Integer;
+  AntDir    : Integer;
 
-  gStepTimer : Integer;
-  gStepFrom  : Integer;
+  StepTimer : Integer;
+  StepFrom  : Integer;
 
-  gDeathTimer   : Integer;
-  gDeathIdx     : Integer;
-  gDeathAntTile : Integer;
+  DeathTimer   : Integer;
+  DeathIdx     : Integer;
+  DeathAntTile : Integer;
 
-  gLvPtr     : PByteArr;
-  gNumLevels : Integer;
-  gCurLevel  : Integer;
-  gSugar     : Integer;
-  gNeedSugar : Integer;
-  gSavedAnts : Integer;
-  gNeedAnts  : Integer;
-  gExitIdx   : Integer;
-  gState     : Integer;
-  gFrame     : Integer;
-  gSweep     : Integer;
-  gScanIdx   : Integer;
-  gBudget    : Integer;
-  gAct       : Integer;
-  gW         : Integer;
-  gH         : Integer;
-  gRng       : Integer;
+  LvPtr     : PByteArr;
+  NumLevels : Integer;
+  CurLevel  : Integer;
+  Sugar     : Integer;
+  NeedSugar : Integer;
+  SavedAnts : Integer;
+  NeedAnts  : Integer;
+  ExitIdx   : Integer;
+  State     : Integer;
+  Frame     : Integer;
+  Sweep     : Integer;
+  ScanIdx   : Integer;
+  Budget    : Integer;
+  Act       : Integer;
+  ViewW     : Integer;
+  ViewH     : Integer;
+  Rng       : Integer;
 
 // ****************************************************************************
 // Material property & reaction tables
@@ -199,18 +199,18 @@ begin
   MatBaseTile[Id] := Byte(BaseTile);
   MatStepKind[Id] := Byte(StepKind);
   if (StepKind <> SK_NONE) and (StepKind <> SK_BLAST) then
-    gReact[Id shl 4] := R_MOVE;
+    React[Id shl 4] := R_MOVE;
 end;
 
 procedure SetReact(Mover, Target, Outcome: Integer);
 begin
-  gReact[(Mover shl 4) or Target] := Byte(Outcome);
+  React[(Mover shl 4) or Target] := Byte(Outcome);
 end;
 
 procedure SetReact2(A, B, Outcome: Integer);
 begin
-  gReact[(A shl 4) or B] := Byte(Outcome);
-  gReact[(B shl 4) or A] := Byte(Outcome);
+  React[(A shl 4) or B] := Byte(Outcome);
+  React[(B shl 4) or A] := Byte(Outcome);
 end;
 
 procedure InitMaterials;
@@ -218,7 +218,7 @@ begin
   FillChar(MatFlags, SizeOf(MatFlags), 0);
   FillChar(MatBaseTile, SizeOf(MatBaseTile), 0);
   FillChar(MatStepKind, SizeOf(MatStepKind), 0);
-  FillChar(gReact, SizeOf(gReact), 0);
+  FillChar(React, SizeOf(React), 0);
 
   DefMat(M_EMPTY,    0,                                            T_EMPTY,        SK_NONE);
   DefMat(M_LAVA,     MF_DEADLY or MF_LIQUID or MF_VISCOUS,         T_LAVA_BASE,    SK_LIQUID);
@@ -277,7 +277,7 @@ begin
       N := (H and $7F) + 1;
       V := Src^[Off];
       Off := Off + 1;
-      FillChar(gMap[OutI], N, V);
+      FillChar(Map[OutI], N, V);
       OutI := OutI + N;
     end
     else
@@ -287,8 +287,8 @@ begin
       begin
         V := Src^[Off];
         Off := Off + 1;
-        gMap[OutI] := V shr 4;
-        gMap[OutI + 1] := V and 15;
+        Map[OutI] := V shr 4;
+        Map[OutI + 1] := V and 15;
         OutI := OutI + 2;
         N := N - 1;
       end;
@@ -304,7 +304,7 @@ begin
   for I := 0 to Lv do
     Unpack4(LevelsBin, Off, VIS_W * VIS_H);
   for Y := VIS_H - 1 downto 0 do
-    Move(gMap[Y * VIS_W], gMap[((Y + 1) shl 5) + 1], VIS_W);
+    Move(Map[Y * VIS_W], Map[((Y + 1) shl 5) + 1], VIS_W);
 end;
 
 procedure DefRemap(Slot: Integer; const Src: TTileBuf; const Lut: TLut16);
@@ -369,21 +369,21 @@ begin
   for I := T_HIRES_START to T_HIRES_END do
   begin
     Unpack4(TilesBin, Off, 64);
-    DefineTile(I, gMap, TileFlagHiRes);
+    DefineTile(I, Map, TileFlagHiRes);
   end;
 
   // Block 2 (20..34): 15 lores map frames -> slots 96..110
   for I := T_LORES_START to T_LORES_END do
   begin
     Unpack4(TilesBin, Off, 64);
-    DefineTile(I, gMap, 0);
+    DefineTile(I, Map, 0);
   end;
 
   // Block 3 (35..43): 9 generated liquid/speckle frames -> Water, Lava, Acid + Dirt, Gas
   for I := 0 to 8 do
   begin
     Unpack4(TilesBin, Off, 64);
-    Move(gMap, Buf, 64);
+    Move(Map, Buf, 64);
     DefLiqFrame(T_WATER_BASE, I, Buf);
     Move(Buf, Tmp, 64);
     Pix8Remap(Tmp, 64, LavaLut);
@@ -435,17 +435,17 @@ end;
 {$hot}
 function NextRand: Integer;
 begin
-  gRng := gRng xor (gRng shl 7);
-  gRng := gRng xor ((gRng and $FFFF) shr 9);
-  gRng := gRng xor (gRng shl 8);
-  gRng := gRng and $FFFF;
-  NextRand := gRng;
+  Rng := Rng xor (Rng shl 7);
+  Rng := Rng xor ((Rng and $FFFF) shr 9);
+  Rng := Rng xor (Rng shl 8);
+  Rng := Rng and $FFFF;
+  NextRand := Rng;
 end;
 
 procedure PrintText(Col, Row: Integer; const S: String);
 begin
   if Length(S) > 0 then
-    WriteTiles(gOriginX + Col, gOriginY + Row, S[1], Length(S));
+    WriteTiles(OriginX + Col, OriginY + Row, S[1], Length(S));
 end;
 
 procedure PrintRatio(Col, Row, A, B: Integer);
@@ -461,9 +461,9 @@ end;
 
 procedure DrawAnt;
 begin
-  if gAntIdx >= 0 then
-    DrawTile(gMapOX + (gAntIdx and 31), gMapOY + (gAntIdx shr 5),
-             T_ANT_ACT_BASE + (gAntDir shl 1));
+  if AntIdx >= 0 then
+    DrawTile(MapOX + (AntIdx and 31), MapOY + (AntIdx shr 5),
+             T_ANT_ACT_BASE + (AntDir shl 1));
 end;
 
 {$hot}
@@ -471,23 +471,23 @@ procedure DrawCell(Idx: Integer);
 var
   M, K, Sub, T: Integer;
 begin
-  if Idx = gAntIdx then Exit;
-  gBudget := gBudget - COST_DRAW;
-  M := gMap[Idx];
+  if Idx = AntIdx then Exit;
+  Budget := Budget - COST_DRAW;
+  M := Map[Idx];
   K := M and $0F;
   Sub := (M shr 4) and 7;
   if ((MatFlags[K] and MF_LIQUID) <> 0) and (Sub = 3) then
     T := Integer(MatBaseTile[K]) + 8 + (Idx and 3)
   else
     T := Integer(MatBaseTile[K]) + Sub;
-  DrawTile(gMapOX + (Idx and 31), gMapOY + (Idx shr 5), T);
+  DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5), T);
 end;
 
 procedure FinishStep;
 begin
-  if gStepTimer <= 0 then Exit;
-  gStepTimer := 0;
-  DrawCell(gStepFrom);
+  if StepTimer <= 0 then Exit;
+  StepTimer := 0;
+  DrawCell(StepFrom);
   DrawAnt;
 end;
 
@@ -497,29 +497,29 @@ var
   SX: Integer;
 begin
   SetLength(Ch, 1);
-  if gSideHud then
+  if SideHud then
   begin
     SX := VIS_W + 1;
-    DrawTile(gOriginX + SX, gOriginY, T_ANT_ACT_BASE);
+    DrawTile(OriginX + SX, OriginY, T_ANT_ACT_BASE);
     PrintText(SX + 2, 0, 'ANTS');
 
-    Ch[1] := Chr(49 + gCurLevel);
+    Ch[1] := Chr(49 + CurLevel);
     PrintText(SX, 2, 'CAVE ');
     PrintText(SX + 5, 2, Ch);
 
-    DrawTile(gOriginX + SX, gOriginY + 4, T_SUGAR);
-    PrintRatio(SX + 2, 4, gSugar, gNeedSugar);
+    DrawTile(OriginX + SX, OriginY + 4, T_SUGAR);
+    PrintRatio(SX + 2, 4, Sugar, NeedSugar);
 
-    DrawTile(gOriginX + SX, gOriginY + 6, T_EXIT_OPEN);
-    PrintRatio(SX + 2, 6, gSavedAnts, gNeedAnts);
+    DrawTile(OriginX + SX, OriginY + 6, T_EXIT_OPEN);
+    PrintRatio(SX + 2, 6, SavedAnts, NeedAnts);
 
-    Ch[1] := Chr(48 + gAliveAnts);
+    Ch[1] := Chr(48 + AliveAnts);
     PrintText(SX, 8, 'LEFT ');
     PrintText(SX + 5, 8, Ch);
 
-    if gState = ST_WON then
+    if State = ST_WON then
       PrintText(SX, 10, 'WIN! SPC')
-    else if gState = ST_LOST then
+    else if State = ST_LOST then
       PrintText(SX, 10, 'FAIL! R ')
     else
       PrintText(SX, 10, '        ');
@@ -531,20 +531,20 @@ begin
   end
   else
   begin
-    Ch[1] := Chr(49 + gCurLevel);
+    Ch[1] := Chr(49 + CurLevel);
     PrintText(0, 0, 'CAVE ');
     PrintText(5, 0, Ch);
     PrintText(8, 0, 'S:');
-    PrintRatio(10, 0, gSugar, gNeedSugar);
+    PrintRatio(10, 0, Sugar, NeedSugar);
     PrintText(15, 0, 'A:');
-    PrintRatio(17, 0, gSavedAnts, gNeedAnts);
-    Ch[1] := Chr(48 + gAliveAnts);
+    PrintRatio(17, 0, SavedAnts, NeedAnts);
+    Ch[1] := Chr(48 + AliveAnts);
     PrintText(22, 0, 'ANT:');
     PrintText(26, 0, Ch);
 
-    if gState = ST_WON then
+    if State = ST_WON then
       PrintText(0, VIS_H + 1, 'WIN! SPACE:NEXT  R:RETRY     ')
-    else if gState = ST_LOST then
+    else if State = ST_LOST then
       PrintText(0, VIS_H + 1, 'FAILED! R:RETRY  N:NEXT      ')
     else
       PrintText(0, VIS_H + 1, 'TAB:ANT R:RETRY N:NEXT Q:QUIT');
@@ -560,11 +560,11 @@ var
   Start, I: Integer;
 begin
   FinishStep;
-  Start := gAntIdx;
-  if gAntIdx >= 0 then
+  Start := AntIdx;
+  if AntIdx >= 0 then
   begin
-    gMap[gAntIdx] := Byte(M_ANT or (gAntDir shl 4));
-    gAntIdx := -1;
+    Map[AntIdx] := Byte(M_ANT or (AntDir shl 4));
+    AntIdx := -1;
     DrawCell(Start);
   end;
   if Start < 33 then Start := SCAN_LAST;
@@ -573,11 +573,11 @@ begin
   begin
     I := I + 1;
     if I > SCAN_LAST then I := 33;
-    if (gMap[I] and $0F) = M_ANT then
+    if (Map[I] and $0F) = M_ANT then
     begin
-      gAntDir := (gMap[I] shr 4) and 3;
-      gMap[I] := M_EMPTY;
-      gAntIdx := I;
+      AntDir := (Map[I] shr 4) and 3;
+      Map[I] := M_EMPTY;
+      AntIdx := I;
       DrawAnt;
       Exit;
     end;
@@ -585,29 +585,29 @@ begin
   end;
 end;
 
-procedure KillAnt(DeathIdx: Integer; IsActive: Boolean; AntTile: Integer);
+procedure KillAnt(Idx: Integer; IsActive: Boolean; AntTile: Integer);
 var
   OldIdx: Integer;
 begin
-  if gDeathTimer > 0 then DrawCell(gDeathIdx);
-  gDeathIdx := DeathIdx;
-  gDeathAntTile := AntTile;
-  gDeathTimer := DEATH_FRAMES;
+  if DeathTimer > 0 then DrawCell(DeathIdx);
+  DeathIdx := Idx;
+  DeathAntTile := AntTile;
+  DeathTimer := DEATH_FRAMES;
 
   if IsActive then
   begin
-    if gStepTimer > 0 then FinishStep;
-    OldIdx := gAntIdx;
-    gAntIdx := -1;
+    if StepTimer > 0 then FinishStep;
+    OldIdx := AntIdx;
+    AntIdx := -1;
     DrawCell(OldIdx);
   end
   else
-    DrawCell(DeathIdx);
+    DrawCell(Idx);
 
-  gAliveAnts := gAliveAnts - 1;
-  if (gState = ST_PLAYING) and (gSavedAnts + gAliveAnts < gNeedAnts) then
-    gState := ST_LOST
-  else if IsActive and (gAliveAnts > 0) then
+  AliveAnts := AliveAnts - 1;
+  if (State = ST_PLAYING) and (SavedAnts + AliveAnts < NeedAnts) then
+    State := ST_LOST
+  else if IsActive and (AliveAnts > 0) then
     SelectNextAnt;
   DrawHud;
 end;
@@ -616,16 +616,16 @@ procedure SaveAnt;
 var
   OldIdx: Integer;
 begin
-  if gAntIdx < 0 then Exit;
-  if gStepTimer > 0 then FinishStep;
-  OldIdx := gAntIdx;
-  gAntIdx := -1;
+  if AntIdx < 0 then Exit;
+  if StepTimer > 0 then FinishStep;
+  OldIdx := AntIdx;
+  AntIdx := -1;
   DrawCell(OldIdx);
-  gAliveAnts := gAliveAnts - 1;
-  gSavedAnts := gSavedAnts + 1;
-  if gSavedAnts >= gNeedAnts then
-    gState := ST_WON
-  else if gAliveAnts > 0 then
+  AliveAnts := AliveAnts - 1;
+  SavedAnts := SavedAnts + 1;
+  if SavedAnts >= NeedAnts then
+    State := ST_WON
+  else if AliveAnts > 0 then
     SelectNextAnt;
   DrawHud;
 end;
@@ -634,65 +634,65 @@ procedure LoadLevel(Lv: Integer);
 var
   Idx, X, Y, M: Integer;
 begin
-  gCurLevel := Lv;
+  CurLevel := Lv;
   if Lv <= MAX_LEVEL then
   begin
-    gNeedSugar := LevelNeedSugar[Lv];
-    gNeedAnts := LevelNeedAnts[Lv];
+    NeedSugar := LevelNeedSugar[Lv];
+    NeedAnts := LevelNeedAnts[Lv];
   end
   else
   begin
-    gNeedSugar := 4;
-    gNeedAnts := 1;
+    NeedSugar := 4;
+    NeedAnts := 1;
   end;
-  gSugar := 0;
-  gSavedAnts := 0;
-  gExitIdx := -1;
-  gState := ST_PLAYING;
-  gFrame := 0;
-  gSweep := 0;
-  gRng := $5A3C;
-  gScanIdx := 33;
-  gAliveAnts := 0;
-  gAntIdx := -1;
-  gAntDir := DIR_RIGHT;
-  gStepTimer := 0;
-  gDeathTimer := 0;
+  Sugar := 0;
+  SavedAnts := 0;
+  ExitIdx := -1;
+  State := ST_PLAYING;
+  Frame := 0;
+  Sweep := 0;
+  Rng := $5A3C;
+  ScanIdx := 33;
+  AliveAnts := 0;
+  AntIdx := -1;
+  AntDir := DIR_RIGHT;
+  StepTimer := 0;
+  DeathTimer := 0;
 
   ReadLevelMap(Lv);
   for X := 0 to 31 do
   begin
-    gMap[X] := M_OBSIDIAN;
-    gMap[BOT_ROW_OFF + X] := M_OBSIDIAN;
+    Map[X] := M_OBSIDIAN;
+    Map[BOT_ROW_OFF + X] := M_OBSIDIAN;
   end;
   for Y := 1 to VIS_H do
   begin
-    gMap[Y shl 5] := M_OBSIDIAN;
-    gMap[(Y shl 5) + 31] := M_OBSIDIAN;
+    Map[Y shl 5] := M_OBSIDIAN;
+    Map[(Y shl 5) + 31] := M_OBSIDIAN;
   end;
   for Idx := 33 to SCAN_LAST do
   begin
-    M := gMap[Idx];
+    M := Map[Idx];
     if M = M_EXIT then
     begin
-      gExitIdx := Idx;
-      if gNeedSugar = 0 then gMap[Idx] := M_EXIT_OPEN;
+      ExitIdx := Idx;
+      if NeedSugar = 0 then Map[Idx] := M_EXIT_OPEN;
     end
     else if M = M_ANT then
     begin
-      gAliveAnts := gAliveAnts + 1;
-      if gAntIdx < 0 then
+      AliveAnts := AliveAnts + 1;
+      if AntIdx < 0 then
       begin
-        gAntIdx := Idx;
-        gMap[Idx] := M_EMPTY;
+        AntIdx := Idx;
+        Map[Idx] := M_EMPTY;
       end
       else
-        gMap[Idx] := Byte(M_ANT or (DIR_RIGHT shl 4));
+        Map[Idx] := Byte(M_ANT or (DIR_RIGHT shl 4));
     end
     else if (MatFlags[M] and MF_VARIANTS) <> 0 then
-      gMap[Idx] := Byte(M or ((NextRand and 3) shl 4))
+      Map[Idx] := Byte(M or ((NextRand and 3) shl 4))
     else if (MatFlags[M] and MF_LIQUID) <> 0 then
-      gMap[Idx] := Byte(M or LIQ_FULL);
+      Map[Idx] := Byte(M or LIQ_FULL);
   end;
 
   ClearTiles(T_EMPTY);
@@ -707,7 +707,7 @@ begin
   end;
   DrawAnt;
   DrawHud;
-  gBudget := 0;
+  Budget := 0;
 end;
 
 // ****************************************************************************
@@ -742,33 +742,33 @@ var
   IsActive: Boolean;
   Stored: Byte;
 begin
-  OldM := gMap[Idx];
-  if (Idx > gScanIdx) and (MatStepKind[Mat and $0F] <> SK_NONE) then
+  OldM := Map[Idx];
+  if (Idx > ScanIdx) and (MatStepKind[Mat and $0F] <> SK_NONE) then
     Stored := Byte(Mat or F_MOVED)
   else
     Stored := Byte(Mat);
 
-  IsActive := Idx = gAntIdx;
+  IsActive := Idx = AntIdx;
   if IsActive or ((OldM and $0F) = M_ANT) then
   begin
     if Mat = M_SUGAR then
     begin
-      if IsActive then gMap[Idx] := M_EMPTY;
-      gSugar := gSugar + 1;
-      if (gSugar = gNeedSugar) and (gExitIdx >= 0) then
+      if IsActive then Map[Idx] := M_EMPTY;
+      Sugar := Sugar + 1;
+      if (Sugar = NeedSugar) and (ExitIdx >= 0) then
       begin
-        gMap[gExitIdx] := M_EXIT_OPEN;
-        DrawCell(gExitIdx);
+        Map[ExitIdx] := M_EXIT_OPEN;
+        DrawCell(ExitIdx);
       end;
       DrawHud;
       DrawCell(Idx);
       Exit;
     end;
-    gMap[Idx] := Stored;
+    Map[Idx] := Stored;
     if (Mat = M_BOULDER) or ((MatFlags[Mat and $0F] and (MF_DEADLY or MF_SOLID)) <> 0) then
     begin
       if IsActive then
-        AntTile := T_ANT_ACT_BASE + (gAntDir shl 1)
+        AntTile := T_ANT_ACT_BASE + (AntDir shl 1)
       else
         AntTile := T_ANT_IDLE_BASE + ((OldM shr 4) and 3);
       KillAnt(Idx, IsActive, AntTile);
@@ -780,19 +780,19 @@ begin
 
   if (OldM and $0F) = M_EXIT then
   begin
-    gExitIdx := -1;
-    if gState = ST_PLAYING then gState := ST_LOST;
+    ExitIdx := -1;
+    if State = ST_PLAYING then State := ST_LOST;
     DrawHud;
   end;
 
-  gMap[Idx] := Stored;
+  Map[Idx] := Stored;
   DrawCell(Idx);
 end;
 
 {$hot}
 procedure MoveTo(I1, I2, Mat: Integer);
 begin
-  gMap[I1] := M_EMPTY;
+  Map[I1] := M_EMPTY;
   DrawCell(I1);
   SetCell(I2, Mat);
 end;
@@ -803,10 +803,10 @@ function TryReact(Idx, NIdx, Mover: Integer; AllowSwap: Boolean): Boolean;
 var
   NM, MK, NK, R, Amt: Integer;
 begin
-  NM := gMap[NIdx];
+  NM := Map[NIdx];
   MK := Mover and $0F;
   NK := NM and $0F;
-  R := gReact[(MK shl 4) or NK];
+  R := React[(MK shl 4) or NK];
   if R = R_BLOCK then
   begin
     TryReact := False;
@@ -841,7 +841,7 @@ begin
         TryReact := False;
         Exit;
       end;
-      gMap[Idx] := M_EMPTY;
+      Map[Idx] := M_EMPTY;
       DrawCell(Idx);
       SetCell(NIdx, MakeLiquid(M_ACID, Amt - 2, (Mover and LIQ_FALL) <> 0));
     end
@@ -855,7 +855,7 @@ begin
           TryReact := False;
           Exit;
         end;
-        gMap[Idx] := M_EMPTY;
+        Map[Idx] := M_EMPTY;
         DrawCell(Idx);
         SetCell(NIdx, MakeLiquid(M_ACID, Amt - 2, False));
       end
@@ -882,7 +882,7 @@ begin
     Exit;
   end;
   // Direct material transformation (R_MAT or Mat)
-  gMap[Idx] := M_EMPTY;
+  Map[Idx] := M_EMPTY;
   DrawCell(Idx);
   SetCell(NIdx, R and $7F);
   TryReact := True;
@@ -898,7 +898,7 @@ begin
     else if K = 1 then NIdx := Idx + 32
     else if K = 2 then NIdx := Idx - 1
     else NIdx := Idx + 1;
-    M := gMap[NIdx] and $7F;
+    M := Map[NIdx] and $7F;
     MK := M and $0F;
     if ((MatFlags[MK] and MF_BLASTPROOF) = 0) and ((MK <> M_BLAST) or (M < ChildMat)) then
       SetCell(NIdx, ChildMat);
@@ -909,19 +909,19 @@ procedure StepBlast(Idx, M: Integer);
 begin
   if M = M_BLAST1 then
   begin
-    gMap[Idx] := M_EMPTY;
+    Map[Idx] := M_EMPTY;
     DrawCell(Idx);
   end
   else if M = M_BLAST2 then
   begin
     BlastCross(Idx, M_BLAST1);
-    gMap[Idx] := M_EMPTY;
+    Map[Idx] := M_EMPTY;
     DrawCell(Idx);
   end
   else
   begin
     BlastCross(Idx, M_BLAST2);
-    gMap[Idx] := M_BLAST1;
+    Map[Idx] := M_BLAST1;
   end;
 end;
 
@@ -933,15 +933,15 @@ begin
   DownI := Idx + 32;
   if TryReact(Idx, DownI, M, True) then Exit;
 
-  Below := gMap[DownI] and $0F;
+  Below := Map[DownI] and $0F;
   if (Below = M_BOULDER) or (Below = M_SUGAR) then
   begin
     D := DirPref;
     for K := 0 to 1 do
     begin
       SideI := Idx + D;
-      if (gMap[SideI] = M_EMPTY) and
-         ((gMap[SideI + 32] = M_EMPTY) or ((gMap[SideI + 32] and $0F) = M_GAS)) then
+      if (Map[SideI] = M_EMPTY) and
+         ((Map[SideI + 32] = M_EMPTY) or ((Map[SideI + 32] and $0F) = M_GAS)) then
       begin
         MoveTo(Idx, SideI, M);
         Exit;
@@ -957,12 +957,12 @@ function FallLiquidInto(Idx, NIdx, Kind, Amt: Integer): Boolean;
 var
   NM, NAmt, Room: Integer;
 begin
-  if (gStepTimer > 0) and (NIdx = gAntIdx) and ((MatFlags[Kind] and MF_DEADLY) <> 0) then
+  if (StepTimer > 0) and (NIdx = AntIdx) and ((MatFlags[Kind] and MF_DEADLY) <> 0) then
   begin
     FallLiquidInto := False;
     Exit;
   end;
-  NM := gMap[NIdx];
+  NM := Map[NIdx];
   if (NM and $0F) = Kind then
   begin
     NAmt := LiquidAmount(NM);
@@ -971,7 +971,7 @@ begin
       Room := 4 - NAmt;
       if Amt <= Room then
       begin
-        gMap[Idx] := M_EMPTY;
+        Map[Idx] := M_EMPTY;
         DrawCell(Idx);
         SetCell(NIdx, MakeLiquid(Kind, NAmt + Amt, (NM and LIQ_FALL) <> 0));
       end
@@ -994,17 +994,17 @@ procedure StepGas(Idx, DirPref: Integer);
 var
   K, D, NIdx, NM, R: Integer;
 begin
-  if (gSweep and 1) <> 0 then Exit;
+  if (Sweep and 1) <> 0 then Exit;
   NIdx := Idx - 32;
-  if (gStepTimer > 0) and (NIdx = gAntIdx) then Exit;
+  if (StepTimer > 0) and (NIdx = AntIdx) then Exit;
   if TryReact(Idx, NIdx, M_GAS, True) then Exit;
-  NM := gMap[NIdx];
-  if ((NM and $0F) = M_GAS) and (gMap[NIdx - 32] = M_EMPTY) then Exit;
+  NM := Map[NIdx];
+  if ((NM and $0F) = M_GAS) and (Map[NIdx - 32] = M_EMPTY) then Exit;
 
   D := DirPref;
   for K := 0 to 1 do
   begin
-    if ((gStepTimer = 0) or ((Idx + D) <> gAntIdx)) and
+    if ((StepTimer = 0) or ((Idx + D) <> AntIdx)) and
        TryReact(Idx, Idx + D, M_GAS, False) then
       Exit;
     D := -D;
@@ -1013,7 +1013,7 @@ begin
   // Low-frequency shimmer on settled gas
   R := NextRand;
   if (R and 15) = 0 then
-    DrawTile(gMapOX + (Idx and 31), gMapOY + (Idx shr 5),
+    DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5),
              T_GAS_VAR + ((R shr 4) and 3));
 end;
 
@@ -1025,14 +1025,14 @@ var
 begin
   Kind := M and $0F;
   Flags := MatFlags[Kind];
-  if ((Flags and MF_VISCOUS) <> 0) and ((gSweep and 1) <> 0) then Exit;
+  if ((Flags and MF_VISCOUS) <> 0) and ((Sweep and 1) <> 0) then Exit;
 
   Amt := LiquidAmount(M);
   WasFall := (M and LIQ_FALL) <> 0;
 
   // 1. Vertical fall / merge / contact reaction (defer boulder contact until flow-around fails)
   NIdx := Idx + 32;
-  OnBoulder := (gMap[NIdx] and $0F) = M_BOULDER;
+  OnBoulder := (Map[NIdx] and $0F) = M_BOULDER;
   if (not OnBoulder) and FallLiquidInto(Idx, NIdx, Kind, Amt) then Exit;
 
   // 1b. Spill diagonally off a boulder's shoulder into open/same-liquid space
@@ -1042,7 +1042,7 @@ begin
     for K := 0 to 1 do
     begin
       NIdx := Idx + 32 + D;
-      NM := gMap[NIdx];
+      NM := Map[NIdx];
       if ((NM = M_EMPTY) or ((NM and $0F) = Kind)) and
          FallLiquidInto(Idx, NIdx, Kind, Amt) then
         Exit;
@@ -1052,12 +1052,12 @@ begin
   end;
 
   // Stay in waterfall stream while cell directly below is still falling
-  NM := gMap[NIdx];
+  NM := Map[NIdx];
   if ((NM and $0F) = Kind) and ((NM and LIQ_FALL) <> 0) then
   begin
     if not WasFall then
     begin
-      gMap[Idx] := Byte(MakeLiquid(Kind, Amt, True));
+      Map[Idx] := Byte(MakeLiquid(Kind, Amt, True));
       DrawCell(Idx);
     end;
     Exit;
@@ -1066,7 +1066,7 @@ begin
   // Just landed: flatten from falling blob to settled pool tile
   if WasFall then
   begin
-    gMap[Idx] := Byte(MakeLiquid(Kind, Amt, False));
+    Map[Idx] := Byte(MakeLiquid(Kind, Amt, False));
     DrawCell(Idx);
   end;
 
@@ -1075,8 +1075,8 @@ begin
   for K := 0 to 1 do
   begin
     NIdx := Idx + D;
-    NM := gMap[NIdx];
-    if (NM = M_EMPTY) and (gStepTimer > 0) and (NIdx = gAntIdx) and ((Flags and MF_DEADLY) <> 0) then
+    NM := Map[NIdx];
+    if (NM = M_EMPTY) and (StepTimer > 0) and (NIdx = AntIdx) and ((Flags and MF_DEADLY) <> 0) then
     begin
       D := -D;
       Continue;
@@ -1092,7 +1092,7 @@ begin
         Exit;
       end;
       // 1-unit puddle steps orthogonally off a ledge (falls straight down next sweep)
-      if (Amt = 1) and (NM = M_EMPTY) and (gMap[NIdx + 32] = M_EMPTY) then
+      if (Amt = 1) and (NM = M_EMPTY) and (Map[NIdx + 32] = M_EMPTY) then
       begin
         MoveTo(Idx, NIdx, MakeLiquid(Kind, 1, False));
         Exit;
@@ -1129,7 +1129,7 @@ begin
     begin
       if (R and 2) <> 0 then D := 1 else D := -1;
       NIdx := Idx + D;
-      NM := gMap[NIdx];
+      NM := Map[NIdx];
       if ((NM and $0F) = Kind) and (LiquidAmount(NM) = Amt - 1) then
       begin
         SetCell(Idx, MakeLiquid(Kind, Amt - 1, False));
@@ -1140,11 +1140,11 @@ begin
   end;
 
   // 4. Shimmer on settled 100% liquids; slow evaporation on thin 1-unit puddles
-  if (Amt = 4) and (Idx <> gAntIdx) then
+  if (Amt = 4) and (Idx <> AntIdx) then
   begin
     R := NextRand;
     if (R and 15) = 0 then
-      DrawTile(gMapOX + (Idx and 31), gMapOY + (Idx shr 5),
+      DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5),
                Integer(MatBaseTile[Kind]) + 8 + ((R shr 4) and 3));
   end
   else if Amt = 1 then
@@ -1159,27 +1159,27 @@ procedure SimBudget;
 var
   Idx, DirPref, M, SK: Integer;
 begin
-  gBudget := gBudget + SIM_BUDGET;
-  Idx := gScanIdx;
-  if (gSweep and 1) = 0 then DirPref := 1 else DirPref := -1;
+  Budget := Budget + SIM_BUDGET;
+  Idx := ScanIdx;
+  if (Sweep and 1) = 0 then DirPref := 1 else DirPref := -1;
 
-  while gBudget > 0 do
+  while Budget > 0 do
   begin
-    M := gMap[Idx];
+    M := Map[Idx];
     if (M and F_MOVED) <> 0 then
     begin
-      gMap[Idx] := Byte(M and $7F);
-      gBudget := gBudget - COST_STATIC;
+      Map[Idx] := Byte(M and $7F);
+      Budget := Budget - COST_STATIC;
     end
     else
     begin
       SK := MatStepKind[M and $0F];
       if SK = SK_NONE then
-        gBudget := gBudget - COST_STATIC
+        Budget := Budget - COST_STATIC
       else
       begin
-        gScanIdx := Idx;
-        gBudget := gBudget - COST_CHECK;
+        ScanIdx := Idx;
+        Budget := Budget - COST_CHECK;
         case SK of
           SK_LIQUID: StepLiquid(Idx, M, DirPref);
           SK_GAS:    StepGas(Idx, DirPref);
@@ -1196,13 +1196,13 @@ begin
       if Idx > SCAN_LAST then
       begin
         Idx := 33;
-        gSweep := gSweep + 1;
-        if (gSweep and 1) = 0 then DirPref := 1 else DirPref := -1;
+        Sweep := Sweep + 1;
+        if (Sweep and 1) = 0 then DirPref := 1 else DirPref := -1;
       end;
     end;
   end;
 
-  gScanIdx := Idx;
+  ScanIdx := Idx;
 end;
 
 // ****************************************************************************
@@ -1213,7 +1213,7 @@ procedure TryMoveAnt(Delta: Integer);
 var
   OldIdx, NIdx, PushI, Target, TK, Dir: Integer;
 begin
-  if (gState <> ST_PLAYING) or (gAntIdx < 0) then Exit;
+  if (State <> ST_PLAYING) or (AntIdx < 0) then Exit;
   FinishStep;
 
   if Delta = -32 then Dir := DIR_UP
@@ -1221,14 +1221,14 @@ begin
   else if Delta = 32 then Dir := DIR_DOWN
   else Dir := DIR_LEFT;
 
-  OldIdx := gAntIdx;
-  if gAntDir <> Dir then
+  OldIdx := AntIdx;
+  if AntDir <> Dir then
   begin
-    gAntDir := Dir;
+    AntDir := Dir;
     DrawAnt;
   end;
   NIdx := OldIdx + Delta;
-  Target := gMap[NIdx];
+  Target := Map[NIdx];
   TK := Target and $0F;
 
   if Target = M_EXIT_OPEN then
@@ -1242,37 +1242,37 @@ begin
   begin
     if (Delta <> -1) and (Delta <> 1) then Exit;
     PushI := NIdx + Delta;
-    if gMap[PushI] <> M_EMPTY then Exit;
-    gMap[PushI] := M_BOULDER;
-    gMap[NIdx] := M_EMPTY;
+    if Map[PushI] <> M_EMPTY then Exit;
+    Map[PushI] := M_BOULDER;
+    Map[NIdx] := M_EMPTY;
     DrawCell(PushI);
     TK := M_EMPTY;
   end;
 
   if (MatFlags[TK] and MF_DEADLY) <> 0 then
   begin
-    KillAnt(NIdx, True, T_ANT_ACT_BASE + (gAntDir shl 1));
+    KillAnt(NIdx, True, T_ANT_ACT_BASE + (AntDir shl 1));
     Exit;
   end;
 
   if (TK = M_DIRT) or (TK = M_SUGAR) then
-    gMap[NIdx] := M_EMPTY;
+    Map[NIdx] := M_EMPTY;
 
-  gAntIdx := NIdx;
-  gStepTimer := STEP_FRAMES;
-  gStepFrom := OldIdx;
-  DrawTile(gMapOX + (OldIdx and 31), gMapOY + (OldIdx shr 5),
+  AntIdx := NIdx;
+  StepTimer := STEP_FRAMES;
+  StepFrom := OldIdx;
+  DrawTile(MapOX + (OldIdx and 31), MapOY + (OldIdx shr 5),
            T_ANT_STEP_BASE + (Dir shl 1));
-  DrawTile(gMapOX + (NIdx and 31), gMapOY + (NIdx shr 5),
+  DrawTile(MapOX + (NIdx and 31), MapOY + (NIdx shr 5),
            T_ANT_STEP_BASE + (Dir shl 1) + 1);
 
   if TK = M_SUGAR then
   begin
-    gSugar := gSugar + 1;
-    if (gSugar = gNeedSugar) and (gExitIdx >= 0) then
+    Sugar := Sugar + 1;
+    if (Sugar = NeedSugar) and (ExitIdx >= 0) then
     begin
-      gMap[gExitIdx] := M_EXIT_OPEN;
-      DrawCell(gExitIdx);
+      Map[ExitIdx] := M_EXIT_OPEN;
+      DrawCell(ExitIdx);
     end;
     DrawHud;
   end;
@@ -1287,14 +1287,14 @@ var
 begin
   ReadAction := ACT_NONE;
 
-  if gHasJoy then
+  if HasJoy then
   begin
     Joy := JoyState(0);
-    Trg := Joy and not gPrevJoy;
-    gPrevJoy := Joy;
+    Trg := Joy and not PrevJoy;
+    PrevJoy := Joy;
     if (Trg and JoyFire) <> 0 then begin ReadAction := ACT_SWITCH; Exit; end;
     if (Trg and JoyStart) <> 0 then begin ReadAction := ACT_RETRY; Exit; end;
-    if (Trg <> 0) or ((gFrame and 3) = 0) then
+    if (Trg <> 0) or ((Frame and 3) = 0) then
     begin
       if (Joy and JoyLeft) <> 0 then begin ReadAction := ACT_LEFT; Exit; end;
       if (Joy and JoyRight) <> 0 then begin ReadAction := ACT_RIGHT; Exit; end;
@@ -1341,89 +1341,89 @@ end;
 begin
   InitMaterials;
   InitTiles;
-  gHasVSync := GetRefreshRate > 0;
-  gHasJoy := JoyCount > 0;
-  gPrevJoy := 0;
+  HasVSync := GetRefreshRate > 0;
+  HasJoy := JoyCount > 0;
+  PrevJoy := 0;
   LoadTiles;
   LoadTileFont(32, 32, 59, COL_WHITE);
   SetTileBorder(COL_BG);
 
-  gSideHud := TileCols >= 40;
-  if gSideHud then begin gW := VIS_W + 10; gH := VIS_H; end
-  else begin gW := VIS_W; gH := VIS_H + 2; end;
-  gOriginX := (TileCols - gW) div 2;
-  gOriginY := (TileRows - gH) div 2;
-  if gOriginX < 0 then gOriginX := 0;
-  if gOriginY < 0 then gOriginY := 0;
-  gMapOX := gOriginX - 1;
-  if gSideHud then gMapOY := gOriginY - 1 else gMapOY := gOriginY;
+  SideHud := TileCols >= 40;
+  if SideHud then begin ViewW := VIS_W + 10; ViewH := VIS_H; end
+  else begin ViewW := VIS_W; ViewH := VIS_H + 2; end;
+  OriginX := (TileCols - ViewW) div 2;
+  OriginY := (TileRows - ViewH) div 2;
+  if OriginX < 0 then OriginX := 0;
+  if OriginY < 0 then OriginY := 0;
+  MapOX := OriginX - 1;
+  if SideHud then MapOY := OriginY - 1 else MapOY := OriginY;
 
-  gLvPtr := LevelsBin;
-  gNumLevels := gLvPtr^[0];
-  if gNumLevels < 1 then gNumLevels := 1;
+  LvPtr := LevelsBin;
+  NumLevels := LvPtr^[0];
+  if NumLevels < 1 then NumLevels := 1;
 
   LoadLevel(0);
 
   while True do
   begin
-    if gHasVSync then WaitVSync else Delay(20);
-    gFrame := gFrame + 1;
+    if HasVSync then WaitVSync else Delay(20);
+    Frame := Frame + 1;
 
-    if gStepTimer > 0 then
+    if StepTimer > 0 then
     begin
-      gStepTimer := gStepTimer - 1;
-      if gStepTimer = 0 then
+      StepTimer := StepTimer - 1;
+      if StepTimer = 0 then
       begin
-        DrawCell(gStepFrom);
+        DrawCell(StepFrom);
         DrawAnt;
       end;
     end;
 
-    if gDeathTimer > 0 then
+    if DeathTimer > 0 then
     begin
-      gDeathTimer := gDeathTimer - 1;
-      if (gDeathTimer and 3) = 0 then
+      DeathTimer := DeathTimer - 1;
+      if (DeathTimer and 3) = 0 then
       begin
-        if (gDeathTimer = 0) or ((gDeathTimer and 4) = 0) then
-          DrawCell(gDeathIdx)
+        if (DeathTimer = 0) or ((DeathTimer and 4) = 0) then
+          DrawCell(DeathIdx)
         else
-          DrawTile(gMapOX + (gDeathIdx and 31), gMapOY + (gDeathIdx shr 5), gDeathAntTile);
+          DrawTile(MapOX + (DeathIdx and 31), MapOY + (DeathIdx shr 5), DeathAntTile);
       end;
     end;
 
-    gAct := ReadAction;
-    if gAct = ACT_QUIT then Break;
+    Act := ReadAction;
+    if Act = ACT_QUIT then Break;
 
-    if gState = ST_WON then
+    if State = ST_WON then
     begin
-      if (gAct = ACT_SWITCH) or (gAct = ACT_NEXT) then
-        LoadLevel((gCurLevel + 1) mod gNumLevels)
-      else if gAct = ACT_RETRY then
-        LoadLevel(gCurLevel)
-      else if gAct = ACT_PREV then
-        LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
+      if (Act = ACT_SWITCH) or (Act = ACT_NEXT) then
+        LoadLevel((CurLevel + 1) mod NumLevels)
+      else if Act = ACT_RETRY then
+        LoadLevel(CurLevel)
+      else if Act = ACT_PREV then
+        LoadLevel((CurLevel + NumLevels - 1) mod NumLevels);
     end
-    else if gState = ST_LOST then
+    else if State = ST_LOST then
     begin
-      if (gAct = ACT_RETRY) or (gAct = ACT_SWITCH) then
-        LoadLevel(gCurLevel)
-      else if gAct = ACT_NEXT then
-        LoadLevel((gCurLevel + 1) mod gNumLevels)
-      else if gAct = ACT_PREV then
-        LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
+      if (Act = ACT_RETRY) or (Act = ACT_SWITCH) then
+        LoadLevel(CurLevel)
+      else if Act = ACT_NEXT then
+        LoadLevel((CurLevel + 1) mod NumLevels)
+      else if Act = ACT_PREV then
+        LoadLevel((CurLevel + NumLevels - 1) mod NumLevels);
     end
     else
-      case gAct of
+      case Act of
         ACT_LEFT:   TryMoveAnt(-1);
         ACT_RIGHT:  TryMoveAnt(1);
         ACT_UP:     TryMoveAnt(-32);
         ACT_DOWN:   TryMoveAnt(32);
         ACT_SWITCH:
-          if gAliveAnts > 1 then
+          if AliveAnts > 1 then
             SelectNextAnt;
-        ACT_RETRY:  LoadLevel(gCurLevel);
-        ACT_NEXT:   LoadLevel((gCurLevel + 1) mod gNumLevels);
-        ACT_PREV:   LoadLevel((gCurLevel + gNumLevels - 1) mod gNumLevels);
+        ACT_RETRY:  LoadLevel(CurLevel);
+        ACT_NEXT:   LoadLevel((CurLevel + 1) mod NumLevels);
+        ACT_PREV:   LoadLevel((CurLevel + NumLevels - 1) mod NumLevels);
       end;
 
     SimBudget;
