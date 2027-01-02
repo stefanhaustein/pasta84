@@ -2738,7 +2738,7 @@ begin
   begin
     LoadTok := 'a@'; StoreTok := 'a!';
   end
-  else if DT = dtBoolean then
+  else if (DT = dtBoolean) or (DT = dtByte) or (DT = dtChar) then
   begin
     LoadTok := 'u8@'; StoreTok := 'i8!';
   end
@@ -2869,6 +2869,8 @@ procedure EmitIR4LocalOp(Sym: PSymbol; Op: TIR4LocalOp);
 var
   Fix: PIR4LocalFixup;
   VName, S: String;
+  DT: PSymbol;
+  IsU8: Boolean;
   Off: Integer;
 begin
   if Muted <> 0 then Exit;
@@ -2878,16 +2880,28 @@ begin
     IR4Out('  ');
     IR4LineOpen := True;
   end;
+  DT := Sym^.DataType;
+  while (DT <> nil) and (DT^.Kind = scAliasType) do DT := DT^.DataType;
+  IsU8 := (DT = dtByte) or (DT = dtChar);
   if sfParam in Sym^.Flags then
     VName := 'p' + IntToStr(Sym^.IrPromoted - 1)
   else
     VName := '_lv' + IntToStr(Sym^.IrPromoted - 1);
   case Op of
     lkRead: S := ' ' + VName;
-    lkWrite: S := ' -> ' + VName;
-    lkInc: S := ' 1 +-> ' + VName;
-    lkDec: S := ' -1 +-> ' + VName;
-    lkAddr, lkParamInit: S := '';
+    lkWrite:
+      if IsU8 then S := ' 255 and -> ' + VName
+      else S := ' -> ' + VName;
+    lkInc:
+      if IsU8 then S := ' ' + VName + ' 1 + 255 and -> ' + VName
+      else S := ' 1 +-> ' + VName;
+    lkDec:
+      if IsU8 then S := ' ' + VName + ' 1 - 255 and -> ' + VName
+      else S := ' -1 +-> ' + VName;
+    lkParamInit:
+      if IsU8 then S := ' ' + VName + ' 255 and -> ' + VName
+      else S := '';
+    lkAddr: S := '';
   end;
   if Length(S) > 0 then
   begin
@@ -2933,7 +2947,8 @@ function IsIR4PromotableLocalType(DataType: PSymbol): Boolean;
 begin
   if DataType = nil then begin IsIR4PromotableLocalType := False; Exit; end;
   while DataType^.Kind = scAliasType do DataType := DataType^.DataType;
-  IsIR4PromotableLocalType := IsIR4ScalarType(DataType) or (DataType = dtBoolean);
+  IsIR4PromotableLocalType := IsIR4ScalarType(DataType) or
+    (DataType = dtBoolean) or (DataType = dtByte) or (DataType = dtChar);
 end;
 
 function IsIR4IntType(DataType: PSymbol): Boolean;
@@ -6731,7 +6746,8 @@ begin
       if Delta = 1 then EmitI('1 +-> ' + Sym^.Tag)
       else EmitI('-1 +-> ' + Sym^.Tag);
     end
-    else if IsSimpleLocalScalar(Sym) and IsIR4IntType(Sym^.DataType) then
+    else if IsSimpleLocalScalar(Sym) and
+            (IsIR4IntType(Sym^.DataType) or (Sym^.DataType = dtByte) or (Sym^.DataType = dtChar)) then
     begin
       if Delta = 1 then EmitIR4LocalOp(Sym, lkInc)
       else EmitIR4LocalOp(Sym, lkDec);
