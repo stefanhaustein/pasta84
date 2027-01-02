@@ -865,7 +865,7 @@ type
     LibMask: Integer;
   end;
 
-  TIR4LocalOp = (lkRead, lkWrite, lkInc, lkDec, lkAddr);
+  TIR4LocalOp = (lkRead, lkWrite, lkInc, lkDec, lkAddr, lkParamInit);
 
   PIR4LocalFixup = ^TIR4LocalFixup;
   TIR4LocalFixup = record
@@ -2748,6 +2748,7 @@ begin
   end;
   case Op of
     lkAddr: ExpandIR4EscapedOp := ' ' + RAddr;
+    lkParamInit: ExpandIR4EscapedOp := ' ' + RAddr + ' p' + IntToStr(P^.IrPromoted - 1) + ' swap ' + StoreTok;
     lkRead: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + LoadTok;
     lkWrite: ExpandIR4EscapedOp := ' ' + RAddr + ' ' + StoreTok;
     lkInc: ExpandIR4EscapedOp := ' ' + RAddr + ' dup ' + LoadTok + ' 1 + swap ' + StoreTok;
@@ -2877,13 +2878,16 @@ begin
     IR4Out('  ');
     IR4LineOpen := True;
   end;
-  VName := '_lv' + IntToStr(Sym^.IrPromoted - 1);
+  if sfParam in Sym^.Flags then
+    VName := 'p' + IntToStr(Sym^.IrPromoted - 1)
+  else
+    VName := '_lv' + IntToStr(Sym^.IrPromoted - 1);
   case Op of
     lkRead: S := ' ' + VName;
     lkWrite: S := ' -> ' + VName;
     lkInc: S := ' 1 +-> ' + VName;
     lkDec: S := ' -1 +-> ' + VName;
-    lkAddr: S := '';
+    lkAddr, lkParamInit: S := '';
   end;
   if Length(S) > 0 then
   begin
@@ -3369,18 +3373,30 @@ begin
     IR4Frame.C := 0; IR4Frame.I := 0; IR4Frame.A := 0; IR4Frame.F := 0;
     for I := ParamCount - 1 downto 0 do
     begin
-      Params[I]^.IrC := IR4Frame.C;
-      Params[I]^.IrI := IR4Frame.I;
-      Params[I]^.IrA := IR4Frame.A;
-      Params[I]^.IrF := IR4Frame.F;
-      if IsIR4RefParam(Params[I]) then
-        Inc(IR4Frame.A)
+      ParamIdx := ParamCount - 1 - I;
+      if (not IsIR4RefParam(Params[I])) and (not (sfIrEscaped in Params[I]^.Flags)) and
+         (Params[I]^.Value2 = 0) and IsIR4PromotableLocalType(Params[I]^.DataType) and
+         (IR4PromotedCount < 96) then
+      begin
+        Params[I]^.IrPromoted := ParamIdx + 1;
+        IR4PromotedSyms[IR4PromotedCount] := Params[I];
+        Inc(IR4PromotedCount);
+      end
       else
       begin
-        Inc(IR4Frame.C, Params[I]^.DataType^.IrC);
-        Inc(IR4Frame.I, Params[I]^.DataType^.IrI);
-        Inc(IR4Frame.A, Params[I]^.DataType^.IrA);
-        Inc(IR4Frame.F, Params[I]^.DataType^.IrF);
+        Params[I]^.IrC := IR4Frame.C;
+        Params[I]^.IrI := IR4Frame.I;
+        Params[I]^.IrA := IR4Frame.A;
+        Params[I]^.IrF := IR4Frame.F;
+        if IsIR4RefParam(Params[I]) then
+          Inc(IR4Frame.A)
+        else
+        begin
+          Inc(IR4Frame.C, Params[I]^.DataType^.IrC);
+          Inc(IR4Frame.I, Params[I]^.DataType^.IrI);
+          Inc(IR4Frame.A, Params[I]^.DataType^.IrA);
+          Inc(IR4Frame.F, Params[I]^.DataType^.IrF);
+        end;
       end;
     end;
     P := SymbolTable;
@@ -3462,6 +3478,11 @@ begin
 
   for I := ParamCount - 1 downto 0 do
   begin
+    if Params[I]^.IrPromoted <> 0 then
+    begin
+      EmitIR4LocalOp(Params[I], lkParamInit);
+      Continue;
+    end;
     ParamIdx := ParamCount - 1 - I;
     LAddr := '_locals';
     if (Params[I]^.IrC <> 0) or (Params[I]^.IrI <> 0) or (Params[I]^.IrA <> 0) or (Params[I]^.IrF <> 0) then
@@ -3567,8 +3588,9 @@ begin
     IR4OutLn('  var _locals :bytes ' + IntToStr(Total));
   end;
   for I := 0 to IR4PromotedCount - 1 do
-    if not (sfIrEscaped in IR4PromotedSyms[I]^.Flags) then
-      IR4OutLn('  var _lv' + IntToStr(I) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
+    if (not (sfIrEscaped in IR4PromotedSyms[I]^.Flags)) and
+       (not (sfParam in IR4PromotedSyms[I]^.Flags)) then
+      IR4OutLn('  var _lv' + IntToStr(IR4PromotedSyms[I]^.IrPromoted - 1) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
   for Total := 0 to IR4MaxCaseDepth - 1 do
