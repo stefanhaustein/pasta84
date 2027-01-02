@@ -5936,6 +5936,28 @@ begin
   begin
     Op := Scanner.Token;
     NextToken;
+    if Op = toSub then
+    begin
+      if Scanner.Token = toNumber then
+      begin
+        EmitLiteral(-Scanner.NumValue);
+        NextToken;
+        ParseFactor := dtInteger;
+        Exit;
+      end
+      else if Scanner.Token = toIdent then
+      begin
+        Sym := LookupGlobalOrFail(Scanner.StrValue);
+        if (Sym^.Kind = scConst) and (Sym^.Tag = '') and
+           (IsIR4IntType(Sym^.DataType) or (Sym^.DataType = dtByte)) then
+        begin
+          EmitLiteral(-Sym^.Value);
+          NextToken;
+          ParseFactor := dtInteger;
+          Exit;
+        end;
+      end;
+    end;
     T := ParseFactor;
 
     (* Like the binary operators, compute anything integral in 16 bit. Turbo
