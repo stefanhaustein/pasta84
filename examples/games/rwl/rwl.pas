@@ -1,12 +1,12 @@
 // ****************************************************************************
 //
-//  ANTS - Subterranean tile puzzle MVP for PASTA/84 (IR4th)
+//  ROCK WATER LAVA - Subterranean tile puzzle for PASTA/84 (IR4th)
 //
 //  Boulder Dash digging + falling-sand reactions (water, lava, acid, gas,
 //  boulders) + switchable ant squad on a 32x24 logical / 30x22 visible grid.
 //
 // ****************************************************************************
-program Ants;
+program Rwl;
 
 {$B-}
 {$I tiles.pas}
@@ -40,7 +40,7 @@ const
   T_ROCK_VAR      = 103;  // 103..106: 4 rock variants
   T_OBSIDIAN_VAR  = 107;  // 107..110: 4 steep-fractured obsidian variants
   T_LORES_END     = 110;
-  // Block 3: remapped from 9 generated liquid/speckle frames (tiles.bin 35..43)
+  // Block 3: remapped from 8 generated liquid/speckle frames (tiles.bin 35..42)
   T_DIRT_VAR      = 112;  // 112..115: 4 dirt variants
   T_GAS_VAR       = 120;  // 120..123: 4 gas variants
   T_WATER_BASE    = 128;  // 128..139: +0..+2 partial, +4..+7 drops, +8..+11 full
@@ -99,9 +99,7 @@ const
   MF_DEADLY     = $02; // kills ant on contact
   MF_LIQUID     = $04; // fluid (Sub bits 0..1 = amt-1, bit 2 = LIQ_FALL)
   MF_VARIANTS   = $08; // 4 visual variants randomized on level load
-  MF_VISCOUS    = $10; // half-speed liquid, holds full depth on ledges
-  MF_DIFFUSE    = $20; // random 1-step swap so shallow pools level flat
-  MF_BLASTPROOF = $40; // immune to BlastCross
+  MF_BLASTPROOF = $10; // immune to BlastCross
 
   // Per-material step dispatch in MatStepKind[0..15]
   SK_NONE   = 0;
@@ -140,10 +138,11 @@ const
   ACT_NEXT    = 8;
   ACT_PREV    = 9;
 
-  SIM_BUDGET  = 24;
-  COST_STATIC = 1;
-  COST_CHECK  = 3;
-  COST_DRAW   = 6;
+  SIM_BUDGET    = 48;
+  COST_STATIC   = 1;
+  COST_CHECK    = 3;
+  COST_DRAW     = 6;
+  COST_LIQ_SIDE = 9;
 
 var
   OriginX   : Integer;
@@ -185,6 +184,8 @@ var
   Sweep     : Integer;
   ScanIdx   : Integer;
   Budget    : Integer;
+  IdleSweeps: Integer;
+  IsIdle    : Boolean;
   Act       : Integer;
   ViewW     : Integer;
   ViewH     : Integer;
@@ -222,10 +223,10 @@ begin
   FillChar(React, SizeOf(React), 0);
 
   DefMat(M_EMPTY,    0,                                            T_EMPTY,        SK_NONE);
-  DefMat(M_LAVA,     MF_DEADLY or MF_LIQUID or MF_VISCOUS,         T_LAVA_BASE,    SK_LIQUID);
-  DefMat(M_ACID,     MF_DEADLY or MF_LIQUID or MF_DIFFUSE,         T_ACID_BASE,    SK_LIQUID);
+  DefMat(M_LAVA,     MF_DEADLY or MF_LIQUID,                       T_LAVA_BASE,    SK_LIQUID);
+  DefMat(M_ACID,     MF_DEADLY or MF_LIQUID,                       T_ACID_BASE,    SK_LIQUID);
   DefMat(M_DIRT,     MF_VARIANTS,                                  T_DIRT_VAR,     SK_NONE);
-  DefMat(M_WATER,    MF_LIQUID or MF_DIFFUSE,                      T_WATER_BASE,   SK_LIQUID);
+  DefMat(M_WATER,    MF_LIQUID,                                    T_WATER_BASE,   SK_LIQUID);
   DefMat(M_GAS,      MF_DEADLY or MF_VARIANTS,                     T_GAS_VAR,      SK_GAS);
   DefMat(M_BOULDER,  0,                                            T_BOULDER,      SK_FALL);
   DefMat(M_ROCK,     MF_SOLID or MF_VARIANTS,                      T_ROCK_VAR,     SK_NONE);
@@ -320,21 +321,16 @@ begin
 end;
 
 procedure DefLiqFrame(Base, I: Integer; const Buf: TTileBuf);
+var
+  K: Integer;
 begin
   if I <= 2 then
     DefineTile(Base + I, Buf, 0)
   else if I = 3 then
-  begin
-    DefineTile(Base + 4, Buf, 0);
-    DefineTile(Base + 5, Buf, 0);
-  end
-  else if I = 4 then
-  begin
-    DefineTile(Base + 6, Buf, 0);
-    DefineTile(Base + 7, Buf, 0);
-  end
+    for K := 4 to 7 do
+      DefineTile(Base + K, Buf, 0)
   else
-    DefineTile(Base + 8 + (I - 5), Buf, 0);
+    DefineTile(Base + 8 + (I - 4), Buf, 0);
 end;
 
 procedure DefLiqGlyphs(Base: Integer; FullCh: Char; Fg, Bg: Integer);
@@ -349,10 +345,8 @@ begin
     SC := LiqSCh[I + 1];
     DefineTileGlyph(Base + I, SC, SC, Fg, 0);
   end;
-  DefineTileGlyph(Base + 4, 'o', ' ', Fg, 0);
-  DefineTileGlyph(Base + 5, 'o', ' ', Fg, 0);
-  DefineTileGlyph(Base + 6, '|', '|', Fg, 0);
-  DefineTileGlyph(Base + 7, '|', '|', Fg, 0);
+  for I := 4 to 7 do
+    DefineTileGlyph(Base + I, 'o', ' ', Fg, 0);
   for I := 0 to 3 do
     DefineTileGlyph(Base + 8 + I, FullCh, FullCh, Fg, Bg);
 end;
@@ -382,8 +376,8 @@ begin
     DefineTile(I, Map, 0);
   end;
 
-  // Block 3 (35..43): 9 generated liquid/speckle frames -> Water, Lava, Acid + Dirt, Gas
-  for I := 0 to 8 do
+  // Block 3 (35..42): 8 generated liquid/speckle frames -> Water, Lava, Acid + Dirt, Gas
+  for I := 0 to 7 do
   begin
     Unpack4(TilesBin, Off, 64);
     Move(Map, Buf, 64);
@@ -394,9 +388,9 @@ begin
     Move(Buf, Tmp, 64);
     Pix8Remap(Tmp, 64, AcidLut);
     DefLiqFrame(T_ACID_BASE, I, Tmp);
-    if I >= 5 then
+    if I >= 4 then
     begin
-      S := I - 5;
+      S := I - 4;
       DefRemap(T_DIRT_VAR + ((S + 1) and 3), Buf, DirtLut);
       DefRemap(T_GAS_VAR + ((S + 3) and 3), Buf, GasLut);
     end;
@@ -503,47 +497,51 @@ begin
   if SideHud then
   begin
     SX := VIS_W + 1;
-    DrawTile(OriginX + SX, OriginY, T_ANT_ACT_BASE);
-    PrintText(SX + 2, 0, 'ANTS');
+    DrawTile(OriginX + SX, OriginY + 0, T_ROCK_VAR);
+    PrintText(SX + 2, 0, 'ROCK');
+    DrawTile(OriginX + SX, OriginY + 1, T_WATER_BASE + 8);
+    PrintText(SX + 2, 1, 'WATER');
+    DrawTile(OriginX + SX, OriginY + 2, T_LAVA_BASE + 8);
+    PrintText(SX + 2, 2, 'LAVA');
 
     Ch[1] := Chr(49 + CurLevel);
-    PrintText(SX, 2, 'CAVE ');
-    PrintText(SX + 5, 2, Ch);
+    PrintText(SX, 4, 'CAVE ');
+    PrintText(SX + 5, 4, Ch);
 
-    DrawTile(OriginX + SX, OriginY + 4, T_SUGAR);
-    PrintRatio(SX + 2, 4, Sugar, NeedSugar);
+    DrawTile(OriginX + SX, OriginY + 6, T_SUGAR);
+    PrintRatio(SX + 2, 6, Sugar, NeedSugar);
 
-    DrawTile(OriginX + SX, OriginY + 6, T_EXIT_OPEN);
-    PrintRatio(SX + 2, 6, SavedAnts, NeedAnts);
+    DrawTile(OriginX + SX, OriginY + 8, T_EXIT_OPEN);
+    PrintRatio(SX + 2, 8, SavedAnts, NeedAnts);
 
     Ch[1] := Chr(48 + AliveAnts);
-    PrintText(SX, 8, 'LEFT ');
-    PrintText(SX + 5, 8, Ch);
+    PrintText(SX, 10, 'LEFT ');
+    PrintText(SX + 5, 10, Ch);
 
     if State = ST_WON then
-      PrintText(SX, 10, 'WIN! SPC')
+      PrintText(SX, 12, 'WIN! SPC')
     else if State = ST_LOST then
-      PrintText(SX, 10, 'FAIL! R ')
+      PrintText(SX, 12, 'FAIL! R ')
     else
-      PrintText(SX, 10, '        ');
+      PrintText(SX, 12, '        ');
 
-    PrintText(SX, 14, 'TAB:ANT ');
-    PrintText(SX, 15, 'R:RETRY ');
-    PrintText(SX, 16, 'N/B:CAVE');
-    PrintText(SX, 17, 'Q:QUIT  ');
+    PrintText(SX, 16, 'TAB:ANT ');
+    PrintText(SX, 17, 'R:RETRY ');
+    PrintText(SX, 18, 'N/B:CAVE');
+    PrintText(SX, 19, 'Q:QUIT  ');
   end
   else
   begin
     Ch[1] := Chr(49 + CurLevel);
-    PrintText(0, 0, 'CAVE ');
-    PrintText(5, 0, Ch);
-    PrintText(8, 0, 'S:');
+    PrintText(0, 0, 'C');
+    PrintText(1, 0, Ch);
+    PrintText(4, 0, 'SUGAR:');
     PrintRatio(10, 0, Sugar, NeedSugar);
-    PrintText(15, 0, 'A:');
-    PrintRatio(17, 0, SavedAnts, NeedAnts);
+    PrintText(15, 0, 'ANTS:');
+    PrintRatio(20, 0, SavedAnts, NeedAnts);
     Ch[1] := Chr(48 + AliveAnts);
-    PrintText(22, 0, 'ANT:');
-    PrintText(26, 0, Ch);
+    PrintText(24, 0, 'LEFT:');
+    PrintText(29, 0, Ch);
 
     if State = ST_WON then
       PrintText(0, VIS_H + 1, 'WIN! SPACE:NEXT  R:RETRY     ')
@@ -654,6 +652,8 @@ begin
   State := ST_PLAYING;
   Frame := 0;
   Sweep := 0;
+  IdleSweeps := 0;
+  IsIdle := False;
   Rng := $5A3C;
   ScanIdx := 33;
   AliveAnts := 0;
@@ -917,6 +917,8 @@ end;
 
 procedure StepBlast(Idx, M: Integer);
 begin
+  IdleSweeps := 0;
+  IsIdle := False;
   if M = M_BLAST1 then
   begin
     Map[Idx] := M_EMPTY;
@@ -941,7 +943,12 @@ var
   Below, DownI, SideI, D, K: Integer;
 begin
   DownI := Idx + 32;
-  if TryReact(Idx, DownI, M, True) then Exit;
+  if TryReact(Idx, DownI, M, True) then
+  begin
+    IdleSweeps := 0;
+    IsIdle := False;
+    Exit;
+  end;
 
   Below := Map[DownI] and $0F;
   if (Below = M_BOULDER) or (Below = M_SUGAR) then
@@ -954,6 +961,8 @@ begin
          ((Map[SideI + 32] = M_EMPTY) or ((Map[SideI + 32] and $0F) = M_GAS)) then
       begin
         MoveTo(Idx, SideI, M);
+        IdleSweeps := 0;
+        IsIdle := False;
         Exit;
       end;
       D := -D;
@@ -990,13 +999,22 @@ begin
         SetCell(Idx, MakeLiquid(Kind, Amt - Room, False));
         SetCell(NIdx, MakeLiquid(Kind, 4, (NM and LIQ_FALL) <> 0));
       end;
+      IdleSweeps := 0;
+      IsIdle := False;
       FallLiquidInto := True;
       Exit;
     end;
     FallLiquidInto := False;
     Exit;
   end;
-  FallLiquidInto := TryReact(Idx, NIdx, MakeLiquid(Kind, Amt, True), False);
+  if TryReact(Idx, NIdx, MakeLiquid(Kind, Amt, True), False) then
+  begin
+    IdleSweeps := 0;
+    IsIdle := False;
+    FallLiquidInto := True;
+  end
+  else
+    FallLiquidInto := False;
 end;
 
 {$hot}
@@ -1020,22 +1038,26 @@ begin
     D := -D;
   end;
 
-  // Low-frequency shimmer on settled gas
-  R := NextRand;
-  if (R and 15) = 0 then
-    DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5),
-             T_GAS_VAR + ((R shr 4) and 3));
+  // Low-frequency shimmer on settled gas (idle cave only)
+  if IsIdle then
+  begin
+    R := NextRand;
+    if (R and 15) = 0 then
+    begin
+      Budget := Budget - COST_DRAW;
+      DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5),
+               T_GAS_VAR + ((R shr 4) and 3));
+    end;
+  end;
 end;
 
 {$hot}
 procedure StepLiquid(Idx, M, DirPref: Integer);
 var
-  Kind, Flags, Amt, K, D, NIdx, NM, NAmt, Give, R: Integer;
+  Kind, Amt, K, D, NIdx, NM, NAmt, Give, R: Integer;
   WasFall, OnBoulder: Boolean;
 begin
   Kind := M and $0F;
-  Flags := MatFlags[Kind];
-  if ((Flags and MF_VISCOUS) <> 0) and ((Sweep and 1) <> 0) then Exit;
 
   Amt := LiquidAmount(M);
   WasFall := (M and LIQ_FALL) <> 0;
@@ -1080,13 +1102,15 @@ begin
     DrawCell(Idx);
   end;
 
-  // 2. Sideways equalization (empty = 0) and contact reactions
+  // 2. Sideways equalization (empty = 0) and contact reactions (lava steps on odd sweeps)
+  if (Kind = M_LAVA) and ((Sweep and 1) = 0) then Exit;
+  Budget := Budget - COST_LIQ_SIDE;
   D := DirPref;
   for K := 0 to 1 do
   begin
     NIdx := Idx + D;
     NM := Map[NIdx];
-    if (NM = M_EMPTY) and (StepTimer > 0) and (NIdx = AntIdx) and ((Flags and MF_DEADLY) <> 0) then
+    if (NM = M_EMPTY) and (StepTimer > 0) and (NIdx = AntIdx) and ((MatFlags[Kind] and MF_DEADLY) <> 0) then
     begin
       D := -D;
       Continue;
@@ -1132,7 +1156,7 @@ begin
   end;
 
   // 3. Random 1-step swap for non-viscous liquids so shallow pools diffuse flat
-  if ((Flags and MF_DIFFUSE) <> 0) and (Amt >= 2) then
+  if (Kind <> M_LAVA) and (Amt >= 2) then
   begin
     R := NextRand;
     if (R and 1) = 0 then
@@ -1149,13 +1173,17 @@ begin
     end;
   end;
 
-  // 4. Shimmer on settled 100% liquids; slow evaporation on thin 1-unit puddles
+  // 4. Idle-only polish: shimmer on settled 100% liquids; slow evaporation on 1-unit puddles
+  if not IsIdle then Exit;
   if (Amt = 4) and (Idx <> AntIdx) then
   begin
     R := NextRand;
     if (R and 15) = 0 then
+    begin
+      Budget := Budget - COST_DRAW;
       DrawTile(MapOX + (Idx and 31), MapOY + (Idx shr 5),
                Integer(MatBaseTile[Kind]) + 8 + ((R shr 4) and 3));
+    end;
   end
   else if Amt = 1 then
   begin
@@ -1171,7 +1199,7 @@ var
 begin
   Budget := Budget + SIM_BUDGET;
   Idx := ScanIdx;
-  if (Sweep and 1) = 0 then DirPref := 1 else DirPref := -1;
+  if ((Sweep xor (Sweep shr 1)) and 1) = 0 then DirPref := 1 else DirPref := -1;
 
   while Budget > 0 do
   begin
@@ -1207,7 +1235,9 @@ begin
       begin
         Idx := 33;
         Sweep := Sweep + 1;
-        if (Sweep and 1) = 0 then DirPref := 1 else DirPref := -1;
+        if IdleSweeps < 2 then IdleSweeps := IdleSweeps + 1;
+        IsIdle := IdleSweeps >= 2;
+        if ((Sweep xor (Sweep shr 1)) and 1) = 0 then DirPref := 1 else DirPref := -1;
       end;
     end;
   end;

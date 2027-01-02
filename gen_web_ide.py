@@ -129,7 +129,7 @@ def main():
     add_dir(vfs_map, "/pasta84/rtl", rtl_dir, exts=(".ir4", ".pas", ".inc"))
 
     # Skip upstream hardware-specific examples under platform/ and WIP projects.
-    skip_dirs = {"platform", "games/ants"}
+    skip_dirs = {"platform", "games/rwl"}
     project_exts = (".pas", ".inc", ".tga", ".hlp", ".mcs", ".txt", ".md")
     with tempfile.TemporaryDirectory() as tmpdir:
         for root, dirs, files in os.walk(examples_dir):

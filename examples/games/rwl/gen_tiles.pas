@@ -1,11 +1,11 @@
 // ****************************************************************************
 //
-//  gen_tiles.pas - Offline asset packer for ANTS (PASTA/84)
+//  gen_tiles.pas - Offline asset packer for ROCK WATER LAVA (PASTA/84)
 //
 //  Reads hand-drawn tela TGAs (art.tga, level.tga) and writes compact 4-bpp
 //  RLE binary packs for {$incbin}:
-//    tiles.bin  : 48-byte RGB palette + 44 packed 8x8 frames (20 hires ants,
-//                 15 lores map tiles, 9 generated liquid/speckle frames)
+//    tiles.bin  : 48-byte RGB palette + 43 packed 8x8 frames (20 hires ants,
+//                 15 lores map tiles, 8 generated liquid/speckle frames)
 //    levels.bin : 1-byte level count + N packed 30x22 level frames
 //
 //  4-bpp RLE packet format (stream of nibbles 0..15):
@@ -27,7 +27,7 @@ type
 
 const
   SRC_FRAMES   = 11;
-  OUT_FRAMES   = 44;
+  OUT_FRAMES   = 43;
   LIQ_BODY_IDX = 8;
   LIQ_SPECK_A  = 5;
   LIQ_SPECK_B  = 14;
@@ -35,17 +35,14 @@ const
   // Idle ant recolor LUT (yellow body 9 -> red 4)
   IdleAntLut: TLut16 = (0, 1, 2, 3, 4, 5, 6, 7, 8, 4, 10, 11, 12, 13, 14, 15);
 
-  // Two falling drop masks (droplet for amt 1..2, stream for amt 3..4)
-  DropMasks: array[0..15] of Byte = (
-    $00, $18, $3C, $7E, $7E, $3C, $18, $00,
-    $3C, $7E, $7E, $7E, $7E, $7E, $7E, $3C
-  );
+  // Single oblong 4x6 falling drop mask
+  DropMask: array[0..7] of Byte = ($00, $18, $3C, $3C, $3C, $3C, $18, $00);
 
 var
   SrcBuf : array[0..8191] of Byte;
   Pal    : array[0..47] of Byte;
   Art    : array[0..10] of TTileBuf;
-  OutPx  : array[0..43] of TTileBuf;
+  OutPx  : array[0..42] of TTileBuf;
   LvBuf  : array[0..767] of Byte;
   PackBuf: array[0..4095] of Byte;
   PackLen: Integer;
@@ -209,13 +206,13 @@ end;
 procedure BuildLiquidFrames(BaseOut: Integer);
 var
   Tmp: TTileBuf;
-  I, Lvl, Rows, Pad, Y, X, O: Integer;
+  Lvl, Rows, Pad, Y, X, O: Integer;
   MB: Byte;
 begin
   // 4 independent full shimmer/speckle frames (no 8-adjacent flecks)
   Rng := $3B71;
   for Lvl := 0 to 3 do
-    GenSpeckleTile(OutPx[BaseOut + 5 + Lvl]);
+    GenSpeckleTile(OutPx[BaseOut + 4 + Lvl]);
 
   // 3 partial settled depths (2, 4, 6 rows with wavy top edge)
   for Lvl := 0 to 2 do
@@ -223,28 +220,25 @@ begin
     Rows := (Lvl + 1) shl 1;
     Pad := 8 - Rows;
     FillChar(Tmp, Pad shl 3, 0);
-    Move(OutPx[BaseOut + 5][0], Tmp[Pad shl 3], Rows shl 3);
+    Move(OutPx[BaseOut + 4][0], Tmp[Pad shl 3], Rows shl 3);
     Tmp[(Pad shl 3) + 2] := 0;
     Tmp[(Pad shl 3) + 3] := 0;
     Tmp[(Pad shl 3) + 6] := 0;
     Move(Tmp, OutPx[BaseOut + Lvl], 64);
   end;
 
-  // 2 falling drops (small droplet, thick stream)
-  for I := 0 to 1 do
+  // Single medium oblong falling drop
+  for Y := 0 to 7 do
   begin
-    for Y := 0 to 7 do
+    MB := DropMask[Y];
+    for X := 0 to 7 do
     begin
-      MB := DropMasks[(I shl 3) + Y];
-      for X := 0 to 7 do
-      begin
-        O := (Y shl 3) + X;
-        if (MB and $80) <> 0 then Tmp[O] := OutPx[BaseOut + 5][O] else Tmp[O] := 0;
-        MB := MB shl 1;
-      end;
+      O := (Y shl 3) + X;
+      if (MB and $80) <> 0 then Tmp[O] := OutPx[BaseOut + 4][O] else Tmp[O] := 0;
+      MB := MB shl 1;
     end;
-    Move(Tmp, OutPx[BaseOut + 3 + I], 64);
   end;
+  Move(Tmp, OutPx[BaseOut + 3], 64);
 end;
 
 procedure BuildAntFrames(BaseOut: Integer; const Up0, Up1: TTileBuf);
@@ -342,7 +336,7 @@ begin
     Move(Art[7 + I], OutPx[27 + I], 64);
   BuildObsidianFrames(31);
 
-  // Block 3 (35..43): 9 generated liquid/speckle frames
+  // Block 3 (35..42): 8 generated liquid/speckle frames
   BuildLiquidFrames(35);
 
   PackLen := 0;
