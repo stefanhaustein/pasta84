@@ -151,6 +151,7 @@ var
   gMapOY     : Integer;
   gSideHud   : Boolean;
   gHasVSync  : Boolean;
+  gHasJoy    : Boolean;
   gPrevJoy   : Integer;
 
   gMap       : array[0..MAP_MAX_IDX] of Byte;
@@ -1279,6 +1280,7 @@ begin
   end;
 end;
 
+{$hot}
 function ReadAction: Integer;
 var
   Ch: Char;
@@ -1287,7 +1289,7 @@ var
 begin
   ReadAction := ACT_NONE;
 
-  if JoyCount > 0 then
+  if gHasJoy then
   begin
     Joy := JoyState(0);
     Trg := Joy and not gPrevJoy;
@@ -1342,6 +1344,7 @@ begin
   InitMaterials;
   InitTiles;
   gHasVSync := GetRefreshRate > 0;
+  gHasJoy := JoyCount > 0;
   gPrevJoy := 0;
   LoadTiles;
   LoadTileFont(32, 32, 59, COL_WHITE);

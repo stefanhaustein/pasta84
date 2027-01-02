@@ -77,7 +77,7 @@ fn pas_cursor_off ( )
   __pas_gfx_active 0 = if 0 termcursor then
 end
 
-fn pas_keypressed ( -> :i )
+@hot fn pas_keypressed ( -> :i )
   __pas_key_buf 0 <> if 1 return then
   keyavail 0 <> if 1 else 0 then
 end

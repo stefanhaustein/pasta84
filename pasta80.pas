@@ -461,6 +461,8 @@ var
   SavedIR4Frames: array[0..7] of TIR4Tuple;
   IR4HasNested: array[0..7] of Boolean;
   IR4CaseTemp: String;
+  IR4CaseDepth: Integer;
+  IR4MaxCaseDepth: Integer;
   IR4ForDepth: Integer;
   IR4MaxForDepth: Integer;
   IR4UsedLibs: Integer;
@@ -3339,6 +3341,8 @@ begin
     IR4MaxFrame := IR4Frame;
     IR4ForDepth := 0;
     IR4MaxForDepth := 0;
+    IR4CaseDepth := 0;
+    IR4MaxCaseDepth := 0;
     IR4PromotedCount := 0;
     ClearIR4Fixups;
     IR4FnSig := 'fn main ( -> :i )';
@@ -3417,6 +3421,8 @@ begin
   IR4MaxFrame := IR4Frame;
   IR4ForDepth := 0;
   IR4MaxForDepth := 0;
+  IR4CaseDepth := 0;
+  IR4MaxCaseDepth := 0;
   if sfHot in Sym^.Flags then
     Sig := '@hot fn ' + Sym^.Tag + ' ('
   else
@@ -3565,6 +3571,8 @@ begin
       IR4OutLn('  var _lv' + IntToStr(I) + ' ' + IR4PromotedTypeStr(IR4PromotedSyms[I]));
   for Total := 0 to IR4MaxForDepth - 1 do
     IR4OutLn('  var _for' + IntToStr(Total) + ' :i');
+  for Total := 0 to IR4MaxCaseDepth - 1 do
+    IR4OutLn('  var _cs' + IntToStr(Total) + ' :i');
   FlushIR4Chunks;
   IR4PromotedCount := 0;
 end;
@@ -6361,17 +6369,22 @@ begin
     FreeAndNilSymbol(SymbolTable);
 end;
 
-procedure ParseCaseLabel(T: PSymbol; OfTarget: String);
-var
-  Low, High: Integer;
+procedure EmitCaseMatch(Low, High: Integer; OfTarget: String);
 begin
-  CheckElement(T, ParseScalarRange(Low, High));
-
   if High = Low then
-    EmitI(IR4CaseTemp + ' @ ' + IntToStr(High) + ' = 0 = jz ' + OfTarget)
+    EmitI(IR4CaseTemp + ' ' + IntToStr(High) + ' <> jz ' + OfTarget)
   else
-    EmitI(IR4CaseTemp + ' @ ' + IntToStr(Low) + ' >= ' +
-          IR4CaseTemp + ' @ ' + IntToStr(High) + ' <= and 0 = jz ' + OfTarget);
+    EmitI(IR4CaseTemp + ' ' + IntToStr(Low) + ' < ' +
+          IR4CaseTemp + ' ' + IntToStr(High) + ' > or jz ' + OfTarget);
+end;
+
+procedure EmitCaseMiss(Low, High: Integer; NextTest: String);
+begin
+  if High = Low then
+    EmitI(IR4CaseTemp + ' ' + IntToStr(High) + ' = jz ' + NextTest)
+  else
+    EmitI(IR4CaseTemp + ' ' + IntToStr(Low) + ' >= ' +
+          IR4CaseTemp + ' ' + IntToStr(High) + ' <= and jz ' + NextTest);
 end;
 
 procedure ParseStatementList(ContTarget, BreakTarget: TLblStr); forward;
@@ -6379,44 +6392,49 @@ procedure ParseStatementList(ContTarget, BreakTarget: TLblStr); forward;
 procedure ParseCaseStatement(ContTarget, BreakTarget: TLblStr);
 var
   T: PSymbol;
+  Low, High: Integer;
   OfTarget, NextTest, EndTarget: TLblStr;
   SavedCase: String[63];
-  OldBase, SavedFrame: TIR4Tuple;
 begin
   EndTarget := GetLabel('end');
 
   NextToken;
   T := CheckScalar(ParseExpression);
 
-  IR4Frame := IR4BaseFrame;
-  SavedFrame := IR4Frame;
-  OldBase := IR4BaseFrame;
   SavedCase := IR4CaseTemp;
-  IR4CaseTemp := AllocIR4TempTuple(0, 1, 0, 0);
-  IR4BaseFrame := IR4Frame;
-  EmitI(IR4CaseTemp + ' !');
+  IR4CaseTemp := '_cs' + IntToStr(IR4CaseDepth);
+  Inc(IR4CaseDepth);
+  if IR4CaseDepth > IR4MaxCaseDepth then IR4MaxCaseDepth := IR4CaseDepth;
+  EmitI('-> ' + IR4CaseTemp);
+  IR4Frame := IR4BaseFrame;
 
   Expect(toOf);
   NextToken;
 
   while Scanner.Token in [toSub, toIdent, toNumber, toString, toCaret] do
   begin
-    OfTarget := GetLabel('case');
+    OfTarget := '';
     NextTest := GetLabel('test');
 
-    ParseCaseLabel(T, OfTarget);
-    while Scanner.Token = toComma do
-    begin
-      NextToken;
-      ParseCaseLabel(T, OfTarget);
-    end;
+    repeat
+      CheckElement(T, ParseScalarRange(Low, High));
+      if Scanner.Token = toComma then
+      begin
+        if OfTarget = '' then OfTarget := GetLabel('case');
+        EmitCaseMatch(Low, High, OfTarget);
+        NextToken;
+      end
+      else
+      begin
+        EmitCaseMiss(Low, High, NextTest);
+        Break;
+      end;
+    until False;
 
     Expect(toColon);
     NextToken;
 
-    EmitJump(NextTest);
-
-    Emit(OfTarget, '', '');
+    if OfTarget <> '' then Emit(OfTarget, '', '');
 
     ParseStatement(ContTarget, BreakTarget);
     EmitJump(EndTarget);
@@ -6434,9 +6452,8 @@ begin
 
   Emit(EndTarget, '', '');
 
+  Dec(IR4CaseDepth);
   IR4CaseTemp := SavedCase;
-  IR4BaseFrame := OldBase;
-  IR4Frame := SavedFrame;
 
   Expect(toEnd);
   NextToken;
@@ -8180,6 +8197,8 @@ begin
   IR4MaxFrame := IR4Frame;
   IR4ForDepth := 0;
   IR4MaxForDepth := 0;
+  IR4CaseDepth := 0;
+  IR4MaxCaseDepth := 0;
   IR4PromotedCount := 0;
   ClearIR4Fixups;
   IR4CaseTemp := '';
